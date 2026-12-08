@@ -13,11 +13,17 @@ pub const LIMIT_TEAM_INVITES: &str = "team_invites";
 /// Capabilities a plan can grant or withhold.
 pub const TEAM_CAPABILITIES: [&str; 2] = ["invitations", "api"];
 
+/// The team's plan, read once per request: the shell, the handler and
+/// each entitlement check would otherwise load the subscription and plan
+/// again.
 async fn plan_entitlements(team: &Team) -> laravel::Result<Option<plans::Entitlements>> {
     if !Settings::load().await?.feature("billing") {
         return Ok(None);
     }
-    Ok(Some(plans::entitlements(billing::status(team).await?.plan.as_ref())))
+    laravel::once_for(team.id, async |id| {
+        Ok(Some(plans::entitlements(billing::plan_of(id).await?.as_ref())))
+    })
+    .await
 }
 
 pub async fn team_limit(team: &Team, key: &str) -> laravel::Result<i64> {

@@ -115,6 +115,20 @@ async fn owner_used_trial(team: &Team) -> laravel::Result<bool> {
         .is_some_and(|owner| owner.trial_used_at.is_some()))
 }
 
+/// The plan that governs the team now, by the same rules as `status`: the
+/// subscription's while it is not free, else the default plan.
+pub async fn plan_of(team_id: u64) -> laravel::Result<Option<Plan>> {
+    let grace = Settings::load().await?.int("billing.grace_days");
+    let sub = subscription_of(team_id).await?;
+    if let Some(sub) = &sub
+        && state(Some(sub), grace) != FREE
+        && let Some(plan) = Plan::find(sub.plan_id).await?
+    {
+        return Ok(Some(plan));
+    }
+    plans::default_plan().await
+}
+
 pub async fn status(team: &Team) -> laravel::Result<Status> {
     let settings = Settings::load().await?;
     let grace = settings.int("billing.grace_days");
