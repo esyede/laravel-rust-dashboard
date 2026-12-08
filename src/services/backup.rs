@@ -185,10 +185,13 @@ pub async fn start() -> laravel::Result<Result<(), Error>> {
             tracing::error!("backup lock: {error}");
         }
     };
+    // Boxed: the archive work is a large future, kept off the request's
+    // stack. A spawned task keeps the app context (`tokio::spawn` would not).
+    let work = Box::pin(work);
     if INLINE.load(Ordering::Relaxed) {
         work.await;
     } else {
-        tokio::spawn(work);
+        laravel::task::spawn(work);
     }
     Ok(Ok(()))
 }
