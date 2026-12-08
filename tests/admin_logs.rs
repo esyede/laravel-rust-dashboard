@@ -87,24 +87,34 @@ async fn the_activity_log_filters_compose(app: Application) -> laravel::Result<(
         .assert_see("renamed the team")
         .assert_see("suspended a user")
         .assert_see("alert(1)")
-        .assert_dont_see("<script>alert(1)</script>");
-    page("?actor=admin")
+        .assert_dont_see_html("<script>alert(1)</script>")
+        .assert_see(r#"<option value="team.rename">renamed the team</option>"#);
+    page("?actorType=admin")
         .await
         .assert_see(r#"data-action="admin.user_suspended""#)
-        .assert_dont_see(r#"data-action="team.rename""#);
+        .assert_dont_see(r#"data-action="team.rename""#)
+        // Each facet counts with the other filters applied, not its own.
+        .assert_see(r#"data-facet="actor:user" data-count="1""#)
+        .assert_see(r#"data-facet="category:admin" data-count="1""#)
+        .assert_dont_see(r#"data-facet="category:team""#);
     page("?category=team&from=2026-03-01&to=2026-03-01")
         .await
         .assert_see(r#"data-action="team.rename""#)
         .assert_dont_see(r#"data-action="admin.user_suspended""#);
-    page("?q=olivia")
+    page("?q=olivia&from=2026-01-01")
         .await
         .assert_see(r#"data-action="team.rename""#)
         .assert_dont_see(r#"data-action="auth.login_mail_cap_reached""#);
+    // Without dates a search covers the last 30 days only, shown in the filter.
+    page("?q=olivia")
+        .await
+        .assert_dont_see(r#"data-action="team.rename""#)
+        .assert_see(r#"name="from" value="20"#);
     page(&format!("?team={}", acme.id))
         .await
         .assert_see(r#"data-action="team.rename""#)
         .assert_dont_see(r#"data-action="admin.user_suspended""#);
-    page(&format!("?user={}&actor=bogus", owner.id))
+    page(&format!("?user={}&actorType=bogus", owner.id))
         .await
         .assert_ok()
         .assert_see(r#"data-action="team.rename""#)

@@ -11,7 +11,7 @@ use serde::Serialize;
 use crate::models::{ActivityLog, Admin, KycSubmission, Team, TeamUser, User};
 use crate::services::settings::Settings;
 use crate::services::{accounts, activity, admin_users};
-use crate::support::{lang, timezones};
+use crate::support::{lang, paging, timezones};
 
 pub const PER_PAGE: u64 = 25;
 
@@ -35,6 +35,9 @@ pub struct Filters {
     pub team: Option<u64>,
     #[validate(one_of("none", "pending", "approved", "rejected"))]
     pub kyc: Option<String>,
+    #[validate(one_of("on", "off"))]
+    pub two_factor: Option<String>,
+    pub per_page: Option<u64>,
 }
 
 impl Filters {
@@ -59,6 +62,11 @@ impl Filters {
         }
         if let Some(to) = to {
             out.push(User::created_at.lt(day_start(to.tomorrow()?)?));
+        }
+        match self.two_factor.as_deref() {
+            Some("on") => out.push(User::totp_confirmed_at.is_not_null()),
+            Some("off") => out.push(User::totp_confirmed_at.is_null()),
+            _ => {}
         }
         match self.verified.as_deref() {
             Some("yes") => out.push(User::email_verified_at.is_not_null()),
@@ -95,6 +103,18 @@ impl Filters {
         }
         Ok(out)
     }
+}
+
+/// The options a remote team select starts with: the team filtered by, if
+/// it still exists (the "any" option is the template's).
+pub async fn team_option(id: Option<u64>) -> laravel::Result<Vec<[String; 2]>> {
+    Ok(match id {
+        Some(id) => Team::find(id)
+            .await?
+            .map(|team| vec![[team.id.to_string(), team.name]])
+            .unwrap_or_default(),
+        None => Vec::new(),
+    })
 }
 
 /// The zone admin pages read times in (the app's display zone).
@@ -140,9 +160,10 @@ pub async fn index(
     let users = User::query()
         .filter(db::all(filters.conditions().await?))
         .order_by(User::id)
-        .paginate(PER_PAGE)
+        .paginate(paging::per_page(filters.per_page))
         .await?
         .appends(&filters);
+    let pager = paging::pager(&users);
     let ids: Vec<u64> = users.items().iter().map(|u| u.id).collect();
     let memberships = TeamUser::query().filter(TeamUser::user_id.is_in(&ids)).get().await?;
     let teams = Team::find_many(memberships.iter().map(|m| m.team_id).collect::<Vec<_>>()).await?;
@@ -160,14 +181,28 @@ pub async fn index(
             .collect(),
         user,
     });
-    let selected_team = match filters.team {
-        Some(id) => Team::find(id).await?,
-        None => None,
-    };
+    let team_options = team_option(filters.team).await?;
+    let active = filters.q.as_deref().is_some_and(|q| !q.trim().is_empty())
+        || filters.status.is_some()
+        || filters.from.is_some()
+        || filters.to.is_some()
+        || filters.verified.is_some()
+        || filters.inactive.is_some()
+        || filters.team.is_some()
+        || filters.kyc.is_some()
+        || filters.two_factor.is_some();
     let export_query = request.uri().query().unwrap_or_default().to_string();
     Ok(view(
         "admin.users.index",
-        data! { users, filters, selected_team, export_query },
+        data! {
+            users => users.into_items(),
+            pager,
+            filters,
+            team_options,
+            active,
+            per_page => paging::per_page(filters.per_page),
+            export_query,
+        },
     )
     .into_response())
 }

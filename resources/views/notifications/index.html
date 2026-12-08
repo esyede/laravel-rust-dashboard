@@ -1,44 +1,52 @@
 {% extends "layouts.app" %}
-{% from "components.pagination" import pagination %}
+{% from "components.lists" import filter_bar, filter_select, date_range, pager as list_pager, empty_state %}
+{% set tones = {'security': 'label-danger', 'kyc': 'label-success', 'news': 'label-info', 'billing': 'label-warning', 'invite': 'label-info', 'permissions': 'label-warning', 'team': 'label-primary', 'member': 'label-primary'} %}
 {% block title %}{{ t('notifications.title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('notifications.title') }} <small>{{ t('notifications.subtitle') }}</small>{% endblock %}
+{% block heading %}{{ t('notifications.title') }} <small>{{ t('notifications.subtitle') }}</small>
+{% if unread %}<form method="post" action="/notifications/read-all" class="pull-right" style="display:inline">{{ csrf_field() }}<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-check"></i> {{ t('notifications.mark_all') }}</button></form>{% endif %}{% endblock %}
 {% block content %}
 <div class="box">
     <div class="box-header with-border">
-        <form method="get" action="/notifications" class="form-inline" style="display:inline-block">
-            <select name="state" class="form-control input-sm" data-autosubmit aria-label="{{ t('notifications.filter_state') }}">
-                <option value=""{% if not state %} selected{% endif %}>{{ t('notifications.state_any') }}</option>
-                <option value="unread"{% if state == 'unread' %} selected{% endif %}>{{ t('notifications.state_unread') }}</option>
-                <option value="read"{% if state == 'read' %} selected{% endif %}>{{ t('notifications.state_read') }}</option>
-            </select>
-        </form>
-        <div class="box-tools">
-            <form method="post" action="/notifications/read-all">
-                {{ csrf_field() }}
-                <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-check"></i> {{ t('notifications.mark_all') }}</button>
-            </form>
-        </div>
+        {% call filter_bar('/notifications', active, per_page) %}
+            {{ date_range('received', filters.from, filters.to) }}
+            {{ filter_select('state', t('notifications.filter_state'), [
+                ['', t('notifications.state_any')],
+                ['unread', t('notifications.state_unread')],
+                ['read', t('notifications.state_read')],
+            ], filters.state) }}
+            {% set ns = namespace(options=[['', t('notifications.type_any')]]) %}
+            {% for c in categories %}{% set ns.options = ns.options + [[c, t('notifications.types.' ~ c)]] %}{% endfor %}
+            {{ filter_select('type', t('notifications.filter_type'), ns.options, filters.type) }}
+        {% endcall %}
     </div>
     <div class="box-body no-padding">
-        {% if notifications.data %}
-        <ul class="list-unstyled" data-inbox>
-            {% for n in notifications.data %}
-            <li class="{% if not n.read_at %}bg-info{% endif %}" style="padding:10px 15px;border-bottom:1px solid var(--border-color, #eee)" data-notification="{{ n.id }}">
-                <form method="post" action="/notifications/{{ n.id }}/read" style="margin:0">
-                    {{ csrf_field() }}
-                    <button type="submit" class="btn btn-link" style="padding:0;text-align:left;white-space:normal">
-                        <i class="fa {% if n.read_at %}fa-circle-o text-muted{% else %}fa-circle text-primary{% endif %}"></i>
-                        <strong>{{ n.title }}</strong>
-                    </button>
-                    {% if n.body %}<br><small class="text-muted">{{ n.body }}</small>{% endif %}
-                </form>
-            </li>
-            {% endfor %}
-        </ul>
+        {% if not items %}
+        {{ empty_state('bell', t('notifications.empty')) }}
         {% else %}
-        <p class="text-muted text-center" style="padding:20px">{{ t('notifications.empty') }}</p>
+        <div class="mailbox-messages table-responsive">
+            <table class="table table-hover no-margin" data-inbox>
+                <tbody>
+                    {% for n in items %}
+                    <tr{% if not n.read_at %} class="unread"{% endif %} data-notification="{{ n.id }}" data-read="{{ 'true' if n.read_at else 'false' }}">
+                        <td class="mailbox-star" style="width:1%"><i class="fa {% if n.read_at %}fa-circle-o text-muted{% else %}fa-circle text-primary{% endif %}" aria-hidden="true"></i></td>
+                        <td class="mailbox-subject">
+                            <form method="post" action="/notifications/{{ n.id }}/read" class="no-margin">
+                                {{ csrf_field() }}
+                                <button type="submit" class="btn btn-link" style="padding:0;text-align:left;white-space:normal;color:inherit">
+                                    {% if n.read_at %}{{ n.title }}{% else %}<b>{{ n.title }}</b>{% endif %}
+                                    {% if n.body %}<span class="text-muted"> &mdash; {{ n.body }}</span>{% endif %}
+                                </button>
+                            </form>
+                        </td>
+                        <td class="hidden-xs" style="width:1%;white-space:nowrap">{% if n.category %}<a href="/notifications?type={{ n.category }}" class="label {{ tones[n.category] or 'label-default' }}" data-category="{{ n.category }}">{{ t('notifications.types.' ~ n.category) }}</a>{% endif %}</td>
+                        <td class="mailbox-date text-muted" style="width:1%;white-space:nowrap"><small><time datetime="{{ n.created_at }}">{{ n.created_at|date("%Y-%m-%d %H:%M:%S", tz=tz) }}</time></small></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
         {% endif %}
     </div>
-    <div class="box-footer clearfix">{{ pagination(notifications) }}</div>
+    <div class="box-footer">{{ list_pager(pager, 'received', filters.from, filters.to) }}</div>
 </div>
 {% endblock %}

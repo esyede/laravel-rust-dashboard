@@ -31,6 +31,7 @@ pub mod payment_channel_imports;
 pub mod payment_channel_toggles;
 pub mod payment_channels;
 pub mod settings;
+pub mod team_options;
 pub mod teams;
 pub mod user_data_exports;
 pub mod user_device_sign_outs;

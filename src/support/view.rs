@@ -44,6 +44,7 @@ pub fn register(env: &mut Environment<'static>) {
     );
     env.add_function("asset", |path: &str| asset_url(path));
     env.add_filter("filesize", |bytes: u64| file_size(bytes));
+    env.add_filter("initials", |name: &str| crate::support::nav::initials(name));
 }
 
 /// A byte count for people: `512 B`, `1.5 KB`, `2.0 MB` (Go `formatSize`).

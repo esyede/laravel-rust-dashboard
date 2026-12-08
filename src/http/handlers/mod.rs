@@ -25,6 +25,7 @@ pub mod invoices;
 pub mod kyc;
 pub mod legal;
 pub mod locale;
+pub mod member_options;
 pub mod members;
 pub mod news;
 pub mod notification_bulk_reads;

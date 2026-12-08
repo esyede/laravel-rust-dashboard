@@ -1,45 +1,28 @@
 {% extends "layouts.app" %}
-{% from "components.pagination" import pagination %}
+{% from "components.lists" import filter_bar, filter_select, filter_remote_select, date_range, pager as list_pager, empty_state %}
 {% from "components.activity" import activity_table %}
 {% block title %}{{ t('team.activity.title') }} · {{ app_name }}{% endblock %}
 {% block heading %}{{ t('team.activity.title') }} <small>{{ t('team.activity.subtitle') }}</small>{% endblock %}
 {% block content %}
+{% set base = '/teams/' ~ team.id ~ '/activity' %}
 <div class="row">
     <div class="col-md-10">
         <div class="box">
             <div class="box-header with-border">
-                <form method="get" action="/teams/{{ team.id }}/activity" class="form-inline" data-filters>
-                    <input type="date" name="from" value="{{ filters.from or '' }}" class="form-control input-sm" aria-label="{{ t('ui.daterange.label') }}">
-                    <input type="date" name="to" value="{{ filters.to or '' }}" class="form-control input-sm" aria-label="{{ t('ui.daterange.label') }}">
-                    <select name="member" class="form-control input-sm" aria-label="{{ t('team.activity.filter_member') }}" data-autosubmit>
-                        <option value="">{{ t('team.activity.member_any') }}</option>
-                        {% for member in members %}
-                        <option value="{{ member.id }}"{% if filters.member == member.id %} selected{% endif %}>{{ member.label }}</option>
-                        {% endfor %}
-                    </select>
-                    <select name="category" class="form-control input-sm" aria-label="{{ t('team.activity.filter_category') }}" data-autosubmit>
-                        <option value="">{{ t('team.activity.category_any') }}</option>
-                        {% for category in categories %}
-                        {% set label = t('admin.activity.categories.' ~ category) %}
-                        <option value="{{ category }}"{% if filters.category == category %} selected{% endif %}>{{ category if label == 'admin.activity.categories.' ~ category else label }}</option>
-                        {% endfor %}
-                    </select>
-                    <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-filter"></i> {{ t('ui.daterange.apply') }}</button>
-                    {% if filters.from or filters.to or filters.member or filters.category %}
-                    <a href="/teams/{{ team.id }}/activity" class="btn btn-link btn-sm">{{ t('admin.activity.filter_reset') }}</a>
-                    {% endif %}
-                </form>
+                {% call filter_bar(base, active, per_page) %}
+                    {{ date_range('activity', filters.from, filters.to) }}
+                    {{ filter_remote_select('member', t('team.activity.filter_member'), '/teams/' ~ team.id ~ '/members/options', [['', t('team.activity.member_any')]] + member_options, filters.member|string if filters.member else '') }}
+                    {% set ns = namespace(options=[['', t('team.activity.category_any')]]) %}
+                    {% for category in categories %}{% set label = t('admin.activity.categories.' ~ category) %}{% set ns.options = ns.options + [[category, category if label == 'admin.activity.categories.' ~ category else label]] %}{% endfor %}
+                    {{ filter_select('category', t('team.activity.filter_category'), ns.options, filters.category) }}
+                {% endcall %}
             </div>
-            {% if entries.data %}
-            <div class="box-body no-padding">
-                {{ activity_table(entries.data, tz) }}
-            </div>
+            {% if entries %}
+            <div class="box-body no-padding">{{ activity_table(entries, tz) }}</div>
             {% else %}
-            <div class="box-body">
-                <p class="text-muted text-center" style="padding:20px"><i class="fa fa-file-text-o"></i> {{ t('team.activity.empty') }}</p>
-            </div>
+            <div class="box-body">{{ empty_state('file-text-o', t('team.activity.empty')) }}</div>
             {% endif %}
-            <div class="box-footer clearfix">{{ pagination(entries) }}</div>
+            <div class="box-footer">{{ list_pager(pager, 'activity', filters.from, filters.to) }}</div>
         </div>
     </div>
 </div>

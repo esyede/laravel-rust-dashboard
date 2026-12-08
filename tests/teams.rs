@@ -275,7 +275,7 @@ async fn members_can_leave_but_the_owner_cannot(app: Application) -> laravel::Re
 
 #[laravel::test]
 async fn the_members_page_lists_everyone_with_their_role(app: Application) -> laravel::Result<()> {
-    let (team, owner, _) = team_with("o@example.com", &[("v@example.com", "viewer")]).await?;
+    let (team, owner, added) = team_with("o@example.com", &[("v@example.com", "viewer")]).await?;
 
     app.get(format!("/teams/{}/settings/members", team.id))
         .acting_as(&owner)
@@ -283,7 +283,24 @@ async fn the_members_page_lists_everyone_with_their_role(app: Application) -> la
         .assert_ok()
         .assert_see("o@example.com")
         .assert_see("v@example.com")
-        .assert_see("Owner");
+        .assert_see("Owner")
+        .assert_see("Never");
+    let members = |role: &str| {
+        let path = format!("/teams/{}/settings/members?role={role}", team.id);
+        let app = &app;
+        let owner = &owner;
+        async move { app.get(path).acting_as(owner).await }
+    };
+    members("viewer")
+        .await
+        .assert_see(r#"data-total="1""#)
+        .assert_see(&format!(r#"data-member="{}""#, added[0].id))
+        .assert_dont_see(&format!(r#"data-member="{}""#, owner.id));
+    members("owner")
+        .await
+        .assert_see(&format!(r#"data-member="{}""#, owner.id))
+        .assert_see(r#"data-total="1""#);
+    members("admin").await.assert_see(r#"data-total="0""#);
     Ok(())
 }
 
@@ -387,6 +404,21 @@ async fn members_read_the_full_activity_log_with_filters(app: Application) -> la
         .assert_see("sent an invitation")
         .assert_see("left the team")
         .assert_see("Invitations");
+
+    let options = app
+        .get(format!("/teams/{}/members/options?q=log-viewer", team.id))
+        .acting_as(viewer)
+        .await;
+    options.assert_ok();
+    let body: serde_json::Value = serde_json::from_str(&options.text()).expect("json");
+    assert_eq!(body["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(body["items"][0]["value"], viewer.id.to_string());
+    app.get(format!("{path}?member={}", viewer.id))
+        .acting_as(viewer)
+        .await
+        .assert_see(&format!(r#"<option value="{}" selected>"#, viewer.id))
+        .assert_see("left the team")
+        .assert_dont_see("renamed the team");
 
     app.get(format!("{path}?category=invite"))
         .acting_as(viewer)

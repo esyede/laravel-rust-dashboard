@@ -6,11 +6,12 @@ use laravel::prelude::*;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use crate::models::{ActivityLog, TeamUser, User};
+use crate::http::handlers::member_options;
+use crate::models::{ActivityLog, User};
 use crate::services::activity;
 use crate::services::settings::Settings;
 use crate::services::team;
-use crate::support::timezones;
+use crate::support::{paging, timezones};
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -20,6 +21,7 @@ pub struct Filters {
     member: Option<u64>,
     #[validate(max_length(40))]
     category: Option<String>,
+    per_page: Option<u64>,
 }
 
 pub async fn index(
@@ -62,28 +64,36 @@ pub async fn index(
         )
         .filter(filters.category.clone().map(|c| ActivityLog::category.eq(c)))
         .order_by(ActivityLog::id.desc())
-        .paginate(25)
+        .paginate(paging::per_page(filters.per_page))
         .await?
         .appends(&filters);
+    let pager = paging::pager(&entries);
     let actors = activity::Actors::of(entries.items()).await?;
     let entries = entries.map(|row| actors.entry(row));
 
-    let member_ids = TeamUser::query()
-        .filter(TeamUser::team_id.eq(team.id))
-        .pluck(TeamUser::user_id)
-        .await?;
-    let members: Vec<serde_json::Value> = User::find_many(member_ids)
-        .await?
-        .into_iter()
-        .map(|member| {
-            let label = if member.name.is_empty() {
-                member.email
-            } else {
-                member.name
-            };
-            serde_json::json!({ "id": member.id, "label": label })
-        })
-        .collect();
+    // Only the filtered member is rendered; the rest load as one types.
+    let member_options: Vec<[String; 2]> = match filters.member {
+        Some(id) if team::role_in(&team, id).await?.is_some() => User::find(id)
+            .await?
+            .map(|member| vec![member_options::option(&member)])
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    let active =
+        filters.from.is_some() || filters.to.is_some() || filters.member.is_some() || filters.category.is_some();
 
-    Ok(view("teams.activity", data! { team, entries, categories, members, filters }).into_response())
+    Ok(view(
+        "teams.activity",
+        data! {
+            team,
+            entries => entries.into_items(),
+            pager,
+            categories,
+            member_options,
+            filters,
+            active,
+            per_page => paging::per_page(filters.per_page),
+        },
+    )
+    .into_response())
 }

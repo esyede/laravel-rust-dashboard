@@ -2,12 +2,14 @@
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
+use laravel::time::Timestamp;
 use laravel::validation::ValidRequest;
 use serde::Serialize;
 
 use crate::models::{TeamUser, User};
 use crate::services::team::{self, Permissions, TeamError};
 use crate::services::{activity, entitlements, invitations};
+use crate::support::paging;
 
 #[derive(Serialize)]
 struct MemberRow {
@@ -17,6 +19,16 @@ struct MemberRow {
     role: String,
     is_self: bool,
     can_manage: bool,
+    joined: Timestamp,
+    last_login: Option<Timestamp>,
+}
+
+#[laravel::query]
+#[derive(Serialize)]
+pub struct Filters {
+    #[validate(one_of("owner", "admin", "editor", "viewer"))]
+    role: Option<String>,
+    per_page: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -40,17 +52,28 @@ pub async fn index(
     Authenticated(user): Authenticated<User>,
     session: Session,
     Params(team_id): Params<u64>,
+    Query(filters): Query<Filters>,
 ) -> laravel::Result<Response> {
     let Some((team, role)) = team::membership(&user, team_id).await? else {
         laravel::abort!(403);
     };
+    // "owner" is the team's owner; any other role leaves the owner out.
+    let by_role = filters.role.as_deref().map(|wanted| match wanted {
+        team::ROLE_OWNER => TeamUser::user_id.eq(team.owner_id),
+        other => TeamUser::role.eq(other.to_string()) & TeamUser::user_id.ne(team.owner_id),
+    });
+    let per_page = paging::per_page(filters.per_page);
     let memberships = TeamUser::query()
         .filter(TeamUser::team_id.eq(team.id))
+        .filter(by_role)
         .order_by(TeamUser::id)
-        .get()
-        .await?;
-    let users = User::find_many(memberships.iter().map(|m| m.user_id).collect::<Vec<_>>()).await?;
+        .paginate(per_page)
+        .await?
+        .appends(&filters);
+    let pager = paging::pager(&memberships);
+    let users = User::find_many(memberships.items().iter().map(|m| m.user_id).collect::<Vec<_>>()).await?;
     let members: Vec<MemberRow> = memberships
+        .items()
         .iter()
         .filter_map(|membership| {
             let member = users.iter().find(|u| u.id == membership.user_id)?;
@@ -66,6 +89,8 @@ pub async fn index(
                 role: member_role.to_string(),
                 is_self: member.id == user.id,
                 can_manage: member.id != user.id && team::can_manage_member(&role, member_role),
+                joined: membership.created_at,
+                last_login: member.last_login_at,
             })
         })
         .collect();
@@ -92,7 +117,7 @@ pub async fn index(
     let roles = team::ASSIGNABLE_ROLES;
     Ok(view(
         "teams.members",
-        data! { team, members, is_owner, roles, can_invite, invite_roles, pending, slots_used, slots_limit, invite_link },
+        data! { team, members, pager, filters, per_page, is_owner, roles, can_invite, invite_roles, pending, slots_used, slots_limit, invite_link },
     )
     .into_response())
 }

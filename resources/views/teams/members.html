@@ -1,4 +1,5 @@
 {% extends "layouts.app" %}
+{% from "components.lists" import filter_bar, filter_select, pager as list_pager, empty_state %}
 {% block title %}{{ t('team.members.title') }} · {{ app_name }}{% endblock %}
 {% block heading %}{{ t('team.members.title') }} <small>{{ t('team.members.subtitle') }}</small>{% endblock %}
 {% block content %}
@@ -42,17 +43,30 @@
 </div>
 {% endif %}
 <div class="box">
+    <div class="box-header with-border">
+        {% call filter_bar('/teams/' ~ team.id ~ '/settings/members', filters.role, per_page) %}
+            {% set ns = namespace(options=[['', t('team.members.role_any')], ['owner', t('team.roles.owner')]]) %}
+            {% for r in roles %}{% set ns.options = ns.options + [[r, t('team.roles.' ~ r)]] %}{% endfor %}
+            {{ filter_select('role', t('team.members.role'), ns.options, filters.role) }}
+        {% endcall %}
+    </div>
     <div class="box-body table-responsive no-padding">
-        <table class="table table-hover" data-members>
+        {% if not members %}{{ empty_state('users', t('team.members.no_results')) }}{% endif %}
+        <table class="table table-hover" data-members{% if not members %} hidden{% endif %}>
             <thead>
-                <tr><th>{{ t('team.members.member') }}</th><th>{{ t('team.members.role') }}</th><th class="text-right">{{ t('team.members.actions') }}</th></tr>
+                <tr><th>{{ t('team.members.member') }}</th><th>{{ t('team.members.role') }}</th><th class="hidden-xs">{{ t('team.members.joined') }}</th><th class="hidden-xs">{{ t('team.members.last_login') }}</th><th class="text-right"><span class="sr-only">{{ t('team.members.actions') }}</span></th></tr>
             </thead>
             <tbody>
                 {% for member in members %}
                 <tr data-member="{{ member.id }}">
                     <td>
-                        <strong>{{ member.name or member.email }}</strong>{% if member.is_self %} <span class="text-muted">({{ t('team.members.you') }})</span>{% endif %}
-                        <br><small class="text-muted">{{ member.email }}</small>
+                        <span class="user-cell">
+                            <span class="avatar bg-primary">{{ (member.name or member.email)|initials }}</span>
+                            <span>
+                                <span><strong>{{ member.name or member.email }}</strong>{% if member.is_self %} <small class="text-muted">({{ t('team.members.you') }})</small>{% endif %}</span>
+                                {% if member.name %}<small class="text-muted">{{ member.email }}</small>{% endif %}
+                            </span>
+                        </span>
                     </td>
                     <td>
                         {% if is_owner and member.role != 'owner' %}
@@ -64,9 +78,11 @@
                             </select>
                         </form>
                         {% else %}
-                        <span class="label label-default">{{ t('team.roles.' ~ member.role) }}</span>
+                        <span class="label {{ 'label-primary' if member.role == 'owner' else 'label-default' }}">{{ t('team.roles.' ~ member.role) }}</span>
                         {% endif %}
                     </td>
+                    <td class="hidden-xs text-muted text-mono">{{ member.joined|date("%Y-%m-%d %H:%M", tz=tz) }}</td>
+                    <td class="hidden-xs text-muted text-mono">{% if member.last_login %}{{ member.last_login|date("%Y-%m-%d %H:%M", tz=tz) }}{% else %}{{ t('team.members.never') }}{% endif %}</td>
                     <td class="text-right">
                         {% if member.can_manage %}
                         <form method="post" action="/teams/{{ team.id }}/members/{{ member.id }}" data-confirm="{{ t('team.members.confirm_remove_title', name=(member.name or member.email)) }}">
@@ -87,6 +103,7 @@
             </tbody>
         </table>
     </div>
+    <div class="box-footer">{{ list_pager(pager) }}</div>
 </div>
 {% if can_invite %}
 <div class="box" data-pending>

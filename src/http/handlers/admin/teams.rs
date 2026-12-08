@@ -7,8 +7,9 @@ use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
 
-use super::users::{PER_PAGE, admin_zone};
+use super::users::admin_zone;
 use crate::models::{Admin, Team, TeamInvitation, TeamUser, User};
+use crate::support::paging;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -20,6 +21,7 @@ pub struct Filters {
     members: Option<String>,
     from: Option<Date>,
     to: Option<Date>,
+    per_page: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -28,6 +30,8 @@ struct Row {
     team: Team,
     owner: Option<User>,
     members: usize,
+    pending: usize,
+    last_activity: Option<Timestamp>,
 }
 
 pub async fn index(
@@ -66,18 +70,50 @@ pub async fn index(
     let teams = Team::query()
         .filter(db::all(conditions))
         .order_by(Team::id.desc())
-        .paginate(PER_PAGE)
+        .paginate(paging::per_page(filters.per_page))
         .await?
         .appends(&filters);
+    let pager = paging::pager(&teams);
     let ids: Vec<u64> = teams.items().iter().map(|t| t.id).collect();
     let memberships = TeamUser::query().filter(TeamUser::team_id.is_in(&ids)).get().await?;
     let owners = User::find_many(teams.items().iter().map(|t| t.owner_id).collect::<Vec<_>>()).await?;
-    let teams = teams.map(|team| Row {
-        owner: owners.iter().find(|u| u.id == team.owner_id).cloned(),
-        members: memberships.iter().filter(|m| m.team_id == team.id).count(),
-        team,
-    });
-    Ok(view("admin.teams.index", data! { teams, filters }).into_response())
+    let pending: Vec<(u64, i64)> = db::table("team_invitations")
+        .select(("team_id", col("*").count().alias("open")))
+        .filter(col("team_id").is_in(&ids))
+        .filter(col("accepted_at").is_null())
+        .filter(col("expires_at").gt(Timestamp::from(laravel::now())))
+        .group_by(["team_id"])
+        .get()
+        .await?;
+    let last_activity: Vec<(u64, Timestamp)> = db::table("activity_logs")
+        .select(("team_id", col("created_at").max().alias("last")))
+        .filter(col("team_id").is_in(&ids))
+        .group_by(["team_id"])
+        .get()
+        .await?;
+    let teams: Vec<Row> = teams
+        .into_items()
+        .into_iter()
+        .map(|team| Row {
+            owner: owners.iter().find(|u| u.id == team.owner_id).cloned(),
+            members: memberships.iter().filter(|m| m.team_id == team.id).count(),
+            pending: pending
+                .iter()
+                .find(|(id, _)| *id == team.id)
+                .map_or(0, |(_, open)| *open as usize),
+            last_activity: last_activity.iter().find(|(id, _)| *id == team.id).map(|(_, at)| *at),
+            team,
+        })
+        .collect();
+    let active = filters.q.as_deref().is_some_and(|q| !q.trim().is_empty())
+        || filters.members.is_some()
+        || filters.from.is_some()
+        || filters.to.is_some();
+    Ok(view(
+        "admin.teams.index",
+        data! { teams, pager, filters, active, per_page => paging::per_page(filters.per_page) },
+    )
+    .into_response())
 }
 
 pub async fn show(

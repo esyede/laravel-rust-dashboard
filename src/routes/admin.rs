@@ -6,8 +6,8 @@ use crate::http::handlers::admin::{
     billing_invoices, billing_plans, billing_subscriptions, dashboard, feature_settings, features, gateway_settings,
     gateway_tests, gdrive_clients, gdrive_connections, impersonations, kyc, kyc_files, kyc_reviews, log_downloads,
     log_selections, logs, mail_suppressions, mail_tests, news, news_images, payment_channel_imports,
-    payment_channel_toggles, payment_channels, settings, teams, user_data_exports, user_device_sign_outs, user_exports,
-    user_suspensions, users,
+    payment_channel_toggles, payment_channels, settings, team_options, teams, user_data_exports, user_device_sign_outs,
+    user_exports, user_suspensions, users,
 };
 use crate::http::handlers::two_factor_settings;
 use crate::http::middleware::{
@@ -100,6 +100,7 @@ pub fn routes(route: &mut Router) {
                 route.post("/admin/features/billing/gateways/{gateway}/test", gateway_tests::store);
             });
             route.get("/admin/teams", teams::index);
+            route.get("/admin/teams/options", team_options::index);
             route.get("/admin/teams/{team}", teams::show);
             route.get("/admin/settings", settings::show);
             route.patch("/admin/settings", settings::update);

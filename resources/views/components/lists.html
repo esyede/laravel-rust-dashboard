@@ -31,6 +31,14 @@
 </select>
 {% endmacro %}
 
+{# A select whose options load as the user types (JSON {items, more}), for
+   lists too long to render; options: the "any" option and the current pick. #}
+{% macro filter_remote_select(name, label, url, options, selected) %}
+<select name="{{ name }}" class="form-control input-sm" data-autosubmit aria-label="{{ label }}" title="{{ label }}" data-remote="{{ url }}" data-minimum-results-for-search="0">
+    {% for option in options %}<option value="{{ option[0] }}"{% if option[0] == (selected or '') %} selected{% endif %}>{{ option[1] }}</option>{% endfor %}
+</select>
+{% endmacro %}
+
 {% macro range_label(from, to) %}{% if from and (from == to or not to) %}{{ from }}{% elif to and not from %}… – {{ to }}{% elif from %}{{ from }} – {{ to }}{% endif %}{% endmacro %}
 
 {# The from/to filter of a list (field: a key of ui.daterange.fields). #}

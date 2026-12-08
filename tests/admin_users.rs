@@ -38,7 +38,7 @@ async fn the_list_searches_and_filters(app: Application) -> laravel::Result<()> 
         .assert_ok()
         .assert_see("taylor@example.com")
         .assert_see("fred@example.com")
-        .assert_see("2 users total");
+        .assert_see(r#"data-total="2""#);
     app.get("/admin/users?q=TAYLOR")
         .acting_as(&admin)
         .await
@@ -262,13 +262,23 @@ async fn teams_are_listed_with_owner_and_members(app: Application) -> laravel::R
         role: "viewer"
     })
     .await?;
+    create!(app::models::TeamInvitation {
+        team_id: olive.id,
+        email: "invitee@example.com",
+        role: "viewer",
+        token_hash: "h",
+        invited_by: owner.id,
+        expires_at: laravel::now().plus(1.days())
+    })
+    .await?;
 
     app.get("/admin/teams")
         .acting_as(&admin)
         .await
         .assert_ok()
         .assert_see("Olive Co")
-        .assert_see("Lonely");
+        .assert_see("Lonely")
+        .assert_see(r#"<span class="label label-warning">1</span>"#);
     app.get("/admin/teams?q=olive@")
         .acting_as(&admin)
         .await
@@ -285,5 +295,54 @@ async fn teams_are_listed_with_owner_and_members(app: Application) -> laravel::R
         .assert_ok()
         .assert_see("Owned by Owner Olive.")
         .assert_see("guest@example.com");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_list_filters_by_two_factor_and_team(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let mut secured = member("Sam Secure", "sam@example.com").await?;
+    update!(secured {
+        totp_confirmed_at: laravel::now()
+    })
+    .await?;
+    let mut owner = member("Olga Owner", "olga@example.com").await?;
+    let team = team::create_team(&mut owner, "Zeta Works").await?.expect("team");
+
+    app.get("/admin/users?two_factor=on")
+        .acting_as(&admin)
+        .await
+        .assert_see("sam@example.com")
+        .assert_dont_see("olga@example.com");
+    app.get("/admin/users?two_factor=off")
+        .acting_as(&admin)
+        .await
+        .assert_see("olga@example.com")
+        .assert_dont_see("sam@example.com");
+    app.get(format!("/admin/users?team={}", team.id))
+        .acting_as(&admin)
+        .await
+        .assert_see("olga@example.com")
+        .assert_dont_see("sam@example.com")
+        .assert_see(&format!(r#"<option value="{}" selected>Zeta Works</option>"#, team.id));
+    Ok(())
+}
+
+#[laravel::test]
+async fn team_options_search_by_name(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let mut owner = member("Olga Owner", "olga@example.com").await?;
+    team::create_team(&mut owner, "Zeta Works").await?.expect("team");
+    let mut other = member("Al", "al@example.com").await?;
+    team::create_team(&mut other, "Alpha Labs").await?.expect("team");
+
+    let response = app.get("/admin/teams/options?q=zeta").acting_as(&admin).await;
+    response.assert_ok().assert_header("cache-control", "no-store");
+    let body: serde_json::Value = serde_json::from_str(&response.text()).expect("json");
+    assert_eq!(body["more"], false);
+    assert_eq!(body["items"].as_array().map(Vec::len), Some(1));
+    assert_eq!(body["items"][0]["label"], "Zeta Works");
+
+    app.get("/admin/teams/options").await.assert_redirect_to("/admin/login");
     Ok(())
 }

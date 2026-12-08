@@ -1,85 +1,108 @@
 {% extends "layouts.app" %}
-{% from "components.pagination" import pagination %}
+{% from "components.lists" import filter_bar, filter_search, filter_select, filter_remote_select, date_range, pager as list_pager, empty_state %}
 {% from "components.activity" import action_label %}
 {% macro category_label(name) %}{% set label = t('admin.activity.categories.' ~ name) %}{{ name if label == 'admin.activity.categories.' ~ name else label }}{% endmacro %}
+{% macro facet(name, href, label, count, active) %}<a href="{{ href }}" class="list-group-item{% if active %} active{% endif %}" data-facet="{{ name }}" data-count="{{ count }}">{{ label }} <span class="label label-default">{{ count }}</span></a>{% endmacro %}
 {% block title %}{{ t('admin.activity.title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('admin.activity.title') }} <small>{{ t('admin.activity.subtitle') }}</small>{% endblock %}
+{% block heading %}{{ t('admin.activity.title') }} <small>{{ t('admin.activity.subtitle') }}</small>
+{% if active %}<a href="/admin/activity-logs" class="btn btn-default btn-sm pull-right"><i class="fa fa-times"></i> {{ t('admin.activity.filter_reset') }}</a>{% endif %}{% endblock %}
 {% block content %}
-<div class="box">
-    <div class="box-header with-border">
-        <form method="get" action="/admin/activity-logs" class="form-inline" data-filters>
-            <input type="search" name="q" value="{{ filters.q or '' }}" class="form-control input-sm" placeholder="{{ t('admin.activity.search_placeholder') }}" aria-label="{{ t('admin.users.search') }}">
-            <select name="action" class="form-control input-sm" aria-label="{{ t('admin.activity.filter_action') }}">
-                <option value="">{{ t('admin.activity.action_all') }}</option>
-                {% for action in actions %}<option value="{{ action }}"{% if filters.action == action %} selected{% endif %}>{{ action_label(action) }} ({{ action }})</option>{% endfor %}
-            </select>
-            <select name="actor" class="form-control input-sm" aria-label="{{ t('admin.activity.filter_actor') }}">
-                <option value="">{{ t('admin.activity.actor_all') }}</option>
-                {% for kind in ['user', 'admin', 'system'] %}<option value="{{ kind }}"{% if filters.actor == kind %} selected{% endif %}>{{ t('admin.activity.actor_' ~ kind) }}</option>{% endfor %}
-            </select>
-            <select name="category" class="form-control input-sm" aria-label="{{ t('admin.activity.filter_category') }}">
-                <option value="">{{ t('admin.activity.category_all') }}</option>
-                {% for category in categories %}<option value="{{ category }}"{% if filters.category == category %} selected{% endif %}>{{ category_label(category) }}</option>{% endfor %}
-            </select>
-            <input type="date" name="from" value="{{ filters.from or '' }}" class="form-control input-sm" aria-label="{{ t('admin.activity.filter_from') }}">
-            <input type="date" name="to" value="{{ filters.to or '' }}" class="form-control input-sm" aria-label="{{ t('admin.activity.filter_to') }}">
-            {% if filters.team %}<input type="hidden" name="team" value="{{ filters.team }}">{% endif %}
-            {% if filters.user %}<input type="hidden" name="user" value="{{ filters.user }}">{% endif %}
-            <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-filter"></i> {{ t('admin.activity.filter_apply') }}</button>
-            <a href="/admin/activity-logs" class="btn btn-link btn-sm">{{ t('admin.activity.filter_reset') }}</a>
-        </form>
-        {% if selected_user or selected_team %}
-        <p style="margin:8px 0 0">
-            {% if selected_user %}<span class="label label-info"><i class="fa fa-user"></i> {{ selected_user.name or selected_user.email }}</span>{% endif %}
-            {% if selected_team %}<span class="label label-primary"><i class="fa fa-briefcase"></i> {{ selected_team.name }}</span>{% endif %}
-        </p>
-        {% endif %}
+<div class="row">
+    <div class="col-md-3">
+        <div class="box">
+            <div class="box-header with-border"><h3 class="box-title">{{ t('admin.activity.filter_actor') }}</h3></div>
+            <div class="box-body no-padding">
+                <div class="list-group no-margin">
+                    {{ facet('actor:all', actor_all_url, t('admin.activity.actor_all'), actor_total, not filters.actorType) }}
+                    {% for a in actor_counts %}{{ facet('actor:' ~ a.kind, a.url, t('admin.activity.actor_' ~ a.kind), a.count, a.active) }}{% endfor %}
+                </div>
+            </div>
+        </div>
+        <div class="box">
+            <div class="box-header with-border"><h3 class="box-title">{{ t('admin.activity.filter_category') }}</h3></div>
+            <div class="box-body no-padding">
+                <div class="list-group no-margin">
+                    {{ facet('category:all', category_all_url, t('admin.activity.category_all'), category_total, not filters.category) }}
+                    {% for c in category_counts %}{{ facet('category:' ~ c.name, c.url, category_label(c.name), c.count, c.active) }}{% endfor %}
+                </div>
+            </div>
+        </div>
     </div>
-    <div class="box-body no-padding table-responsive">
-        {% if entries.data %}
-        <table class="table table-hover activity-table" data-activity-log>
-            <thead>
-                <tr>
-                    <th>{{ t('admin.activity.column_time') }}</th>
-                    <th>{{ t('admin.activity.column_actor') }}</th>
-                    <th>{{ t('admin.activity.column_action') }}</th>
-                    <th class="hidden-xs">{{ t('admin.activity.column_subject') }}</th>
-                    <th class="hidden-xs">{{ t('admin.activity.column_team') }}</th>
-                    <th>{{ t('admin.activity.column_details') }}</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for row in entries.data %}
-                <tr data-action="{{ row.action }}">
-                    <td class="text-muted"><time datetime="{{ row.created_at }}">{{ row.created_at|date("%Y-%m-%d %H:%M:%S", tz=tz) }}</time></td>
-                    <td>
-                        <span class="label label-{{ 'warning' if row.actor_type == 'admin' else ('default' if row.actor_type == 'system' else 'info') }}">{{ t('admin.activity.actor_' ~ row.actor_type) }}</span>
-                        {% if row.actor_type == 'user' and row.actor_id %}<a href="/admin/users/{{ row.actor_id }}">{{ row.actor_name or ('#' ~ row.actor_id) }}</a>{% else %}{{ row.actor_name }}{% endif %}
-                    </td>
-                    <td>{{ action_label(row.action) }}<br><code class="text-muted">{{ row.action }}</code></td>
-                    <td class="hidden-xs">{% if row.subject_type %}{% if row.subject_type == 'user' %}<a href="/admin/users/{{ row.subject_id }}">user #{{ row.subject_id }}</a>{% else %}{{ row.subject_type }} #{{ row.subject_id }}{% endif %}{% endif %}</td>
-                    <td class="hidden-xs">{% if row.team_id %}<a href="/admin/activity-logs?team={{ row.team_id }}">{{ row.team_name or ('#' ~ row.team_id) }}</a>{% endif %}</td>
-                    <td>
-                        <details data-details>
-                            <summary>{{ t('admin.activity.details_open') }}</summary>
-                            <dl style="margin:6px 0 0">
-                                <dt>{{ t('admin.activity.field_ip') }}</dt><dd>{{ row.ip or '—' }}</dd>
-                                <dt>{{ t('admin.activity.field_agent') }}</dt><dd><small>{{ row.user_agent or '—' }}</small></dd>
-                                <dt>{{ t('admin.activity.field_properties') }}</dt><dd><pre style="max-width:420px;white-space:pre-wrap">{{ row.properties|tojson(indent=2) if row.properties else '—' }}</pre></dd>
-                            </dl>
-                        </details>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
-        {% else %}
-        <p class="text-muted text-center" style="padding:20px">{{ t('admin.activity.empty') }}</p>
-        {% endif %}
-    </div>
-    <div class="box-footer clearfix">
-        <span class="text-muted">{{ t('admin.activity.total', total=entries.total) }}</span>
-        {{ pagination(entries) }}
+    <div class="col-md-9">
+        <div class="box">
+            <div class="box-header with-border">
+                {% call filter_bar('/admin/activity-logs', active, per_page) %}
+                    {% if filters.actorType %}<input type="hidden" name="actorType" value="{{ filters.actorType }}">{% endif %}
+                    {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
+                    {% if filters.user %}<input type="hidden" name="user" value="{{ filters.user }}">{% endif %}
+                    {{ filter_search('q', filters.q, t('admin.activity.search_placeholder')) }}
+                    {{ date_range('activity', filters.from, filters.to) }}
+                    {% set ns = namespace(options=[['', t('admin.activity.action_all')]]) %}
+                    {% for action in actions %}{% set ns.options = ns.options + [[action, action_label(action)|string]] %}{% endfor %}
+                    {{ filter_select('action', t('admin.activity.filter_action'), ns.options, filters.action) }}
+                    {{ filter_remote_select('team', t('admin.activity.column_team'), '/admin/teams/options', [['', t('admin.activity.filter_team_any')]] + team_options, filters.team|string if filters.team else '') }}
+                    {% if filters.user %}
+                    <a href="{{ user_clear_url }}" class="btn btn-default btn-sm" data-user-chip title="{{ t('admin.activity.filter_user_clear') }}"><i class="fa fa-user"></i> {{ user_name or filters.user }} <i class="fa fa-times"></i></a>
+                    {% endif %}
+                {% endcall %}
+            </div>
+            <div class="box-body no-padding">
+                {% if not entries %}
+                {{ empty_state('file-text-o', t('admin.activity.empty')) }}
+                {% else %}
+                <div class="table-responsive">
+                <table class="table table-hover activity-table" data-activity-log>
+                    <thead>
+                        <tr>
+                            <th>{{ t('admin.activity.column_time') }}</th>
+                            <th>{{ t('admin.activity.column_actor') }}</th>
+                            <th>{{ t('admin.activity.column_action') }}</th>
+                            <th class="hidden-xs">{{ t('admin.activity.column_subject') }}</th>
+                            <th class="hidden-xs">{{ t('admin.activity.column_team') }}</th>
+                            <th class="hidden-md hidden-sm hidden-xs">{{ t('admin.activity.field_ip') }}</th>
+                            <th style="width:40px"><span class="sr-only">{{ t('admin.activity.column_details') }}</span></th>
+                        </tr>
+                    </thead>
+                    {% for row in entries %}
+                    {% set links = rows_links[loop.index0] %}
+                    <tbody x-data="{ open: false }" data-entry="{{ row.id }}">
+                        <tr>
+                            <td class="text-mono text-muted" style="white-space:nowrap"><time datetime="{{ row.created_at }}">{{ row.created_at|date("%Y-%m-%d %H:%M:%S", tz=tz) }}</time></td>
+                            <td>
+                                <span class="label label-{{ 'warning' if row.actor_type == 'admin' else ('default' if row.actor_type == 'system' else 'info') }}" data-actor="{{ row.actor_type }}">{{ t('admin.activity.actor_' ~ row.actor_type) }}</span>
+                                {% if row.actor_name %}
+                                {% if row.actor_type == 'user' and row.actor_id %}
+                                <a href="{{ links.user }}" title="{{ t('admin.activity.filter_by_user') }}" data-filter-user="{{ row.actor_id }}">{{ row.actor_name }}</a>
+                                <a href="/admin/users/{{ row.actor_id }}" class="text-muted" title="{{ t('admin.activity.open_user') }}" aria-label="{{ t('admin.activity.open_user') }}"><i class="fa fa-external-link"></i></a>
+                                {% else %}{{ row.actor_name }}{% endif %}
+                                {% endif %}
+                            </td>
+                            <td>{{ action_label(row.action) }}<br><small class="text-mono text-muted" data-action="{{ row.action }}">{{ row.action }}</small></td>
+                            <td class="hidden-xs text-mono text-muted" data-subject-cell>{% if row.subject_type %}<small>{{ row.subject_type }} #{{ row.subject_id }}</small>{% else %}—{% endif %}</td>
+                            <td class="hidden-xs">{% if row.team_id %}<a href="{{ links.team }}" title="{{ t('admin.activity.filter_by_team') }}">{{ row.team_name or '—' }}</a>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+                            <td class="hidden-md hidden-sm hidden-xs text-mono text-muted"><small>{{ row.ip or '—' }}</small></td>
+                            <td class="text-right">
+                                <button type="button" class="btn btn-box-tool" x-on:click="open = !open" x-bind:aria-expanded="open" aria-label="{{ t('admin.activity.details_open') }}"><i class="fa fa-angle-down"></i></button>
+                            </td>
+                        </tr>
+                        <tr x-show="open" x-cloak>
+                            <td colspan="7">
+                                <dl class="dl-horizontal no-margin">
+                                    {% if row.subject_type %}<dt>{{ t('admin.activity.column_subject') }}</dt><dd class="text-mono" data-subject="{{ row.subject_type }}">{{ row.subject_type }} #{{ row.subject_id }}</dd>{% endif %}
+                                    <dt>{{ t('admin.activity.field_ip') }}</dt><dd class="text-mono">{{ row.ip or '—' }}</dd>
+                                    <dt>{{ t('admin.activity.field_agent') }}</dt><dd><small>{{ row.user_agent or '—' }}</small></dd>
+                                    {% if row.properties_pretty %}<dt>{{ t('admin.activity.field_properties') }}</dt><dd><pre class="no-margin" style="white-space:pre-wrap">{{ row.properties_pretty }}</pre></dd>{% endif %}
+                                </dl>
+                            </td>
+                        </tr>
+                    </tbody>
+                    {% endfor %}
+                </table>
+                </div>
+                {% endif %}
+            </div>
+            <div class="box-footer">{{ list_pager(pager, 'activity', filters.from, filters.to) }}</div>
+        </div>
     </div>
 </div>
 {% endblock %}

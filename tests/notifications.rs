@@ -93,3 +93,37 @@ async fn everything_can_be_marked_read(app: Application) -> laravel::Result<()> 
         .assert_see("No notifications yet.");
     Ok(())
 }
+
+#[laravel::test]
+async fn the_inbox_filters_by_type_state_and_day(app: Application) -> laravel::Result<()> {
+    let me = member("me@example.com").await?;
+    notification(&me, "Someone joined", None).await?;
+    create!(Notification {
+        user_id: me.id,
+        kind: "security.email_changed",
+        title: "Your email changed",
+        body: "",
+        created_at: "2026-01-15T10:00:00Z"
+            .parse::<laravel::time::Timestamp>()
+            .expect("time")
+    })
+    .await?;
+
+    app.get("/notifications?type=security")
+        .acting_as(&me)
+        .await
+        .assert_see(r#"data-category="security""#)
+        .assert_dont_see(r#"data-category="member""#)
+        .assert_see(r#"<option value="security" selected>Security</option>"#);
+    app.get("/notifications?from=2026-01-15&to=2026-01-15")
+        .acting_as(&me)
+        .await
+        .assert_see(r#"data-category="security""#)
+        .assert_dont_see(r#"data-category="member""#);
+    app.get("/notifications?state=read")
+        .acting_as(&me)
+        .await
+        .assert_dont_see(r#"data-category="member""#)
+        .assert_see("No notifications");
+    Ok(())
+}
