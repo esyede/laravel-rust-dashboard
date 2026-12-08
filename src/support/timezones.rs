@@ -10,6 +10,17 @@ pub fn display_zone(user_zone: &str, app_zone: &str) -> String {
         .to_string()
 }
 
+/// The zone's current offset as "UTC+07:00" (Go `support.ZoneOffset`).
+pub fn offset(zone: &str) -> String {
+    let seconds = laravel::now()
+        .in_tz(zone)
+        .map(|now| now.offset().seconds())
+        .unwrap_or(0);
+    let sign = if seconds < 0 { '-' } else { '+' };
+    let seconds = seconds.abs();
+    format!("UTC{sign}{:02}:{:02}", seconds / 3600, seconds % 3600 / 60)
+}
+
 pub const TIMEZONES: &[&str] = &[
     "UTC",
     "Africa/Abidjan",

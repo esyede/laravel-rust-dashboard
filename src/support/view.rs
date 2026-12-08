@@ -44,6 +44,7 @@ pub fn register(env: &mut Environment<'static>) {
     );
     env.add_function("asset", |path: &str| asset_url(path));
     env.add_filter("filesize", |bytes: u64| file_size(bytes));
+    env.add_filter("zone_offset", |zone: &str| crate::support::timezones::offset(zone));
     env.add_filter("initials", |name: &str| crate::support::nav::initials(name));
 }
 

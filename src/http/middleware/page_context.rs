@@ -75,6 +75,7 @@ pub async fn share_page(request: Request, next: Next) -> Response {
         laravel::view::share("user_initials", nav::initials(&display_name));
         laravel::view::share("display_name", &display_name);
         laravel::view::share("unread", unread);
+        laravel::view::share("onboarded", !crate::services::auth::needs_onboarding(user));
         laravel::view::share(
             "tz",
             timezones::display_zone(&user.timezone, &settings.string("app.display_timezone")),
@@ -91,10 +92,17 @@ pub async fn share_page(request: Request, next: Next) -> Response {
             laravel::view::share("kyc_status", status);
         }
         let membership = team::team_and_role_of(user).await.ok().flatten();
+        let api_allowed = match &membership {
+            Some((team, _)) => crate::services::entitlements::team_allows(team, "api")
+                .await
+                .unwrap_or(false),
+            None => false,
+        };
         let team_nav = membership.as_ref().map(|(team, role)| nav::TeamNav {
             id: team.id,
             is_owner: role == team::ROLE_OWNER,
             can_manage_settings: Permissions::of(role).manage_settings,
+            api_allowed,
         });
         if let Some((team, role)) = &membership {
             laravel::view::share("current_team", team);

@@ -55,3 +55,17 @@ async fn unknown_timezones_and_locales_are_refused(app: Application) -> laravel:
     assert_eq!(User::find_or_fail(user.id).await?.timezone, "");
     Ok(())
 }
+
+#[laravel::test]
+async fn an_htmx_save_navigates_with_hx_location(app: Application) -> laravel::Result<()> {
+    let user = member().await?;
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .header("HX-Request", "true")
+        .form([("name", "Budi"), ("locale", "en"), ("timezone", "Asia/Jakarta")])
+        .await
+        .assert_ok()
+        .assert_header("HX-Location", "/settings/profile")
+        .assert_session_has("flash.success", "settings.profile.updated");
+    Ok(())
+}

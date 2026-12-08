@@ -4,9 +4,9 @@
 <div class="wrapper">
     <header class="main-header">
         {% if is_admin %}
-        <a href="/admin/dashboard" class="logo"><span><b>{{ app_name }}</b> <small class="label label-primary">{{ t('ui.admin.badge') }}</small></span></a>
+        <a href="/admin/dashboard" class="logo"><span><b>{{ app_name }}</b> {{ t('ui.admin.badge') }}</span></a>
         {% else %}
-        <a href="/dashboard" class="logo"><span><b>{% if current_team %}{{ current_team.name }}{% else %}{{ app_name }}{% endif %}</b></span></a>
+        <a href="{% if current_team %}/teams/{{ current_team.id }}/dashboard{% else %}/dashboard{% endif %}" class="logo"><span><b>{% if current_team %}{{ current_team.name }}{% else %}{{ app_name }}{% endif %}</b></span></a>
         {% endif %}
         <nav class="navbar">
             <a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button" aria-label="{{ t('ui.nav.toggle') }}"></a>
@@ -136,6 +136,12 @@
             <a href="/terms">{{ t('ui.footer.terms') }}</a> · <a href="/privacy">{{ t('ui.footer.privacy') }}</a>
         </div>
         <strong>{{ app_name }}</strong>
+        {% if tz %}
+        {% set zone_label = tz ~ ' (' ~ tz|zone_offset ~ ')' %}
+        {% set zone_hint = t('ui.footer.timezone_admin') if is_admin else t('ui.footer.timezone_member') %}
+        <span class="text-muted footer-sep" aria-hidden="true">·</span>
+        <a href="{{ '/admin/settings' if is_admin else '/settings/profile' }}" class="text-muted footer-zone" title="{{ zone_hint }}" aria-label="{{ zone_label }}. {{ zone_hint }}"><i class="fa fa-clock-o" aria-hidden="true"></i> {{ zone_label }}</a>
+        {% endif %}
     </footer>
     <aside class="control-sidebar" aria-label="{{ t('ui.prefs.title') }}">
         <div class="tab-content">

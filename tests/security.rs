@@ -128,3 +128,78 @@ async fn readiness_checks_the_database(app: Application) {
         .assert_json_path("status", "ok")
         .assert_json_path("database", "ok");
 }
+
+#[laravel::test]
+async fn error_pages_keep_the_signed_in_shell(app: Application) -> laravel::Result<()> {
+    use laravel::model::create;
+    let user = create!(app::models::User {
+        name: "Taylor",
+        email: "err@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    let admin = create!(app::models::Admin {
+        name: "Root",
+        email: "root@example.com",
+        locale: "en"
+    })
+    .await?;
+
+    app.get("/teams/999/dashboard")
+        .acting_as(&user)
+        .await
+        .assert_status(403)
+        .assert_see("main-sidebar")
+        .assert_see(r#"data-error="403""#)
+        .assert_see(r#"href="/dashboard" class="btn btn-default""#);
+    app.get("/admin/teams/999")
+        .acting_as(&admin)
+        .await
+        .assert_status(404)
+        .assert_see("main-sidebar")
+        .assert_see(r#"href="/admin/dashboard" class="btn btn-default""#);
+    app.get("/no-such-page")
+        .await
+        .assert_status(404)
+        .assert_dont_see("main-sidebar")
+        .assert_see(r#"href="/" class="btn btn-default""#);
+    Ok(())
+}
+
+#[laravel::test]
+async fn pages_name_their_timezone(app: Application) -> laravel::Result<()> {
+    use laravel::model::create;
+    let user = create!(app::models::User {
+        name: "Taylor",
+        email: "tz@example.com",
+        locale: "en",
+        timezone: "Asia/Jakarta",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    app.get("/settings/profile")
+        .acting_as(&user)
+        .await
+        .assert_see(r#"data-timezone="Asia/Jakarta""#)
+        .assert_see("Asia/Jakarta (UTC+07:00)");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_locked_locale_wins_in_mail(_app: Application) -> laravel::Result<()> {
+    settings::update(&[
+        ("app.default_locale".into(), "id".into()),
+        ("app.lock_locale".into(), "true".into()),
+    ])
+    .await?
+    .ok();
+    let mail = mail::fake();
+    app::services::mail::send("account.deleted", "en", "x@example.com", &[]).await?;
+    let queued = mail.queued::<Message>();
+    let indonesian = app::services::mail::render("account.deleted", "id", "Laravel", &[])?.0;
+    let english = app::services::mail::render("account.deleted", "en", "Laravel", &[])?.0;
+    assert_ne!(indonesian, english);
+    assert_eq!(queued[0].subject(), indonesian.as_str());
+    Ok(())
+}

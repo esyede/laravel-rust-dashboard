@@ -105,8 +105,10 @@ pub async fn send(key: &str, locale: &str, to: &str, data: &[(&str, String)]) ->
         tracing::info!("mail {key} not sent: {to} is suppressed");
         return Ok(());
     }
-    let app_name = Settings::load().await?.string("app.name");
-    let (subject, html) = render(key, locale, &app_name, data)?;
+    let settings = Settings::load().await?;
+    // Locked to one language: every mail in it, whatever the recipient chose.
+    let locale = settings.locked_locale().unwrap_or_else(|| locale.to_string());
+    let (subject, html) = render(key, &locale, &settings.string("app.name"), data)?;
     mail::to(to).queue(Message::new().subject(subject).html(html)).await?;
     Ok(())
 }
@@ -114,8 +116,10 @@ pub async fn send(key: &str, locale: &str, to: &str, data: &[(&str, String)]) ->
 /// Renders and delivers at once, reporting the transport's error (the
 /// panel's test mail, Go `SendNow`).
 pub async fn send_now(key: &str, locale: &str, to: &str, data: &[(&str, String)]) -> laravel::Result<()> {
-    let app_name = Settings::load().await?.string("app.name");
-    let (subject, html) = render(key, locale, &app_name, data)?;
+    let settings = Settings::load().await?;
+    // Locked to one language: every mail in it, whatever the recipient chose.
+    let locale = settings.locked_locale().unwrap_or_else(|| locale.to_string());
+    let (subject, html) = render(key, &locale, &settings.string("app.name"), data)?;
     mail::to(to).send(Message::new().subject(subject).html(html)).await?;
     Ok(())
 }

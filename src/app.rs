@@ -2,7 +2,8 @@ use laravel::Application;
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 
-use crate::http::middleware::{impersonation_audit, maintenance_mode, security_headers, share_page};
+use crate::config::site::Site;
+use crate::http::middleware::{htmx_redirect, impersonation_audit, maintenance_mode, security_headers, share_page};
 use crate::routes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -37,8 +38,19 @@ pub fn configure() -> ApplicationBuilder {
                 .channels(routes::channels::routes)
                 .health("/up");
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            let proxies: Vec<String> = config
+                .section::<Site>()
+                .trusted_proxies
+                .split(',')
+                .map(|proxy| proxy.trim().to_string())
+                .filter(|proxy| !proxy.is_empty())
+                .collect();
+            if !proxies.is_empty() {
+                middleware.trust_proxies(proxies);
+            }
             middleware.prepend(security_headers);
+            middleware.append(htmx_redirect);
             middleware.web(|web| {
                 web.append(share_page);
                 web.append(maintenance_mode);

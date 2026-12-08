@@ -27,6 +27,12 @@ pub struct Site {
     /// every time.
     #[env("SETTINGS_CACHE_TTL", default = 30)]
     pub settings_cache_ttl: u64,
+
+    /// Load balancers whose `X-Forwarded-For` names the client: comma
+    /// separated IPs or networks, `*` for whichever proxy calls. Empty
+    /// trusts none, so the socket address is the client.
+    #[env("HTTP_TRUSTED_PROXIES", default = "")]
+    pub trusted_proxies: String,
 }
 
 /// Environment fallbacks of settings the admin panel has no value for yet

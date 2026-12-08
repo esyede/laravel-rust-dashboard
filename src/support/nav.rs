@@ -10,6 +10,8 @@ pub struct TeamNav {
     pub id: u64,
     pub is_owner: bool,
     pub can_manage_settings: bool,
+    /// The API is on and the team's plan includes it.
+    pub api_allowed: bool,
 }
 
 #[derive(Serialize)]
@@ -103,7 +105,7 @@ pub fn member(path: &str, unread: i64, features: &HashMap<&str, bool>, team: Opt
         if enabled("billing") && team.is_owner {
             items.push(item(path, url("/billing"), "ui.nav.billing", "credit-card"));
         }
-        if enabled("api") && team.can_manage_settings {
+        if team.api_allowed && team.can_manage_settings {
             items.push(item(path, url("/settings/api"), "ui.nav.api", "key"));
         }
         groups.push(NavGroup {
