@@ -233,7 +233,7 @@ pub async fn destroy(
     if !log_files::delete(&name) {
         laravel::abort!(404);
     }
-    let entry = activity::Entry::admin("admin.log_file_deleted", admin.id).with(serde_json::json!({ "file": name }));
+    let entry = activity::Entry::panel("admin.log_file_deleted").with(serde_json::json!({ "file": name }));
     activity::log_admin(&request, admin.id, entry).await;
     session.flash("flash.success", "admin.logs.deleted");
     Ok(Redirect::to("/admin/logs"))

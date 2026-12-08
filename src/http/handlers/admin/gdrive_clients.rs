@@ -39,7 +39,7 @@ pub async fn store(
     let status = if errors.is_some() { 422 } else { 200 };
     if errors.is_none() {
         changed.sort();
-        let entry = activity::Entry::admin("admin.feature_settings_changed", admin.id)
+        let entry = activity::Entry::panel("admin.feature_settings_changed")
             .with(json!({ "feature": "backup", "keys": changed }));
         activity::log_admin(&request, admin.id, entry).await;
     }

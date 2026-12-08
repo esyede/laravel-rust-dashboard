@@ -113,12 +113,13 @@ async fn suspended_admins_are_refused_and_signed_out(app: Application) -> larave
     app.get("/admin/dashboard")
         .with_session(json!({ "admin_id": root.id }))
         .await
-        .assert_redirect_to("/admin/login");
+        .assert_redirect_to("/admin/login")
+        .assert_session_has("flash.error", "admin.suspended");
     Ok(())
 }
 
 #[laravel::test]
-async fn admin_logout_keeps_the_member_session(app: Application) -> laravel::Result<()> {
+async fn admin_logout_ends_the_whole_session(app: Application) -> laravel::Result<()> {
     admin("both@example.com").await?;
     create!(User {
         name: "Member",
@@ -147,7 +148,7 @@ async fn admin_logout_keeps_the_member_session(app: Application) -> laravel::Res
     app.get("/dashboard")
         .with_cookies_from(&after)
         .await
-        .assert_redirect_to("/teams/create");
+        .assert_redirect_to("/login");
     Ok(())
 }
 
@@ -196,7 +197,7 @@ async fn admin_create_makes_an_admin(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
-async fn member_logout_keeps_the_admin_session(app: Application) -> laravel::Result<()> {
+async fn member_logout_ends_the_whole_session(app: Application) -> laravel::Result<()> {
     let root = admin("stay@example.com").await?;
     let member = create!(User {
         name: "Member",
@@ -211,6 +212,23 @@ async fn member_logout_keeps_the_admin_session(app: Application) -> laravel::Res
         .with_session(json!({ "admin_id": root.id }))
         .await
         .assert_redirect_to("/login")
-        .assert_session_has("admin_id", root.id);
+        .assert_session_missing("admin_id");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_admin_login_has_its_own_limits(app: Application) -> laravel::Result<()> {
+    admin("limits@example.com").await?;
+    let _mail = laravel::mail::fake();
+    for _ in 0..5 {
+        app.post("/admin/login/magic-link")
+            .form([("email", "limits@example.com")])
+            .await
+            .assert_redirect_to("/admin/login");
+    }
+    app.post("/admin/login/magic-link")
+        .form([("email", "limits@example.com")])
+        .await
+        .assert_status(429);
     Ok(())
 }

@@ -9,7 +9,6 @@ use crate::http::handlers::two_factor_challenges;
 use crate::http::middleware::resolve_locale;
 use crate::models::{Admin, User};
 use crate::services::admin_auth::{self, IMPERSONATOR_KEY, SESSION_KEY};
-use crate::services::settings::Settings;
 use crate::services::{activity, login_guard, mail};
 use crate::support::lang;
 
@@ -38,8 +37,7 @@ pub async fn show(session: Session) -> View {
 /// Answers the same whether or not the address is an admin (D8).
 pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
-    let settings = Settings::load().await?;
-    login_guard::throttle(&form.email, &request.ip().to_string(), &settings).await??;
+    login_guard::throttle_admin(&form.email, &request.ip().to_string()).await??;
     if let Some((admin, raw)) = admin_auth::request_magic_link(&form.email).await? {
         let link = laravel::url::to(&format!("/admin/login/magic/{raw}"));
         let locale = if admin.locale.is_empty() { "en" } else { &admin.locale };
@@ -110,9 +108,8 @@ pub async fn sign_in(members: &Auth<User>, request: &Request, admin: &Admin) -> 
     Ok("/admin/dashboard".into())
 }
 
-/// Ends only the admin's session: a member signed in alongside stays (D7).
+/// Ends the whole session, as the member logout does.
 pub async fn logout(Authenticated(_admin): Authenticated<Admin>, session: Session) -> laravel::Result<Redirect> {
-    session.forget(SESSION_KEY);
-    session.regenerate()?;
+    session.invalidate()?;
     Ok(Redirect::to("/admin/login"))
 }

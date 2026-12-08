@@ -182,23 +182,25 @@ pub async fn sign_in(auth_guard: &Auth<User>, request: &Request, user: &User) ->
 }
 
 pub async fn logout(auth_guard: Auth<User>, request: Request) -> laravel::Result<Redirect> {
-    if let Some(id) = auth_guard.id().await? {
+    let session = request.session()?;
+    if let Some(user) = auth_guard.user().await? {
         let entry = activity::Entry {
             action: "auth.logout",
             subject_type: "user",
-            subject_id: id,
+            subject_id: user.id,
             team_id: None,
             properties: None,
         };
-        activity::log(&request, id, entry).await;
+        activity::log(&request, user.id, entry).await;
+        // Logging out takes this device off the devices list.
+        if !session.has(admin_auth::IMPERSONATOR_KEY)
+            && let Some(device) = devices::current(&request)
+        {
+            devices::revoke_one(&user, device).await?;
+        }
     }
-    // An admin signed in alongside stays signed in (D7).
-    let session = request.session()?;
-    let admin_id = session.get::<u64>(admin_auth::SESSION_KEY);
     auth_guard.logout().await?;
-    if let Some(admin_id) = admin_id {
-        session.put(admin_auth::SESSION_KEY, admin_id);
-    }
+    session.invalidate()?;
     Ok(Redirect::to("/login"))
 }
 

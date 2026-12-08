@@ -120,6 +120,8 @@ async fn an_admin_edits_a_member_and_the_email_counts_as_verified(app: Applicati
 async fn suspension_blocks_the_session_and_login_links(app: Application) -> laravel::Result<()> {
     let admin = root().await?;
     let user = member("Sam", "sam@example.com").await?;
+    let first = auth::request_magic_link("sam@example.com").await?;
+    let signed_in = app.post(format!("/login/magic/{first}")).await;
     let raw = auth::request_magic_link("sam@example.com").await?;
 
     app.post(format!("/admin/users/{}/suspend", user.id))
@@ -128,7 +130,7 @@ async fn suspension_blocks_the_session_and_login_links(app: Application) -> lara
         .assert_session_has("flash.success", "admin.users.suspended");
     assert!(User::find_or_fail(user.id).await?.suspended_at.is_some());
     assert!(
-        AuthToken::first_where(AuthToken::email.eq("sam@example.com"))
+        AuthToken::first_where(AuthToken::email.eq("sam@example.com") & AuthToken::used_at.is_null())
             .await?
             .is_none()
     );
@@ -136,9 +138,10 @@ async fn suspension_blocks_the_session_and_login_links(app: Application) -> lara
         .await
         .assert_redirect_to("/login");
     app.get("/dashboard")
-        .with_session(json!({ "_auth": { "web": { "id": user.id } } }))
+        .with_cookies_from(&signed_in)
         .await
-        .assert_redirect_to("/login");
+        .assert_redirect_to("/login")
+        .assert_session_has("flash.error", "auth.suspended");
 
     app.post(format!("/admin/users/{}/unsuspend", user.id))
         .acting_as(&admin)
@@ -210,6 +213,11 @@ async fn impersonation_swaps_the_session_and_logs_writes_as_the_admin(app: Appli
     app.assert_database_has(
         "activity_logs",
         json!({ "action": "team.rename", "actor_type": "admin", "actor_id": admin.id }),
+    )
+    .await;
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "impersonation.write", "actor_type": "admin", "actor_id": admin.id }),
     )
     .await;
     app.delete("/settings/profile")

@@ -62,8 +62,7 @@ pub async fn destroy(
     };
     let email = row.email.clone();
     row.delete().await?;
-    let entry =
-        activity::Entry::admin("admin.mail_suppression_removed", admin.id).with(serde_json::json!({ "email": email }));
+    let entry = activity::Entry::panel("admin.mail_suppression_removed").with(serde_json::json!({ "email": email }));
     activity::log_admin(&request, admin.id, entry).await;
     session.flash("flash.success", "admin.suppressions.removed");
     Ok(htmx::location(&request, "/admin/mail-suppressions"))

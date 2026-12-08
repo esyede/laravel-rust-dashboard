@@ -20,12 +20,7 @@ pub async fn store(Authenticated(admin): Authenticated<Admin>, request: Request)
         );
         return Ok(view("components.test_result", data! { ok => false, message }).into_response());
     }
-    activity::log_admin(
-        &request,
-        admin.id,
-        activity::Entry::admin("admin.mail_tested", admin.id),
-    )
-    .await;
+    activity::log_admin(&request, admin.id, activity::Entry::panel("admin.mail_tested")).await;
     let message = lang::get_with(
         &locale,
         "admin.settings.mail_test_sent",

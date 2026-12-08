@@ -174,7 +174,7 @@ pub async fn update(
         return render(&request, 422, feature, &before, Some(&values), Some(&errors)).await;
     }
     changed.sort();
-    let entry = activity::Entry::admin("admin.feature_settings_changed", admin.id)
+    let entry = activity::Entry::panel("admin.feature_settings_changed")
         .with(json!({ "feature": feature.key, "keys": changed }));
     activity::log_admin(&request, admin.id, entry).await;
     session.flash("flash.success", "ui.features.settings_saved");

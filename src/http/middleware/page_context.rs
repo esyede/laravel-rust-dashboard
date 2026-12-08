@@ -19,7 +19,7 @@ pub async fn share_page(request: Request, next: Next) -> Response {
     let user = if in_panel {
         None
     } else {
-        request.user::<User>().await.ok().flatten()
+        member_or_suspended_notice(&request).await
     };
     let settings = Settings::load().await.unwrap_or_else(|error| {
         tracing::error!(%error, "settings could not be loaded; using defaults");
@@ -164,4 +164,29 @@ pub async fn session_locale(session: &Session) -> String {
 
 async fn default_locale() -> String {
     Settings::load().await.unwrap_or_default().default_locale()
+}
+
+/// The signed-in member. A member suspended since signing in is signed out
+/// by the guard; say why on the login page (I9).
+async fn member_or_suspended_notice(request: &Request) -> Option<User> {
+    // The framework guard's session entry; read only to tell a suspension
+    // from an ordinary expiry.
+    let stored = request
+        .session()
+        .ok()
+        .and_then(|session| session.get::<serde_json::Value>("_auth.web"))
+        .and_then(|stored| stored["id"].as_u64());
+    let user = request.user::<User>().await.ok().flatten();
+    if user.is_none()
+        && let Some(id) = stored
+        && User::find(id)
+            .await
+            .ok()
+            .flatten()
+            .is_some_and(|u| u.suspended_at.is_some())
+        && let Ok(session) = request.session()
+    {
+        session.flash("flash.error", "auth.suspended");
+    }
+    user
 }

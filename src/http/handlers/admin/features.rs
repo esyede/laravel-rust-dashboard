@@ -71,8 +71,8 @@ pub async fn update(
     {
         laravel::abort!(422);
     }
-    let entry = activity::Entry::admin("admin.feature_toggled", admin.id)
-        .with(json!({ "feature": feature.key, "enabled": enabled }));
+    let entry =
+        activity::Entry::panel("admin.feature_toggled").with(json!({ "feature": feature.key, "enabled": enabled }));
     activity::log_admin(&request, admin.id, entry).await;
 
     let message = if enabled {

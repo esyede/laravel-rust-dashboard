@@ -148,12 +148,9 @@ pub async fn update(
         }
         return Err(invalid.into());
     }
-    if !changed.is_empty() {
-        changed.sort();
-        let entry =
-            activity::Entry::admin("admin.settings_changed", admin.id).with(serde_json::json!({ "keys": changed }));
-        activity::log_admin(&request, admin.id, entry).await;
-    }
+    changed.sort();
+    let entry = activity::Entry::panel("admin.settings_changed").with(serde_json::json!({ "keys": changed }));
+    activity::log_admin(&request, admin.id, entry).await;
     session.flash("flash.success", "admin.settings.updated");
     Ok(Redirect::to("/admin/settings").into_response())
 }

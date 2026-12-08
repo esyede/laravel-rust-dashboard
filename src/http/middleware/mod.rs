@@ -14,7 +14,7 @@ pub use api_token::{ApiCaller, api_error, authenticate_token};
 pub use devices::check_device;
 pub use features::feature;
 pub use headers::{TURNSTILE_ORIGIN, security_headers};
-pub use impersonation::not_impersonating;
+pub use impersonation::{impersonation_audit, not_impersonating};
 pub use maintenance::maintenance_mode;
 pub use onboarding::needs_onboarding;
 pub use page_context::{resolve_locale, session_locale, share_page};

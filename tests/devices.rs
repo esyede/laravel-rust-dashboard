@@ -141,3 +141,18 @@ async fn an_admin_signs_a_member_out_everywhere(app: Application) -> laravel::Re
         .assert_redirect_to("/login");
     Ok(())
 }
+
+#[laravel::test]
+async fn logging_out_takes_the_device_off_the_list(app: Application) -> laravel::Result<()> {
+    let user = member("out@example.com").await?;
+    let laptop = sign_in(&app, "out@example.com", MAC_CHROME).await?;
+
+    app.post("/logout")
+        .with_cookies_from(&laptop)
+        .await
+        .assert_redirect_to("/login");
+
+    let device = UserDevice::first_where(UserDevice::user_id.eq(user.id)).await?.unwrap();
+    assert!(device.revoked_at.is_some());
+    Ok(())
+}

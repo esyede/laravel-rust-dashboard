@@ -33,6 +33,25 @@ pub fn posted_too_fast(session: &Session, settings: &Settings) -> bool {
     }
 }
 
+/// The admin login's own buckets, so traffic on the open member login never
+/// blocks an admin. The address bucket is per IP: someone elsewhere cannot
+/// keep an admin's address throttled; the hourly cap still stops floods.
+pub async fn throttle_admin(email: &str, ip: &str) -> laravel::Result<Result<(), TooManyAttempts>> {
+    for (key, limit) in [
+        (
+            format!("admin-login:email-ip:{email}|{ip}"),
+            Limit::per(5, 10.minutes()),
+        ),
+        (format!("admin-login:email:{email}"), Limit::per_hour(30)),
+        (format!("admin-login:ip:{ip}"), Limit::per(20, 10.minutes())),
+    ] {
+        if let Err(throttled) = rate_limit::attempt(&key, limit).await? {
+            return Ok(Err(throttled));
+        }
+    }
+    Ok(Ok(()))
+}
+
 /// Per-address and per-IP buckets. The size is part of the key, so a
 /// changed setting starts fresh buckets at once.
 pub async fn throttle(email: &str, ip: &str, settings: &Settings) -> laravel::Result<Result<(), TooManyAttempts>> {

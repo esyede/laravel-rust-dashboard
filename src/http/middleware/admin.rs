@@ -26,7 +26,13 @@ pub async fn current_admin(request: &Request) -> Option<Admin> {
     let id = session.get::<u64>(SESSION_KEY)?;
     match Admin::find(id).await.ok().flatten() {
         Some(admin) if admin.suspended_at.is_none() => Some(admin),
-        _ => {
+        Some(_) => {
+            // Suspended since signing in: end the session and say why.
+            let _ = session.invalidate();
+            session.flash("flash.error", "admin.suspended");
+            None
+        }
+        None => {
             session.forget(SESSION_KEY);
             None
         }

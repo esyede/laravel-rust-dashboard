@@ -48,7 +48,18 @@ impl<'a> Entry<'a> {
         Self::user(action, user_id)
     }
 
-    /// An action of an admin on itself or the panel.
+    /// A panel-wide action (settings, features, logs, backups): no subject.
+    pub fn panel(action: &'a str) -> Self {
+        Self {
+            action,
+            subject_type: "",
+            subject_id: 0,
+            team_id: None,
+            properties: None,
+        }
+    }
+
+    /// An action of an admin on itself (sign-in, own second factor).
     pub fn admin(action: &'a str, admin_id: u64) -> Self {
         Self {
             action,
@@ -97,8 +108,8 @@ async fn record(request: &Request, actor_type: &str, actor_id: Option<u64>, entr
         team_id: entry.team_id,
         action: entry.action,
         category: category,
-        subject_type: entry.subject_type,
-        subject_id: entry.subject_id,
+        subject_type: (!entry.subject_type.is_empty()).then_some(entry.subject_type),
+        subject_id: (!entry.subject_type.is_empty()).then_some(entry.subject_id),
         properties: entry.properties,
         ip: truncate(&request.ip().to_string(), 45),
         user_agent: truncate(user_agent, 255),

@@ -101,7 +101,7 @@ pub async fn destroy(Authenticated(admin): Authenticated<Admin>, request: Reques
 }
 
 async fn log(request: &Request, admin: &Admin, keys: &[&str]) {
-    let entry = activity::Entry::admin("admin.feature_settings_changed", admin.id)
-        .with(json!({ "feature": "backup", "keys": keys }));
+    let entry =
+        activity::Entry::panel("admin.feature_settings_changed").with(json!({ "feature": "backup", "keys": keys }));
     activity::log_admin(request, admin.id, entry).await;
 }

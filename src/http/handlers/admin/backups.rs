@@ -79,7 +79,7 @@ pub async fn log(request: &Request, admin: &Admin, action: &str, file: Option<&s
     if let Some(file) = file {
         properties["file"] = json!(file);
     }
-    let entry = activity::Entry::admin(action, admin.id).with(properties);
+    let entry = activity::Entry::panel(action).with(properties);
     activity::log_admin(request, admin.id, entry).await;
     Ok(())
 }
