@@ -124,7 +124,7 @@ async fn confirming_signs_out_other_devices(app: Application) -> laravel::Result
 #[laravel::test]
 async fn requests_share_the_login_link_limits(app: Application) -> laravel::Result<()> {
     let user = member("old@example.com").await?;
-    mail::fake();
+    let _mail = mail::fake();
     for _ in 0..5 {
         app.post("/settings/email")
             .acting_as(&user)
