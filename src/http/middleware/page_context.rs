@@ -79,6 +79,14 @@ pub async fn share_page(request: Request, next: Next) -> Response {
         if settings.feature("notifications") {
             laravel::view::share("latest_notifications", latest_notifications(user.id).await);
         }
+        if settings.feature("kyc") {
+            let status = crate::services::kyc::latest(user)
+                .await
+                .ok()
+                .flatten()
+                .map_or("none".to_string(), |row| row.status);
+            laravel::view::share("kyc_status", status);
+        }
         let membership = team::team_and_role_of(user).await.ok().flatten();
         let team_nav = membership.as_ref().map(|(team, role)| nav::TeamNav {
             id: team.id,

@@ -14,6 +14,7 @@ pub mod invitation_declines;
 pub mod invitation_links;
 pub mod invitation_resends;
 pub mod invitations;
+pub mod kyc;
 pub mod legal;
 pub mod locale;
 pub mod members;

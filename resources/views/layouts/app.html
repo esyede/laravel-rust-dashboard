@@ -121,6 +121,16 @@
             </form>
         </div>
         {% endif %}
+        {% if not is_admin and kyc_status in ['none', 'rejected'] and path is not startingwith('/settings/kyc') %}
+        {% set rejected = kyc_status == 'rejected' %}
+        <div class="alert {{ 'alert-danger' if rejected else 'alert-warning' }} alert-banner" role="alert" data-kyc-banner="{{ kyc_status }}">
+            <div>
+                <h4><i class="fa {{ 'fa-ban' if rejected else 'fa-exclamation-triangle' }}"></i> {{ t('kyc.banner.' ~ kyc_status ~ '_title') }}</h4>
+                <p>{{ t('kyc.banner.' ~ kyc_status ~ '_body') }}</p>
+            </div>
+            <a href="/settings/kyc" class="btn btn-sm {{ 'btn-danger' if rejected else 'btn-warning' }}"><i class="fa fa-id-card"></i> {{ t('kyc.banner.' ~ kyc_status ~ '_action') }}</a>
+        </div>
+        {% endif %}
         <section class="content-header"><h1>{% block heading %}{% endblock %}</h1></section>
         <section class="content">{% block content %}{% endblock %}</section>
     </main>

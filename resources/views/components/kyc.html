@@ -1,0 +1,75 @@
+{% macro status_label(status) %}<span class="label {{ {'approved': 'label-success', 'pending': 'label-warning', 'rejected': 'label-danger'}[status] or 'label-default' }}" data-kyc-status="{{ status }}">{{ t('kyc.status.' ~ status) }}</span>{% endmacro %}
+
+{% macro card_art() %}
+<svg class="kyc-svg" viewBox="0 0 128 80" role="img" aria-hidden="true">
+    <rect x="1" y="1" width="126" height="78" rx="8" class="kyc-svg-card"></rect>
+    <rect x="10" y="12" width="30" height="36" rx="3" class="kyc-svg-photo"></rect>
+    <circle cx="25" cy="25" r="7" class="kyc-svg-person"></circle>
+    <path d="M14 46c2-8 7-11 11-11s9 3 11 11z" class="kyc-svg-person"></path>
+    <rect x="48" y="14" width="32" height="5" rx="2.5" class="kyc-svg-line-strong"></rect>
+    <rect x="48" y="25" width="66" height="4" rx="2" class="kyc-svg-line"></rect>
+    <rect x="48" y="34" width="58" height="4" rx="2" class="kyc-svg-line"></rect>
+    <rect x="48" y="43" width="62" height="4" rx="2" class="kyc-svg-line"></rect>
+    <rect x="10" y="58" width="44" height="4" rx="2" class="kyc-svg-line"></rect>
+    <rect x="10" y="66" width="30" height="4" rx="2" class="kyc-svg-line"></rect>
+    <rect x="96" y="52" width="20" height="20" rx="2" class="kyc-svg-qr"></rect>
+    <path d="M99 55h5v5h-5zM107 55h6v5h-6zM99 63h5v6h-5zM107 63h3v3h-3zM111 66h2v3h-2z" class="kyc-svg-qr-dots"></path>
+</svg>
+{% endmacro %}
+
+{% macro selfie_art() %}
+<svg class="kyc-svg" viewBox="0 0 128 96" role="img" aria-hidden="true">
+    <rect x="1" y="1" width="126" height="94" rx="10" class="kyc-svg-frame"></rect>
+    <circle cx="46" cy="34" r="15" class="kyc-svg-person"></circle>
+    <path d="M18 95c3-22 15-33 28-33s25 11 28 33z" class="kyc-svg-person"></path>
+    <g transform="rotate(-8 92 58)">
+        <rect x="70" y="44" width="46" height="29" rx="4" class="kyc-svg-card"></rect>
+        <rect x="74" y="49" width="11" height="13" rx="2" class="kyc-svg-photo"></rect>
+        <rect x="89" y="50" width="22" height="3" rx="1.5" class="kyc-svg-line-strong"></rect>
+        <rect x="89" y="57" width="20" height="2.5" rx="1.25" class="kyc-svg-line"></rect>
+        <rect x="74" y="66" width="30" height="2.5" rx="1.25" class="kyc-svg-line"></rect>
+    </g>
+    <circle cx="74" cy="74" r="6" class="kyc-svg-hand"></circle>
+</svg>
+{% endmacro %}
+
+{% macro upload(kind, err, max_mb) %}
+<div class="form-group kyc-upload{% if err %} has-error{% endif %}" x-data="{ preview: '', name: '' }">
+    <div class="kyc-upload-head">
+        <label class="control-label" for="{{ kind }}">{{ t('kyc.' ~ kind) }}</label>
+        <button type="button" class="btn btn-link btn-xs" data-toggle="modal" data-target="#kyc-example-{{ kind }}"><i class="fa fa-book"></i> {{ t('kyc.see_example') }}</button>
+    </div>
+    <label class="file-drop kyc-drop" x-bind:class="preview && 'has-file'">
+        <input type="file" id="{{ kind }}" name="{{ kind }}" accept="image/jpeg,image/png,image/webp"{% if kind == 'selfie' %} capture="user"{% endif %} required aria-describedby="{{ kind }}-hint" x-on:change="const f = $event.target.files[0]; if (preview) URL.revokeObjectURL(preview); preview = f ? URL.createObjectURL(f) : ''; name = f ? f.name : ''">
+        <span class="kyc-art" x-show="!preview">{% if kind == 'selfie' %}{{ selfie_art() }}{% else %}{{ card_art() }}{% endif %}</span>
+        <img class="kyc-preview" x-show="preview" x-cloak x-bind:src="preview" alt="">
+        <small class="kyc-file-name" x-show="name" x-cloak x-text="name" x-bind:data-full="name"></small>
+        <span class="btn btn-primary btn-sm kyc-pick">
+            <span x-show="!preview">{{ t('kyc.choose_file') }}</span>
+            <span x-show="preview" x-cloak>{{ t('kyc.change_file') }}</span>
+        </span>
+        <small class="kyc-hint" id="{{ kind }}-hint"><span class="text-danger">*</span> {{ t('kyc.file_hint', max=max_mb) }}</small>
+    </label>
+    {% if err %}<p class="help-block" id="{{ kind }}-error">{{ t(err, max=max_mb) }}</p>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro example(kind) %}
+<div class="modal" id="kyc-example-{{ kind }}" tabindex="-1" aria-hidden="true" aria-labelledby="kyc-example-{{ kind }}-title">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                <h4 class="modal-title" id="kyc-example-{{ kind }}-title"><i class="fa fa-book"></i> {{ t('kyc.example_title_' ~ kind) }}</h4>
+            </div>
+            <div class="modal-body">
+                <div class="kyc-example-art">{% if kind == 'selfie' %}{{ selfie_art() }}{% else %}{{ card_art() }}{% endif %}</div>
+                <ul class="plain-list checklist">
+                    {% for tip in ['1', '2', '3'] %}<li><i class="fa fa-check text-success"></i> {{ t('kyc.example_' ~ kind ~ '_do_' ~ tip) }}</li>{% endfor %}
+                    {% for tip in ['1', '2'] %}<li><i class="fa fa-times text-danger"></i> {{ t('kyc.example_dont_' ~ tip) }}</li>{% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endmacro %}

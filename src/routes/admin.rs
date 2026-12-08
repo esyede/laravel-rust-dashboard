@@ -2,9 +2,9 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    activity_logs, auth, dashboard, feature_settings, features, impersonations, log_downloads, log_selections, logs,
-    mail_suppressions, mail_tests, settings, teams, user_data_exports, user_device_sign_outs, user_exports,
-    user_suspensions, users,
+    activity_logs, auth, dashboard, feature_settings, features, impersonations, kyc, kyc_files, kyc_reviews,
+    log_downloads, log_selections, logs, mail_suppressions, mail_tests, settings, teams, user_data_exports,
+    user_device_sign_outs, user_exports, user_suspensions, users,
 };
 use crate::http::handlers::two_factor_settings;
 use crate::http::middleware::{
@@ -45,6 +45,13 @@ pub fn routes(route: &mut Router) {
             route
                 .post("/admin/users/{user}/devices/sign-out", user_device_sign_outs::store)
                 .middleware(feature("devices"));
+            route.middleware(feature("kyc")).group(|route| {
+                route.get("/admin/kyc", kyc::index);
+                route.get("/admin/kyc/{kyc}", kyc::show);
+                route.get("/admin/kyc/{kyc}/files/{kind}", kyc_files::show);
+                route.post("/admin/kyc/{kyc}/approve", kyc_reviews::approve);
+                route.post("/admin/kyc/{kyc}/reject", kyc_reviews::reject);
+            });
             route.get("/admin/teams", teams::index);
             route.get("/admin/teams/{team}", teams::show);
             route.get("/admin/settings", settings::show);

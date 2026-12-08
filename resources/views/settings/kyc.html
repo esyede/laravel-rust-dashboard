@@ -1,0 +1,55 @@
+{% extends "layouts.app" %}
+{% from "components.kyc" import status_label, example %}
+{% block title %}{{ t('kyc.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('kyc.title') }} <small>{{ t('kyc.subtitle') }}</small>{% endblock %}
+{% macro status_box() %}
+<div class="box">
+    <div class="box-header with-border"><h3 class="box-title">{{ t('kyc.status_title') }}</h3></div>
+    <div class="box-body">
+        <p>{{ status_label(kyc.status) }}</p>
+        <p class="text-muted">{{ t('kyc.status_help.' ~ kyc.status) }}</p>
+        {% if kyc.status == 'rejected' and kyc.reason %}
+        <div class="alert alert-danger" data-kyc-reason>
+            <h4><i class="fa fa-ban"></i> {{ t('kyc.rejection_reason') }}</h4>
+            <p>{{ kyc.reason }}</p>
+        </div>
+        {% endif %}
+        {% if kyc.status != 'none' %}
+        <dl class="dl-horizontal no-margin">
+            <dt>{{ t('kyc.submitted_at') }}</dt>
+            <dd class="text-mono">{{ kyc.submitted_at|date('%Y-%m-%d %H:%M', tz=tz) }}</dd>
+            {% if kyc.reviewed_at %}
+            <dt>{{ t('kyc.reviewed_at') }}</dt>
+            <dd class="text-mono">{{ kyc.reviewed_at|date('%Y-%m-%d %H:%M', tz=tz) }}</dd>
+            {% endif %}
+        </dl>
+        {% endif %}
+    </div>
+</div>
+{% endmacro %}
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        {% if can_submit %}
+        {% include "settings.kyc_form" %}
+        {{ example('document') }}
+        {{ example('selfie') }}
+        {% else %}
+        {{ status_box() }}
+        {% endif %}
+    </div>
+    <div class="col-md-4">
+        {% if can_submit %}{{ status_box() }}{% endif %}
+        <div class="box">
+            <div class="box-header with-border"><h3 class="box-title">{{ t('kyc.info_title') }}</h3></div>
+            <div class="box-body">
+                <ul class="checklist plain-list">
+                    <li><i class="fa fa-check text-success"></i> {{ t('kyc.info_files') }}</li>
+                    <li><i class="fa fa-shield text-success"></i> {{ t('kyc.info_encrypted') }}</li>
+                    <li><i class="fa fa-user text-success"></i> {{ t('kyc.info_review') }}</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

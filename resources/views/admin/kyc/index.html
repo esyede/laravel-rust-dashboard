@@ -1,0 +1,54 @@
+{% extends "layouts.app" %}
+{% from "components.lists" import filter_bar, filter_search, filter_select, date_range, pager as list_pager, empty_state %}
+{% from "components.kyc" import status_label %}
+{% block title %}{{ t('admin.kyc.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('admin.kyc.title') }} <small>{{ t('admin.kyc.subtitle') }}</small>{% endblock %}
+{% block content %}
+<div class="box">
+    <div class="box-header with-border">
+        {% call filter_bar('/admin/kyc', active, per_page) %}
+            {{ filter_search('q', filters.q, t('admin.kyc.search_placeholder')) }}
+            {{ date_range('submitted', filters.from, filters.to) }}
+            {{ filter_select('status', t('admin.kyc.column_status'), [
+                ['pending', t('kyc.status.pending')],
+                ['approved', t('kyc.status.approved')],
+                ['rejected', t('kyc.status.rejected')],
+                ['all', t('admin.kyc.status_all')],
+            ], status) }}
+        {% endcall %}
+    </div>
+    <div class="box-body no-padding">
+        {% if not rows %}
+        {{ empty_state('id-card', t('admin.kyc.empty')) }}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>{{ t('admin.kyc.column_person') }}</th>
+                        <th>{{ t('admin.kyc.column_status') }}</th>
+                        <th class="hidden-xs">{{ t('admin.kyc.column_submitted') }}</th>
+                        <th class="hidden-xs">{{ t('admin.kyc.column_reviewed') }}</th>
+                        <th style="width:1%"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr data-kyc="{{ row.id }}">
+                        <td><a href="/admin/kyc/{{ row.id }}"><strong>{{ row.name or row.email }}</strong></a><br><small class="text-muted">{{ row.email }}</small></td>
+                        <td>{{ status_label(row.status) }}</td>
+                        <td class="hidden-xs text-muted text-mono">{{ row.created_at|date('%Y-%m-%d %H:%M', tz=tz) }}</td>
+                        <td class="hidden-xs text-muted text-mono">{% if row.reviewed_at %}{{ row.reviewed_at|date('%Y-%m-%d %H:%M', tz=tz) }}{% else %}—{% endif %}</td>
+                        <td class="text-right" style="white-space:nowrap">
+                            <a href="/admin/kyc/{{ row.id }}" class="btn btn-xs {{ 'btn-primary' if row.status == 'pending' else 'btn-default' }}">{{ t('admin.kyc.review') if row.status == 'pending' else t('admin.kyc.view') }}</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager, 'submitted', filters.from, filters.to) }}</div>
+</div>
+{% endblock %}

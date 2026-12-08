@@ -8,7 +8,7 @@ use laravel::time::{Timestamp, ToSpan};
 use laravel::validation::{ValidRequest, invalid};
 use serde::Serialize;
 
-use crate::models::{ActivityLog, Admin, Team, TeamUser, User};
+use crate::models::{ActivityLog, Admin, KycSubmission, Team, TeamUser, User};
 use crate::services::settings::Settings;
 use crate::services::{accounts, activity, admin_users};
 use crate::support::{lang, timezones};
@@ -33,6 +33,8 @@ pub struct Filters {
     #[validate(one_of("30", "90", "never"))]
     pub inactive: Option<String>,
     pub team: Option<u64>,
+    #[validate(one_of("none", "pending", "approved", "rejected"))]
+    pub kyc: Option<String>,
 }
 
 impl Filters {
@@ -72,6 +74,19 @@ impl Filters {
             }
             None => {}
         }
+        match self.kyc.as_deref() {
+            Some("none") => out.push(User::id.is_not_in(db::table("kyc_submissions").select(["user_id"]))),
+            Some(status) => {
+                let latest = db::table("kyc_submissions")
+                    .select([col("id").max()])
+                    .group_by(["user_id"]);
+                let users = db::table("kyc_submissions")
+                    .select(["user_id"])
+                    .filter(col("status").eq(status) & col("id").is_in(latest));
+                out.push(User::id.is_in(users));
+            }
+            None => {}
+        }
         if let Some(team) = self.team {
             let members = db::table("team_user")
                 .select(["user_id"])
@@ -95,6 +110,26 @@ struct Row {
     #[serde(flatten)]
     user: User,
     teams: Vec<Team>,
+    kyc: String,
+}
+
+/// Each user's latest KYC status ("none" without a submission).
+async fn kyc_statuses(ids: &[u64]) -> laravel::Result<Vec<(u64, String)>> {
+    let rows = KycSubmission::query()
+        .filter(KycSubmission::user_id.is_in(ids))
+        .order_by(KycSubmission::id.desc())
+        .get()
+        .await?;
+    Ok(ids
+        .iter()
+        .map(|id| {
+            let status = rows
+                .iter()
+                .find(|row| row.user_id == *id)
+                .map_or("none", |row| row.status.as_str());
+            (*id, status.to_string())
+        })
+        .collect())
 }
 
 pub async fn index(
@@ -111,7 +146,13 @@ pub async fn index(
     let ids: Vec<u64> = users.items().iter().map(|u| u.id).collect();
     let memberships = TeamUser::query().filter(TeamUser::user_id.is_in(&ids)).get().await?;
     let teams = Team::find_many(memberships.iter().map(|m| m.team_id).collect::<Vec<_>>()).await?;
+    let statuses = kyc_statuses(&ids).await?;
     let users = users.map(|user| Row {
+        kyc: statuses
+            .iter()
+            .find(|(id, _)| *id == user.id)
+            .map(|(_, status)| status.clone())
+            .unwrap_or_default(),
         teams: memberships
             .iter()
             .filter(|m| m.user_id == user.id)
@@ -178,9 +219,14 @@ pub async fn show(
             })
         })
         .collect();
+    let kyc = KycSubmission::query()
+        .filter(KycSubmission::user_id.eq(user.id))
+        .order_by(KycSubmission::id.desc())
+        .first()
+        .await?;
     Ok(view(
         "admin.users.show",
-        data! { user, memberships, activity, locales, timezones, devices },
+        data! { user, memberships, activity, locales, timezones, devices, kyc },
     )
     .into_response())
 }

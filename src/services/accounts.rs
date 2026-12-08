@@ -80,6 +80,7 @@ pub async fn export(user: &User) -> laravel::Result<Value> {
         "notifications": notifications,
         "api_tokens": api_tokens,
         "activity_logs": activity_logs,
+        "kyc": crate::services::kyc::export_rows(user).await?,
     }))
 }
 
@@ -89,6 +90,7 @@ pub async fn delete(user: User) -> laravel::Result<Result<(), AccountError>> {
     if Team::query().filter(Team::owner_id.eq(user.id)).exists().await? {
         return Ok(Err(AccountError::OwnsTeams));
     }
+    crate::services::kyc::delete_for_user(&user).await?;
     db::transaction(async |_tx| {
         let rows = ActivityLog::query()
             .filter(ActivityLog::actor_type.eq("user") & ActivityLog::actor_id.eq(user.id))

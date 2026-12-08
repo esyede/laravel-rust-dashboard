@@ -7,6 +7,7 @@ pub mod auth;
 pub mod devices;
 pub mod entitlements;
 pub mod invitations;
+pub mod kyc;
 pub mod log_files;
 pub mod login_guard;
 pub mod mail;

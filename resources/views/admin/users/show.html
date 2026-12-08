@@ -45,6 +45,12 @@
                 </div>
                 <div class="box-footer">
                     <button type="submit" class="btn btn-primary">{{ t('admin.users.save') }}</button>
+                    {% if features.kyc %}
+                    <span class="text-muted" style="margin-left:12px">{{ t('ui.admin.kyc') }}:
+                        {% set status = kyc.status if kyc else 'none' %}
+                        {% if kyc %}<a href="/admin/kyc/{{ kyc.id }}">{% endif %}<span class="label {{ {'approved': 'label-success', 'pending': 'label-warning', 'rejected': 'label-danger'}[status] or 'label-default' }}" data-kyc-status="{{ status }}">{{ t('kyc.status.' ~ status) }}</span>{% if kyc %}</a>{% endif %}
+                    </span>
+                    {% endif %}
                     <span class="text-muted pull-right">{{ t('admin.users.column_last_login') }}: {% if user.last_login_at %}{{ user.last_login_at|date("%Y-%m-%d %H:%M", tz=tz) }}{% else %}{{ t('admin.users.never') }}{% endif %}</span>
                 </div>
             </form>

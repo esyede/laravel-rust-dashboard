@@ -9,8 +9,9 @@ use crate::http::middleware::{
 use crate::http::handlers::{
     api_tokens, auth, dashboard, data_exports, device_revocations, device_sign_outs, devices, email_changes,
     impersonations, invitation_acceptances, invitation_declines, invitation_links, invitation_resends, invitations,
-    legal, locale, members, notification_bulk_reads, notification_reads, notifications, onboarding, passkey_challenges,
-    profile, received_invitations, team_activities, teams, two_factor_challenges, two_factor_settings,
+    kyc, legal, locale, members, notification_bulk_reads, notification_reads, notifications, onboarding,
+    passkey_challenges, profile, received_invitations, team_activities, teams, two_factor_challenges,
+    two_factor_settings,
 };
 
 pub fn routes(route: &mut Router) {
@@ -95,6 +96,10 @@ pub fn routes(route: &mut Router) {
         route
             .get("/settings/export", data_exports::show)
             .middleware(feature("data_export"));
+        route.middleware(feature("kyc")).group(|route| {
+            route.get("/settings/kyc", kyc::show);
+            route.post("/settings/kyc", kyc::store);
+        });
         route.middleware(feature("devices")).group(|route| {
             route.get("/settings/devices", devices::index);
             route.delete("/settings/devices/{device}", devices::destroy);
