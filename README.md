@@ -1,104 +1,66 @@
-# SaaS Starter (Laravel for Rust + MiniJinja + htmx + AdminLTE)
+<h1 align="center">Laravel Rust Dashboard</h1>
+<p align="center">
+  <img src="https://github.com/esyede/laravel-rust-dashboard/actions/workflows/ci.yml/badge.svg" alt="build"/>
+  <img src="https://img.shields.io/github/languages/top/esyede/laravel-rust-dashboard" alt="language"/>
+  <img src="https://img.shields.io/github/license/esyede/laravel-rust-dashboard" alt="license"/>
+  <img src="https://img.shields.io/github/languages/code-size/esyede/laravel-rust-dashboard" alt="size"/>
+  <img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="pulls"/>
+</p>
 
-A multi-tenant SaaS starter kit in Rust: a port of
-[goravel-starter-kit](https://github.com/esyede/goravel-starter-kit) on
-[Laravel for Rust](https://laravel.com/rust/docs), with the same features and
-behaviour. Server-rendered UI (MiniJinja templates on AdminLTE, htmx + Alpine),
-no JavaScript build step.
+## What is Laravel Rust Dashboard?
 
-**Features**
+Laravel Rust Dashboard is a multi-tenant SaaS starter kit in Rust, built on [Laravel for Rust](https://laravel.com/rust/docs).
+It is a port of [goravel-starter-kit](https://github.com/esyede/goravel-starter-kit) with the same features and behaviour.
+Its UI is server-rendered with MiniJinja templates on AdminLTE, made interactive with htmx and Alpine.js,
+with no JavaScript build step. Start your next SaaS with teams, billing, an admin panel and an API already in place.
 
-- **Auth**: passwordless magic links (members and admins), optional 2FA (TOTP
-  and recovery codes) with optional passkeys; login guards (rate limits, daily
-  mail cap, honeypot, timing and MX checks, suppression list, Turnstile)
-- **Teams**: one team per user, roles (`admin` / `editor` / `viewer`), email and
-  link invitations with a seat cap
-- **Content**: dashboard banner carousel and news (drafts, scheduling, reads)
-- **Account**: profile, EN/ID, email change, notifications, devices (sign out,
-  new-device alerts), KYC (ID photo and selfie, encrypted), data export,
-  account deletion
-- **Billing** (optional, off by default): plans with TriPay invoices, trials,
-  renewals, grace period
-- **Admin panel**: users, teams, KYC review, banners and news, plans and
-  invoices, impersonation, activity log, server logs, backups, system
-  settings and feature switches
-- **API**: read-only REST `/api/v1` with team-scoped Bearer tokens
+## Features
 
-## Requirements
+- **Authentication**: Passwordless magic links for members and admins, optional 2FA (TOTP and recovery codes) and passkeys.
+- **Login Protection**: Rate limits, a daily mail cap, bot traps, MX check, mail suppression list and Cloudflare Turnstile.
+- **Teams**: One team per user, roles (`admin` / `editor` / `viewer`), email and link invitations with a seat cap.
+- **Content**: Dashboard banner carousel and news with drafts, scheduling and reader counts.
+- **Account**: Profile, English and Indonesian, email change, notifications, devices, KYC, data export and account deletion.
+- **Billing**: Optional paid plans with TriPay invoices, trials, renewals and grace periods.
+- **Admin Panel**: Users, teams, KYC review, content, plans and invoices, impersonation, activity and server logs, settings and feature switches.
+- **Operations**: Backups, restore, key rotation, health and readiness probes.
+- **REST API**: Read-only `/api/v1` with team-scoped Bearer tokens.
 
-Rust (stable) and the [`laravel` CLI](https://laravel.com/rust/docs/installation),
-or `cargo run -- <command>` in its place. Development runs on SQLite; production
-on PostgreSQL, MySQL/MariaDB or SQLite. Node.js only runs the local dev runner
-(`laravel dev`); nothing is bundled.
+## System Requirements
 
-## Get started
+- **Rust**: The stable toolchain
+- **Laravel CLI**: The [`laravel` command](https://laravel.com/rust/docs/installation), or `cargo run -- <command>` in its place
+- **Database**: SQLite for development; PostgreSQL, MySQL/MariaDB or SQLite in production
+- **Node.js**: Only for the local dev runner (`laravel dev`); nothing is bundled
+
+## Quick Start
 
 ```bash
 cp .env.example .env
 laravel key:generate
-laravel migrate --seed     # schema and the 90-day demo data
-npm install                # once: the dev runner (concurrently + nodemon)
+laravel migrate --seed      # schema and 90 days of demo data
+npm install && laravel dev  # server, queue worker and scheduler
 ```
 
-## Run
+Sign in as `demo@saas.test`, or open `/admin` as `admin@saas.test`. The login link arrives as an HTML file in `storage/mail/`.
 
-Locally, `laravel dev` starts the server, a queue worker and the scheduler
-together, and restarts them when the code changes (`npm install` once
-first: it only fetches the dev runner, there is no frontend build).
+## Documentation
 
-In production, keep three things running, and restart the first two on
-every deploy:
+Every topic lives in the [`docs`](./docs) folder. The framework itself is documented at [laravel.com/rust/docs](https://laravel.com/rust/docs).
 
-- the server: `./saas-starter serve`
-- a queue worker: `./saas-starter queue:work` (mail is queued and retried;
-  `QUEUE_CONNECTION=database` keeps jobs in the `jobs` table)
-- the scheduler, from cron every minute:
-  `* * * * * cd /path/to/app && ./saas-starter schedule:run >> /dev/null 2>&1`
-  (news notices, billing renewals, pruning and backups)
+| Group | Topics |
+| --- | --- |
+| **Getting Started** | [Installation, Running & Demo Data](docs/getting-started.md) · [Testing](docs/testing.md) |
+| **Operations** | [Deployment & Maintenance](docs/operations.md) |
+| **Reference** | [REST API](docs/api.md) · [Go version](https://github.com/esyede/goravel-starter-kit) |
 
-Unlike the Go version, these are separate processes: the server does not
-start a worker or the scheduler itself.
+## Get Involved
 
-## Demo data
-
-`laravel migrate:fresh --seed` rebuilds it (this wipes the database). Sign in
-as `demo@saas.test` (team **Acme Inc**); the admin panel is at `/admin` with
-`admin@saas.test`. With `MAIL_MAILER=dev` every mail is an HTML file in
-`storage/mail/`: open the newest and click the link. Every demo account signs
-in at `<name>@saas.test`; locally (`APP_ENV=local`) the MX check lets these
-reserved test domains through.
-
-The data covers 90 days: about 40 members in 11 teams with every role,
-invitations in every state, KYC in every status, devices, API tokens, 2FA
-(`hana@saas.test`; secret in `database/seeders/security.rs`), news, banners,
-notifications, the activity trail and every billing state (billing stays off
-until switched on in Admin, Settings, Features).
-
-## Test
-
-```bash
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
-```
-
-## Operate
-
-```bash
-laravel migrate --force                                # every release
-laravel admin:create admin@example.com "Your Name"     # first deploy only
-laravel app:backup --force                             # a backup now
-laravel app:restore backup-20261202-023000.zip --force # stop the servers first
-laravel app:rotate-key                                 # after changing APP_KEY
-```
-
-- `APP_KEY` encrypts 2FA secrets, KYC files and stored secrets, and is not in
-  backups: keep it apart, and restore with the same key.
-- Behind a load balancer, list it in `HTTP_TRUSTED_PROXIES`. More than one
-  instance needs a shared cache (`CACHE_STORE=redis` or `database`).
-- Probes: `GET /up` (liveness) and `GET /ready` (the database answers).
-- SMTP, gateways, limits and features are set in Admin, Settings, not in env.
+Help shape Laravel Rust Dashboard! Submit pull requests to the [official repository](https://github.com/esyede/laravel-rust-dashboard)
+or open an [issue](https://github.com/esyede/laravel-rust-dashboard/issues) to report a bug or suggest an idea.
 
 ## License
 
-MIT, see [`LICENSE.md`](./LICENSE.md).
+Laravel Rust Dashboard is released under the [MIT License](LICENSE.md). This means,
+you can modify, redistribute, and use it for personal or commercial purposes, as long as the original attribution is included.
+No warranties or liabilities are provided for any damages.
