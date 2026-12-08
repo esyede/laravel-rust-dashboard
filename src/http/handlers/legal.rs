@@ -1,4 +1,4 @@
-//! Public terms and privacy pages (M13-1), from `resources/views/legal/*.{locale}.tmpl`.
+//! Public terms and privacy pages, from `resources/views/legal/*.{locale}.tmpl`.
 
 use laravel::prelude::*;
 use laravel::view::{Html, View};

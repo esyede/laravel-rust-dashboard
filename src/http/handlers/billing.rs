@@ -1,5 +1,5 @@
 //! `/teams/{team}/billing`: the team's plan, the plans on sale and its
-//! invoices (PRD D25). Only the owner sees it.
+//! invoices. Only the owner sees it.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
@@ -68,8 +68,8 @@ pub async fn show(
 }
 
 /// For an action: the member's team when they own it; another member is
-/// told only the owner manages billing and sent back (Go: the service's
-/// `billing.errors.forbidden`); a stranger gets 403.
+/// told only the owner manages billing (`billing.errors.forbidden`) and
+/// sent back; a stranger gets 403.
 pub async fn owned_for_action(user: &User, team_id: u64, request: &Request) -> laravel::Result<Result<Team, Response>> {
     match team::membership(user, team_id).await? {
         Some((team, _)) if team.owner_id == user.id => Ok(Ok(team)),

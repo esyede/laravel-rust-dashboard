@@ -1,4 +1,4 @@
-//! Magic-link sign-in (PRD §4.3, D1, D2, I5, I6, I9).
+//! Magic-link sign-in.
 
 use laravel::model::{create, update};
 use laravel::time::Timestamp;
@@ -78,7 +78,7 @@ pub async fn preview(raw: &str) -> laravel::Result<Option<AuthToken>> {
     Ok(token.filter(|t| t.used_at.is_none() && !expired(t.expires_at)))
 }
 
-/// Uses a login link: returns the account (created on first use, D2) and
+/// Uses a login link: returns the account (created on first use) and
 /// whether it is new.
 pub async fn consume_magic_link(raw: &str, signup_enabled: bool) -> laravel::Result<Result<(User, bool), AuthError>> {
     let Some(token) = preview(raw).await? else {
@@ -96,7 +96,7 @@ pub async fn consume_magic_link(raw: &str, signup_enabled: bool) -> laravel::Res
         _ => {}
     }
 
-    // Atomic single-use claim: of two concurrent clicks only one wins (I5).
+    // Atomic single-use claim: of two concurrent clicks only one wins.
     let claimed = update!(AuthToken::query().filter(AuthToken::id.eq(token.id) & AuthToken::used_at.is_null()) {
         used_at: laravel::now(),
     })
@@ -129,7 +129,7 @@ pub async fn consume_magic_link(raw: &str, signup_enabled: bool) -> laravel::Res
 }
 
 /// Stores a link that moves `user` to `new_email`, mailed to the new
-/// address (I6); returns the raw token.
+/// address; returns the raw token.
 pub async fn request_email_change(user: &User, new_email: &str) -> laravel::Result<String> {
     let (raw, hash) = generate_token();
     let expires_at = laravel::now() + std::time::Duration::from_secs(EMAIL_CHANGE_MINUTES as u64 * 60);

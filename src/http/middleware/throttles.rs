@@ -1,5 +1,5 @@
-//! Named throttles whose buckets depend on the request (Go
-//! `RateLimiter().ForWithLimits`); a throttled request gets a 429.
+//! Named throttles whose buckets depend on the request; a throttled
+//! request gets a 429.
 
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;

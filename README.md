@@ -10,7 +10,6 @@
 ## What is Laravel Rust Dashboard?
 
 Laravel Rust Dashboard is a multi-tenant SaaS starter kit in Rust, built on [Laravel for Rust](https://laravel.com/rust/docs).
-It is a port of [goravel-starter-kit](https://github.com/esyede/goravel-starter-kit) with the same features and behaviour.
 Its UI is server-rendered with MiniJinja templates on AdminLTE, made interactive with htmx and Alpine.js,
 with no JavaScript build step. Start your next SaaS with teams, billing, an admin panel and an API already in place.
 
@@ -52,7 +51,7 @@ Every topic lives in the [`docs`](./docs) folder. The framework itself is docume
 | --- | --- |
 | **Getting Started** | [Installation, Running & Demo Data](docs/getting-started.md) · [Testing](docs/testing.md) |
 | **Operations** | [Deployment & Maintenance](docs/operations.md) |
-| **Reference** | [REST API](docs/api.md) · [Go version](https://github.com/esyede/goravel-starter-kit) |
+| **Reference** | [REST API](docs/api.md) |
 
 ## Get Involved
 

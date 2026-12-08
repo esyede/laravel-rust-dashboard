@@ -1,4 +1,4 @@
-//! `/news`: published articles for members (PRD M19).
+//! `/news`: published articles for members.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

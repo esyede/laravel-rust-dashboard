@@ -1,4 +1,4 @@
-//! `GET /settings/export`: the member's data as a JSON download (M13).
+//! `GET /settings/export`: the member's data as a JSON download.
 
 use laravel::auth::Authenticated;
 use laravel::http::{Download, Request};

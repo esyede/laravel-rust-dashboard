@@ -1,7 +1,7 @@
 use laravel::model::model;
 use laravel::time::Timestamp;
 
-/// One whitelisted runtime setting (D10, I12). Values are JSON scalars.
+/// One whitelisted runtime setting. Values are JSON scalars.
 #[model]
 pub struct Setting {
     pub id: u64,

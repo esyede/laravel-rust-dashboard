@@ -38,7 +38,7 @@ pub struct TeamInvitation {
     pub updated_at: Timestamp,
 }
 
-/// A team-scoped Bearer credential (D13, I15). Only the SHA-256 hash is stored.
+/// A team-scoped Bearer credential. Only the SHA-256 hash is stored.
 #[model]
 pub struct ApiToken {
     pub id: u64,

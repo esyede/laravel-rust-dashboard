@@ -6,7 +6,7 @@ use serde_json::Value;
 /// control characters other than tab and line breaks, or are not valid
 /// UTF-8: no form here has a use for them and the database would refuse
 /// them (PostgreSQL: NUL), turning a save into an error. Uploads are not
-/// read (Go `ValidInput`).
+/// read.
 #[middleware]
 pub async fn valid_input(mut request: Request, next: Next) -> laravel::Result<Response> {
     let raw = format!("{}?{}", request.path(), request.uri().query().unwrap_or_default());

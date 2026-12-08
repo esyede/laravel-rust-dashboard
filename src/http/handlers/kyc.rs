@@ -1,5 +1,5 @@
 //! `/settings/kyc`: the member's identity verification status and upload
-//! form (PRD M17).
+//! form.
 
 use std::collections::HashMap;
 

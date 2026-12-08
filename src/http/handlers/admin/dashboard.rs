@@ -1,5 +1,5 @@
 //! `GET /admin/dashboard`: KPI cards, the signup chart, system status, top
-//! teams, recent signups and activity (PRD M6-3, M8-4, M9-2).
+//! teams, recent signups and activity.
 
 use laravel::auth::Authenticated;
 use laravel::cache;
@@ -16,12 +16,12 @@ use crate::support::timezones;
 
 const DAYS: usize = 30;
 
-/// As many audit rows as fit beside the five recent signups (Go
-/// `AdminActivityRows`: 5 list items of 63px over rows of 37px).
+/// As many audit rows as fit beside the five recent signups (5 list items
+/// of 63px over rows of 37px).
 const ACTIVITY_ROWS: u64 = 5 * 63 / 37;
 
 /// Whole-table counts and daily series: cached for a minute, they need not
-/// be second-accurate (Go `dashboardCacheTTL`).
+/// be second-accurate.
 #[derive(Deserialize, Serialize)]
 struct Aggregates {
     total_users: u64,

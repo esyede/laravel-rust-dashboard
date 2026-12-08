@@ -1,4 +1,4 @@
-//! `GET /admin/activity-logs`: the whole audit trail (PRD M8-2, M16-2).
+//! `GET /admin/activity-logs`: the whole audit trail.
 
 use laravel::auth::Authenticated;
 use laravel::cache;
@@ -305,7 +305,7 @@ pub async fn index(
     .into_response())
 }
 
-/// The JSON properties as text, for a substring search (Go `AsText`).
+/// The JSON properties as text, for a substring search.
 fn properties_text() -> laravel::Result<db::Raw> {
     let cast = match db::default_connection()?.driver() {
         db::Driver::MySql => "CAST(properties AS CHAR)",

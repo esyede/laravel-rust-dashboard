@@ -1,4 +1,4 @@
-//! Transactional mail from file templates (PRD D16, I18):
+//! Transactional mail from file templates:
 //! `resources/views/mail/templates/{key}.{locale}.tmpl`, first line
 //! `Subject: …`, `{{placeholder}}` values whitelisted per key.
 
@@ -114,7 +114,7 @@ pub async fn send(key: &str, locale: &str, to: &str, data: &[(&str, String)]) ->
 }
 
 /// Renders and delivers at once, reporting the transport's error (the
-/// panel's test mail, Go `SendNow`).
+/// panel's test mail).
 pub async fn send_now(key: &str, locale: &str, to: &str, data: &[(&str, String)]) -> laravel::Result<()> {
     let settings = Settings::load().await?;
     // Locked to one language: every mail in it, whatever the recipient chose.

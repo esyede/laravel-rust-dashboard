@@ -1,4 +1,4 @@
-//! `POST /impersonation/exit`: back to the panel as the admin (PRD M7-3).
+//! `POST /impersonation/exit`: back to the panel as the admin.
 
 use laravel::auth::Auth;
 use laravel::prelude::*;

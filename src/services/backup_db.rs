@@ -1,7 +1,7 @@
-//! The database part of a backup (Go `backup_db.go`): one JSON-lines file
-//! per table, `database/<table>.jsonl`, a header of the column names, then
-//! a row of values per line. Restore empties every table and writes the rows
-//! back, parents before children, in one transaction.
+//! The database part of a backup: one JSON-lines file per table,
+//! `database/<table>.jsonl`, a header of the column names, then a row of
+//! values per line. Restore empties every table and writes the rows back,
+//! parents before children, in one transaction.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, Read, Write};

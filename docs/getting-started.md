@@ -32,8 +32,8 @@ every deploy:
   `* * * * * cd /path/to/app && ./saas-starter schedule:run >> /dev/null 2>&1`
   (news notices, billing renewals, pruning and backups)
 
-Unlike the Go version, these are separate processes: the server does not
-start a worker or the scheduler itself.
+These are separate processes: the server does not start the worker or the
+scheduler itself.
 
 ## Demo data
 

@@ -1,3 +1,3 @@
 {# A stored time in the page's zone, with the UTC time on hover when the
-   zone is another (Go `When`). #}
+   zone is another. #}
 {% macro when(at, tz, format='%Y-%m-%d %H:%M') %}{% if at %}<time datetime="{{ at }}"{% if tz != 'UTC' %} title="{{ at|date('%Y-%m-%d %H:%M', tz='UTC') }} UTC"{% endif %}>{{ at|date(format, tz=tz) }}</time>{% endif %}{% endmacro %}

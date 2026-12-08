@@ -1,4 +1,4 @@
-//! `GET|PATCH /settings/profile`: name, language and timezone (PRD M5-1).
+//! `GET|PATCH /settings/profile`: name, language and timezone.
 
 use laravel::auth::{Auth, Authenticated};
 use laravel::model::update;
@@ -66,7 +66,7 @@ pub struct DeleteAccount {
     confirm: String,
 }
 
-/// `DELETE /settings/profile`: typing DELETE confirms (M13, I17).
+/// `DELETE /settings/profile`: typing DELETE confirms.
 pub async fn destroy(
     auth_guard: Auth<User>,
     Authenticated(user): Authenticated<User>,

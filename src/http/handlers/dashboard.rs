@@ -1,4 +1,4 @@
-//! `GET /dashboard`: the member's team dashboard, else team creation (PRD §6).
+//! `GET /dashboard`: the member's team dashboard, else team creation.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

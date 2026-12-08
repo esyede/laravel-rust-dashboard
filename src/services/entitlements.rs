@@ -1,7 +1,7 @@
-//! What a team may use and how much (PRD D24, Go `entitlements.go`). While
-//! billing is on, the team's plan answers first; keys it leaves out fall
-//! back to the admin's `limits.<key>` settings and feature switches. A
-//! feature switched off globally is off for every team.
+//! What a team may use and how much. While billing is on, the team's plan
+//! answers first; keys it leaves out fall back to the admin's
+//! `limits.<key>` settings and feature switches. A feature switched off
+//! globally is off for every team.
 
 use crate::models::Team;
 use crate::services::settings::{self, Settings};

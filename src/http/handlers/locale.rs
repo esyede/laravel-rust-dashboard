@@ -1,4 +1,4 @@
-//! `GET /locale/{locale}`: switches the language and goes back (M0-3).
+//! `GET /locale/{locale}`: switches the language and goes back.
 
 use laravel::auth::Auth;
 use laravel::model::update;

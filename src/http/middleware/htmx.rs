@@ -6,7 +6,7 @@ use crate::support::htmx;
 /// Turns a redirect answering an htmx request into an htmx navigation
 /// (`HX-Location`: ajax swap, URL pushed), so handlers keep their plain
 /// "flash + redirect" flow. Otherwise the XHR would follow the redirect and
-/// swap the next page into the current target (Go `HtmxRedirect`).
+/// swap the next page into the current target.
 #[middleware]
 pub async fn htmx_redirect(request: Request, next: Next) -> Response {
     let is_htmx = htmx::is_htmx(&request);

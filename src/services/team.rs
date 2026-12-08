@@ -1,5 +1,4 @@
-//! Teams, roles and capabilities (PRD D3, D11, I1, I2, I7; Go
-//! `team_service.go` + `team_permission.go`).
+//! Teams, roles and capabilities.
 
 use laravel::db;
 use laravel::model::{create, update};
@@ -50,7 +49,7 @@ pub fn normalize_role(role: &str) -> Option<&'static str> {
     ASSIGNABLE_ROLES.into_iter().find(|r| *r == role)
 }
 
-/// Only the owner assigns `admin`; admins assign editors and viewers (I1).
+/// Only the owner assigns `admin`; admins assign editors and viewers.
 pub fn can_assign_role(actor_role: &str, role: &str) -> bool {
     match normalize_role(role) {
         None => false,
@@ -59,7 +58,7 @@ pub fn can_assign_role(actor_role: &str, role: &str) -> bool {
     }
 }
 
-/// The owner is never managed; admins manage editors and viewers (I1, I2).
+/// The owner is never managed; admins manage editors and viewers.
 pub fn can_manage_member(actor_role: &str, member_role: &str) -> bool {
     match member_role {
         ROLE_OWNER => false,
@@ -68,7 +67,7 @@ pub fn can_manage_member(actor_role: &str, member_role: &str) -> bool {
     }
 }
 
-/// A member's team and role there (D3: at most one).
+/// A member's team and role there (a user has at most one).
 pub async fn team_and_role_of(user: &User) -> laravel::Result<Option<(Team, String)>> {
     let Some(membership) = TeamUser::first_where(TeamUser::user_id.eq(user.id)).await? else {
         return Ok(None);
@@ -94,7 +93,7 @@ pub async fn has_team(user: &User) -> laravel::Result<bool> {
     TeamUser::query().filter(TeamUser::user_id.eq(user.id)).exists().await
 }
 
-/// Creates a team owned by `user`, only while they have none (D3, I7).
+/// Creates a team owned by `user`, only while they have none.
 pub async fn create_team(user: &mut User, name: &str) -> laravel::Result<Result<Team, TeamError>> {
     if has_team(user).await? {
         return Ok(Err(TeamError::AlreadyInTeam));
@@ -118,14 +117,14 @@ pub async fn create_team(user: &mut User, name: &str) -> laravel::Result<Result<
         Ok(team)
     })
     .await?;
-    // Heading a team voids every pending invitation (D3).
+    // Heading a team voids every pending invitation.
     crate::services::invitations::cancel_pending_for(&user.email).await?;
     Ok(Ok(team))
 }
 
-/// The head user's own team, named after them (D2). Skipped while they are
+/// The head user's own team, named after them. Skipped while they are
 /// still unnamed (inside onboarding), already in a team, or invited
-/// somewhere (they join by link instead, D3).
+/// somewhere (they join by link instead).
 pub async fn auto_create(user: &mut User) -> laravel::Result<Option<Team>> {
     if user.name.is_empty()
         || has_team(user).await?
@@ -185,7 +184,7 @@ pub async fn delete_team(actor: &User, team: Team) -> laravel::Result<Result<(),
     Ok(Ok(()))
 }
 
-/// Owner only, never on the owner (I1).
+/// Owner only, never on the owner.
 pub async fn set_role(actor: &User, team: &Team, member: &User, role: &str) -> laravel::Result<Result<(), TeamError>> {
     if team.owner_id != actor.id {
         return Ok(Err(TeamError::Forbidden));
@@ -211,7 +210,7 @@ pub async fn set_role(actor: &User, team: &Team, member: &User, role: &str) -> l
     Ok(Ok(()))
 }
 
-/// Removing someone else needs the right to manage their role (I2).
+/// Removing someone else needs the right to manage their role.
 pub async fn remove_member(actor_role: &str, team: &Team, member: &User) -> laravel::Result<Result<(), TeamError>> {
     let Some(member_role) = role_in(team, member.id).await? else {
         return Ok(Err(TeamError::NotFound));
@@ -227,7 +226,7 @@ pub async fn remove_member(actor_role: &str, team: &Team, member: &User) -> lara
     Ok(Ok(()))
 }
 
-/// Anyone but the owner may leave (I1, I2).
+/// Anyone but the owner may leave.
 pub async fn leave_team(user: &User, team: &Team) -> laravel::Result<Result<(), TeamError>> {
     if team.owner_id == user.id {
         return Ok(Err(TeamError::OwnerProtected));

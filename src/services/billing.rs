@@ -1,6 +1,5 @@
 //! Team subscriptions: trial, checkout, invoices, gateway payments and the
-//! billing heartbeat (PRD D25; Go `billing_service.go`, `billing_tasks.go`).
-//! Only the team owner manages billing.
+//! billing heartbeat. Only the team owner manages billing.
 
 use laravel::db::{self, col, values};
 use laravel::model::create;

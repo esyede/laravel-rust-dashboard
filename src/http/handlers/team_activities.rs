@@ -1,4 +1,4 @@
-//! `GET /teams/{team}/activity`: the team's full audit trail (PRD M8-4).
+//! `GET /teams/{team}/activity`: the team's full audit trail.
 
 use laravel::auth::Authenticated;
 use laravel::db::{self, col};

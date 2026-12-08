@@ -1,4 +1,4 @@
-//! `GET /admin/users/export`: the filtered user list as CSV, every row (PRD M7-1).
+//! `GET /admin/users/export`: the filtered user list as CSV, every row.
 
 use std::collections::HashMap;
 

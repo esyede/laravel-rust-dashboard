@@ -48,8 +48,9 @@
 .kpi-progress .progress { width: 100%; margin: 0; }
 
 /* Two-column masonry of boxes (Features, System settings): the boxes are
-   split so both columns end at about the same height (views/masonry.go,
-   app.js layoutMasonry); one column in reading order on small screens. */
+   split so both columns end at about the same height (admin/features.rs
+   `columns`, app.js layoutMasonry); one column in reading order on small
+   screens. */
 .masonry { display: flex; gap: 20px; align-items: flex-start; }
 .masonry-column { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 @media (max-width: 991px) {

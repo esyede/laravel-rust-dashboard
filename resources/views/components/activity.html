@@ -1,7 +1,7 @@
-{# One audit row's label: its translation, else the raw action code (Go `NewActivityEntry`). #}
+{# One audit row's label: its translation, else the raw action code. #}
 {% macro action_label(action) %}{% set label = t('activity.' ~ action) %}{{ action if label == 'activity.' ~ action else label }}{% endmacro %}
 
-{# Who did it (Go `teamActor`). #}
+{# Who did it. #}
 {% macro actor(entry) %}
 {%- if entry.actor_type == 'admin' -%}
 {{ t('team.activity.admin_actor', name=entry.actor_name or t('team.activity.actor_admin')) }}
@@ -12,7 +12,7 @@
 {%- endif -%}
 {% endmacro %}
 
-{# The audit trail as a table: when, who, what (Go `ActivityLog` / `ActivityTable`). #}
+{# The audit trail as a table: when, who, what. #}
 {% macro activity_table(entries, tz, headings=true, show_action=false) %}
 <table class="table table-hover activity-table" data-activity>
     {% if headings %}

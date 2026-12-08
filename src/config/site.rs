@@ -1,6 +1,6 @@
 use laravel::config::Section;
 
-/// Application settings read from the environment (Go `config/app.go`, `config/http.go`).
+/// Application settings read from the environment.
 #[derive(Debug, Clone, Section)]
 pub struct Site {
     /// The locale of guests and new accounts.
@@ -44,8 +44,8 @@ pub struct Site {
     pub request_timeout: u64,
 }
 
-/// Environment fallbacks of settings the admin panel has no value for yet
-/// (Go `SettingField.Env`): older `.env` deployments keep working.
+/// Environment fallbacks of settings the admin panel has no value for
+/// yet: older `.env` deployments keep working.
 #[derive(Debug, Clone, Section)]
 pub struct SettingEnv {
     #[env("APP_DISPLAY_TIMEZONE")]

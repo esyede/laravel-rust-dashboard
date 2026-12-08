@@ -1,4 +1,4 @@
-//! Self-service data export and account deletion (PRD M13, I17).
+//! Self-service data export and account deletion.
 
 use laravel::db;
 use laravel::model::update;
@@ -16,8 +16,7 @@ pub enum AccountError {
     OwnsTeams,
 }
 
-/// A stored time in the member's zone as RFC 3339; null when unset (Go
-/// `support.ExportTime`).
+/// A stored time in the member's zone as RFC 3339; null when unset.
 pub fn export_time(zone: &str, at: impl Into<Option<Timestamp>>) -> Value {
     let Some(at) = at.into() else {
         return Value::Null;
@@ -78,7 +77,7 @@ pub async fn export(user: &User) -> laravel::Result<Value> {
         })
         .collect();
     // Metadata only: token hashes and passkey public keys stay in the
-    // database (I5, I17).
+    // database.
     let api_tokens: Vec<Value> = ApiToken::query()
         .filter(ApiToken::user_id.eq(user.id))
         .order_by(ApiToken::id.desc())

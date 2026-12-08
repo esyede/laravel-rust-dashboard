@@ -31,7 +31,7 @@ pub struct User {
     /// SHA-256 hashes of the unused recovery codes.
     #[serde(skip)]
     pub recovery_codes: Option<Json<Vec<String>>>,
-    /// Only the two-factor service moves it, atomically with a query update (I16).
+    /// Only the two-factor service moves it, atomically with a query update.
     #[default]
     #[serde(skip)]
     pub totp_last_step: i64,
@@ -68,7 +68,7 @@ async fn users() -> laravel::Result<Users> {
 impl UserProvider for Users {
     type User = User;
 
-    /// A suspension ends live sessions at the next request (I9).
+    /// A suspension ends live sessions at the next request.
     async fn find(&self, id: &u64) -> laravel::Result<Option<User>> {
         User::first_where(User::id.eq(*id) & User::suspended_at.is_null()).await
     }

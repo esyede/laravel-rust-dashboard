@@ -1,5 +1,5 @@
-//! Bot and abuse protection of the member login form (Go `login_guard.go`,
-//! M1 hardening). Every number is a setting (Settings › Login protection).
+//! Bot and abuse protection of the member login form. Every number is a
+//! setting (Settings › Login protection).
 
 use laravel::cache;
 use laravel::prelude::*;

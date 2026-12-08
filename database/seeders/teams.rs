@@ -12,7 +12,7 @@ impl Demo {
     /// Plays the team stories through the real services: invitations
     /// accepted, declined, revoked, expired and still pending; role changes;
     /// a member removed (their API token revoked with it), one who left, a
-    /// team deleted under its member; a team at its seat cap (I4).
+    /// team deleted under its member; a team at its seat cap.
     pub(super) fn plan_teams(&mut self) {
         // Acme Inc — every role, a renamed team, a removed admin.
         self.found("acme", "demo", "Acme", None);
@@ -133,7 +133,7 @@ impl Demo {
     }
 
     /// Invited the day before signing up (no account yet, so no in-app
-    /// invitation), then the new account accepts the link (I3).
+    /// invitation), then the new account accepts the link.
     fn join(&mut self, team_key: &'static str, inviter_key: &'static str, user_key: &'static str, role: &'static str) {
         let accepted = self.joined_at(user_key) + mins(4);
         let floor = self.team_at[team_key] + mins(30);
@@ -362,7 +362,7 @@ impl Demo {
     }
 
     /// The owner removes a member; their API tokens for the team are revoked
-    /// with the membership (I15).
+    /// with the membership.
     fn remove(&mut self, team_key: &'static str, actor_key: &'static str, member_key: &'static str, at: Timestamp) {
         self.at(at, move |d| {
             Box::pin(async move {

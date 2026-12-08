@@ -1,4 +1,4 @@
-//! `/admin/users`: the member accounts (PRD M7-1, M7-2).
+//! `/admin/users`: the member accounts.
 
 use laravel::auth::Authenticated;
 use laravel::db::{self, Condition, col};
@@ -16,7 +16,7 @@ use crate::support::{lang, paging, timezones};
 
 pub const PER_PAGE: u64 = 25;
 
-/// The filters shared by the list and the CSV export (M7-1).
+/// The filters shared by the list and the CSV export.
 #[laravel::query]
 #[derive(Serialize, Default)]
 pub struct Filters {
@@ -245,7 +245,7 @@ pub async fn show(
             }))
         })
         .collect();
-    // What they did and what was done to their account, newest first (M7-2).
+    // What they did and what was done to their account, newest first.
     let page = ActivityLog::query()
         .filter(
             (ActivityLog::actor_type.eq("user") & ActivityLog::actor_id.eq(user.id))
@@ -293,7 +293,7 @@ pub struct UpdateUser {
 }
 
 /// Edits name, email and language (the timezone is the member's own). An admin's email change is
-/// trusted: it is marked verified and logged (I6 exception).
+/// trusted: unlike a member's own change, it is marked verified at once and logged.
 pub async fn update(
     Authenticated(admin): Authenticated<Admin>,
     session: Session,
@@ -318,7 +318,7 @@ pub async fn update(
     Ok(Redirect::to(back))
 }
 
-/// Hard delete, refused while the member owns a team (I9).
+/// Hard delete, refused while the member owns a team.
 pub async fn destroy(
     Authenticated(admin): Authenticated<Admin>,
     session: Session,

@@ -1,5 +1,5 @@
 //! `/admin/news`: articles for members, written in a rich-text editor and
-//! published now, later or kept as drafts (PRD M19).
+//! published now, later or kept as drafts.
 
 use std::collections::HashMap;
 

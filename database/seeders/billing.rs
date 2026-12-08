@@ -41,13 +41,13 @@ struct Terms {
 }
 
 impl Demo {
-    /// Gives the teams every subscription state the module knows (D25):
-    /// active monthly with an open renewal, yearly with a scheduled
-    /// downgrade, trialing, in grace, ended, renewal stopped, granted by an
-    /// admin and ended by an admin — with the invoices (paid, unpaid with a
-    /// live or a lapsed payment, expired, canceled) and owner notifications
-    /// that go with them. The billing feature stays off until an admin
-    /// switches it on.
+    /// Gives the teams every subscription state the module knows: active
+    /// monthly with an open renewal, yearly with a scheduled downgrade,
+    /// trialing, in grace, ended, renewal stopped, granted by an admin and
+    /// ended by an admin — with the invoices (paid, unpaid with a live or a
+    /// lapsed payment, expired, canceled) and owner notifications that go
+    /// with them. The billing feature stays off until an admin switches it
+    /// on.
     pub(super) fn plan_billing(&mut self) {
         self.plan_acme_billing();
         self.plan_globex_billing();

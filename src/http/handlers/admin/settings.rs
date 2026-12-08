@@ -1,4 +1,4 @@
-//! `/admin/settings`: the System page (PRD M9-1, D10, I12, I13).
+//! `/admin/settings`: the System page.
 
 use std::collections::HashMap;
 

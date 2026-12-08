@@ -1,7 +1,7 @@
-//! The timezones members may pick (Go `support.Timezones`).
+//! The timezones members may pick.
 
 /// The zone a member reads times in: their own, else the app's display zone,
-/// else UTC (Go `support.Zone`).
+/// else UTC.
 pub fn display_zone(user_zone: &str, app_zone: &str) -> String {
     [user_zone, app_zone]
         .into_iter()
@@ -10,7 +10,7 @@ pub fn display_zone(user_zone: &str, app_zone: &str) -> String {
         .to_string()
 }
 
-/// The zone's current offset as "UTC+07:00" (Go `support.ZoneOffset`).
+/// The zone's current offset as "UTC+07:00".
 pub fn offset(zone: &str) -> String {
     let seconds = laravel::now()
         .in_tz(zone)
@@ -339,7 +339,7 @@ pub const TIMEZONES: &[&str] = &[
 
 /// The instants a from/to day filter covers in `zone`: from the start of
 /// `from` up to (not including) the day after `to`; a reversed range is
-/// swapped (Go `support.DayRange`).
+/// swapped.
 pub fn day_bounds(
     zone: &str,
     from: Option<laravel::time::civil::Date>,

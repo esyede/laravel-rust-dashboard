@@ -15,9 +15,9 @@ pub(super) struct Person {
     pub last: i64,
     pub ua: &'static str,
     pub ip: &'static str,
-    /// Signed in once, onboarding not finished (D2).
+    /// Signed in once, onboarding not finished.
     pub pending: bool,
-    /// An admin changed the address; not confirmed yet (I6).
+    /// An admin changed the address; not confirmed yet.
     pub unverified: bool,
 }
 
@@ -498,8 +498,8 @@ pub(super) fn cast(key: &str) -> &'static Person {
 
 impl Demo {
     /// Dates every sign-up and last sign-in, and creates each account at its
-    /// sign-up as it stands after onboarding (D2); team membership comes
-    /// from the stories.
+    /// sign-up as it stands after onboarding; team membership comes from the
+    /// stories.
     pub(super) fn plan_people(&mut self) {
         for person in CAST {
             let (hour, minute) = (8 + self.roll(10), self.roll(60));

@@ -1,4 +1,4 @@
-//! `POST /teams/{team}/invitations/{invitation}/resend`: a fresh link (M3-2).
+//! `POST /teams/{team}/invitations/{invitation}/resend`: a fresh link.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

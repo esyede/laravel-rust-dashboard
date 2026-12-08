@@ -4,7 +4,7 @@ use laravel::prelude::*;
 use crate::http::handlers::two_factor_challenges;
 use crate::services::settings::Settings;
 
-/// Never blocked, so admins can still work and turn maintenance off (I13).
+/// Never blocked, so admins can still work and turn maintenance off.
 const EXEMPT_PREFIXES: &[&str] = &[
     "/admin",
     "/api/",
@@ -15,7 +15,7 @@ const EXEMPT_PREFIXES: &[&str] = &[
     "/.well-known",
 ];
 
-/// Member pages answer 503 while `app.maintenance` is on (PRD M9, I13).
+/// Member pages answer 503 while `app.maintenance` is on.
 #[middleware]
 pub async fn maintenance_mode(request: Request, next: Next) -> laravel::Result<Response> {
     crate::services::instances::announce();

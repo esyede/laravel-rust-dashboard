@@ -1,6 +1,5 @@
-//! Two-factor authentication (PRD M12, I5, I16): a TOTP app code, single-use
-//! recovery codes and passkeys, for members and admins alike (Go
-//! `TwoFactorService`).
+//! Two-factor authentication: a TOTP app code, single-use recovery codes and
+//! passkeys, for members and admins alike.
 
 use base64::Engine;
 use data_encoding::BASE32_NOPAD;
@@ -38,7 +37,7 @@ impl Error {
 /// The TOTP step length in seconds (RFC 6238 default).
 const PERIOD: i64 = 30;
 
-/// Single-use codes per batch (I16).
+/// Single-use codes per batch.
 const RECOVERY_CODES: usize = 8;
 
 /// The 2FA state of a member or an admin.

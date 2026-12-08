@@ -1,7 +1,7 @@
 //! `/settings/two-factor` and `/admin/settings/two-factor`: arm, confirm and
-//! disarm the app code, renew recovery codes and manage passkeys (PRD M12,
-//! I16). Members and admins share the flow; only the base path, the page
-//! and the activity actor differ.
+//! disarm the app code, renew recovery codes and manage passkeys. Members
+//! and admins share the flow; only the base path, the page and the activity
+//! actor differ.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

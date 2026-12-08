@@ -1,6 +1,6 @@
-//! Payment gateways (PRD D25; Go `payment_gateway.go`, `tripay.go`). Billing
-//! talks to them only through `Gateway`: list channels, open a payment and
-//! read a signed callback. TriPay is the one gateway today.
+//! Payment gateways. Billing talks to them only through `Gateway`: list
+//! channels, open a payment and read a signed callback. TriPay is the one
+//! gateway today.
 
 use std::time::Duration;
 

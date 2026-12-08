@@ -1,4 +1,4 @@
-//! `/admin/teams`: every team on the platform (Go `admin.TeamController`).
+//! `/admin/teams`: every team on the platform.
 
 use laravel::auth::Authenticated;
 use laravel::db::{self, col};

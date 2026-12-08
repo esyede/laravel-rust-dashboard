@@ -1,5 +1,5 @@
 //! Uploaded images are judged by their bytes, never by name or the
-//! browser's content type (Go `support/image.go`).
+//! browser's content type.
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Problem {

@@ -1,6 +1,6 @@
 //! `/login/2fa`: the second factor of a pending sign-in, shared by members
-//! and admins (PRD M12, I16). The pending account lives in the session for
-//! ten minutes; five wrong answers burn it.
+//! and admins. The pending account lives in the session for ten minutes;
+//! five wrong answers burn it.
 
 use laravel::auth::Auth;
 use laravel::prelude::*;

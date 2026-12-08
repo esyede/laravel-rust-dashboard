@@ -1,7 +1,7 @@
-//! Backups (Go `backup.go`): a zip of the database plus a manifest on the
-//! backup disk. Uploads are stored apart, once per content
-//! (`backups/blobs/<sha256>`), each archive listing its files in
-//! `backups/<archive>.json`; a download puts them back into the zip.
+//! Backups: a zip of the database plus a manifest on the backup disk.
+//! Uploads are stored apart, once per content (`backups/blobs/<sha256>`),
+//! each archive listing its files in `backups/<archive>.json`; a download
+//! puts them back into the zip.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Cursor, Read, Write};

@@ -1,4 +1,4 @@
-{# Admin form fields from the settings registry (Go setting_fields.templ). #}
+{# Admin form fields from the settings registry. #}
 {% macro setting_inputs(fields) %}{% for f in fields %}{{ setting_input(f) }}{% endfor %}{% endmacro %}
 {% macro setting_input(f) %}
 {% set err = f.error or error('settings.' ~ f.name) %}

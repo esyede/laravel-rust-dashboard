@@ -14,8 +14,8 @@ use crate::http::middleware::{
     AdminSession, feature, redirect_if_admin, require_admin, require_admin_two_factor, throttle_two_factor,
 };
 
-/// The platform panel (PRD §6 admin block). Its guard is the session's
-/// `admin_id`, independent of the member's (§4.3).
+/// The platform panel. Its guard is the session's `admin_id`, independent
+/// of the member's.
 pub fn routes(route: &mut Router) {
     route.middleware(redirect_if_admin).group(|route| {
         route.get("/admin/login", auth::show);

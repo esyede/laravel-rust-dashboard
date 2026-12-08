@@ -1,8 +1,8 @@
-//! The "smtp" mailer (Go `jobs/smtp.go`): the connection comes from the
-//! panel's Mail settings at each send, so a change saved there applies to
-//! the next mail in the web process and the queue worker alike. Port 465
-//! speaks TLS from the start; others upgrade with STARTTLS when offered. A
-//! final refusal of an address suppresses it.
+//! The "smtp" mailer: the connection comes from the panel's Mail settings
+//! at each send, so a change saved there applies to the next mail in the
+//! web process and the queue worker alike. Port 465 speaks TLS from the
+//! start; others upgrade with STARTTLS when offered. A final refusal of an
+//! address suppresses it.
 
 use std::time::Duration;
 

@@ -1,5 +1,5 @@
 //! `/admin/backups`: the archives on the backup disk, "Back up now" and
-//! deleting one (Go `BackupController`).
+//! deleting one.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
@@ -85,8 +85,8 @@ pub async fn log(request: &Request, admin: &Admin, action: &str, file: Option<&s
     Ok(())
 }
 
-/// A stored UTC "Y-m-d H:i:s" in the display zone (Go converts to
-/// `AppZone()`); unchanged when it does not parse.
+/// A stored UTC "Y-m-d H:i:s" in the display zone; unchanged when it does
+/// not parse.
 fn in_zone(utc: &str, zone: &str) -> String {
     laravel::time::civil::DateTime::strptime("%Y-%m-%d %H:%M:%S", utc)
         .and_then(|at| at.in_tz("UTC"))

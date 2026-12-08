@@ -1,7 +1,6 @@
-//! A serving process announces itself (Go `instances.go`): a row in
-//! `app_instances`, refreshed every 30 seconds. `app:restore` refuses to run
-//! beside a live app; a process that died stops counting once its row
-//! expires.
+//! A serving process announces itself: a row in `app_instances`, refreshed
+//! every 30 seconds. `app:restore` refuses to run beside a live app; a
+//! process that died stops counting once its row expires.
 
 use std::sync::OnceLock;
 use std::time::Duration;

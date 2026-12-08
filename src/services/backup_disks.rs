@@ -1,5 +1,5 @@
 //! Where backups go: this server's `local` disk, an S3 bucket set in the
-//! panel, or the connected Google Drive (Go `storage_backup_s3.go`).
+//! panel, or the connected Google Drive.
 
 use std::collections::HashMap;
 use std::path::Path;

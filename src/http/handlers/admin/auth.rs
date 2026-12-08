@@ -1,4 +1,4 @@
-//! Admin magic-link login (PRD §6 admin guest block, M6-2).
+//! Admin magic-link login.
 
 use laravel::auth::{Auth, Authenticated};
 use laravel::prelude::*;
@@ -33,7 +33,7 @@ pub async fn show(session: Session) -> View {
     )
 }
 
-/// Answers the same whether or not the address is an admin (D8).
+/// Answers the same whether or not the address is an admin.
 pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     login_guard::throttle_admin(&form.email, &request.ip().to_string()).await??;
@@ -91,7 +91,7 @@ pub async fn consume(
 
 /// Starts the admin's session beside any member's and says where to go.
 /// Signing in as an admin ends an impersonation in progress, so the panel
-/// never opens while acting as a member (I10).
+/// never opens while acting as a member.
 pub async fn sign_in(members: &Auth<User>, request: &Request, admin: &Admin) -> laravel::Result<String> {
     let session = request.session()?;
     if session.has(IMPERSONATOR_KEY) {

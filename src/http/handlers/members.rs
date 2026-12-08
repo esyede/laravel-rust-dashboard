@@ -1,4 +1,4 @@
-//! A team's members: list, change a role, remove or leave (PRD M2-5, I1, I2).
+//! A team's members: list, change a role, remove or leave.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

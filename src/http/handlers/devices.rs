@@ -1,4 +1,4 @@
-//! `/settings/devices`: the member's signed-in devices (PRD I21).
+//! `/settings/devices`: the member's signed-in devices.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

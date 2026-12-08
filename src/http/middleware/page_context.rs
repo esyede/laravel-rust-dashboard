@@ -8,13 +8,13 @@ use crate::services::settings::Settings;
 use crate::services::team::{self, Permissions};
 use crate::support::{lang, nav, timezones};
 
-/// Shares what every page needs (PRD §4.4): locale, app name, the signed-in
-/// member with the sidebar, and the one-shot flash messages translated in
-/// the page's locale.
+/// Shares what every page needs: locale, app name, the signed-in member
+/// with the sidebar, and the one-shot flash messages translated in the
+/// page's locale.
 #[middleware]
 pub async fn share_page(request: Request, next: Next) -> Response {
     let path = request.path().to_string();
-    // The panel shows the admin, never a member signed in alongside (§4.3).
+    // The panel shows the admin, never a member signed in alongside.
     let in_panel = path == "/admin" || path.starts_with("/admin/");
     let user = if in_panel {
         None
@@ -175,7 +175,7 @@ async fn default_locale() -> String {
 }
 
 /// The signed-in member. A member suspended since signing in is signed out
-/// by the guard; say why on the login page (I9).
+/// by the guard; say why on the login page.
 async fn member_or_suspended_notice(request: &Request) -> Option<User> {
     // The framework guard's session entry; read only to tell a suspension
     // from an ordinary expiry.

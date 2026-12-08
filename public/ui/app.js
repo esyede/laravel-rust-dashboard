@@ -318,9 +318,9 @@
 
   // [data-masonry] with two .masonry-column children: split the boxes
   // ([data-order]) by measured height so the taller column is as short as
-  // possible, each column in data-order (same search as views/masonry.go,
-  // which split them by estimate). Skipped while the columns are stacked
-  // (small screens show one column in reading order).
+  // possible, each column in data-order (same search as admin/features.rs
+  // `columns`, which splits them by estimate). Skipped while the columns
+  // are stacked (small screens show one column in reading order).
   function layoutMasonry(ctx) {
     Array.prototype.forEach.call((ctx || d).querySelectorAll('[data-masonry]'), function (root) {
       var columns = root.querySelectorAll(':scope > .masonry-column');
@@ -531,7 +531,7 @@
 
   function boot() { showFlashes(); initImages(); initCharts(); initTurnstile(); layoutMasonry(); }
   // <select data-autosubmit> submits its (boosted GET) form on change —
-  // templ refuses inline on* handlers, and this keeps the CSP clean.
+  // no inline on* handlers, which keeps the CSP clean.
   d.addEventListener('change', function (e) {
     var el = e.target;
     if (el && el.hasAttribute && el.hasAttribute('data-autosubmit') && el.form) el.form.requestSubmit();

@@ -1,6 +1,6 @@
-//! List paging shared by every table (Go `support/paging.go`,
-//! `views.Pager`): `?per_page=` picks one of the sizes, the footer shows
-//! the rows on the page, the total and a window of page links.
+//! List paging shared by every table: `?per_page=` picks one of the
+//! sizes, the footer shows the rows on the page, the total and a window
+//! of page links.
 
 use laravel::pagination::Paginator;
 use serde_json::{Value, json};

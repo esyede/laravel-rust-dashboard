@@ -1,5 +1,5 @@
 //! `/admin/mail-suppressions`: the addresses the mail server refused for
-//! good, which get no more mail (Go `MailSuppressionController`).
+//! good, which get no more mail.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

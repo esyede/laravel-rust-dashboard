@@ -1,5 +1,5 @@
-//! In-app notifications (PRD M11; Go `notification_service.go`). Title and
-//! body are translated into the recipient's locale when stored.
+//! In-app notifications. Title and body are translated into the
+//! recipient's locale when stored.
 
 use laravel::model::create;
 

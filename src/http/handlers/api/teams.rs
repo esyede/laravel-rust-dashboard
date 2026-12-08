@@ -6,7 +6,7 @@ use crate::http::middleware::api_error;
 use crate::models::TeamUser;
 
 /// `GET /api/v1/teams/{team}`: the token's team; any other id is a 404,
-/// exactly like a missing one (I15).
+/// exactly like a missing one.
 pub async fn show(Params(team_id): Params<String>, request: Request) -> laravel::Result<Response> {
     let Some(team) = token_team(&request, &team_id) else {
         return Ok(api_error(&request, 404, "not_found", None).await);

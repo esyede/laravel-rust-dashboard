@@ -76,7 +76,7 @@
 {% endmacro %}
 
 {# The timezone select with a live "now" in the chosen zone and a shortcut
-   to the browser's own zone (daterange.js zoneField; Go `ZoneSelect`).
+   to the browser's own zone (daterange.js zoneField).
    follow_label adds a first "same as the app" option (stored as ""). #}
 {% macro zone_select(name, value, app_zone, follow_label='') %}
 <div x-data="zoneField" data-app-zone="{{ app_zone }}">
@@ -94,7 +94,7 @@
 {% endmacro %}
 
 {# The language select, or a hidden field while the site is locked to one
-   language (Go `LocaleField`). #}
+   language. #}
 {% macro locale_field(name, label, value, error_key='') %}
 {% if locale_locked %}
 <input type="hidden" name="{{ name }}" value="{{ value or locale }}">

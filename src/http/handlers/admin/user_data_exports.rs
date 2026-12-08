@@ -1,4 +1,4 @@
-//! `POST /admin/users/{user}/export`: the member's data bundle (PRD M13-3, I17).
+//! `POST /admin/users/{user}/export`: the member's data bundle.
 
 use laravel::auth::Authenticated;
 use laravel::http::Download;

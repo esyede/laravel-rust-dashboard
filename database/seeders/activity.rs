@@ -77,7 +77,7 @@ impl Demo {
     }
 
     /// Every published article notified the members who were there when it
-    /// went live (news.published, D23); some of them read it later, which
+    /// went live (news.published); some of them read it later, which
     /// records the reader and counts the view.
     pub(super) fn plan_news(&mut self) {
         let suspended = self.ago(20, 14, 0);
@@ -167,7 +167,7 @@ impl Demo {
 
     /// Sign-ins (with their magic links for the last week), onboarding,
     /// admin work, an impersonation, data exports and an account deleted by
-    /// an admin (its trail is anonymised, I17).
+    /// an admin (its trail is anonymised).
     pub(super) fn plan_activity(&mut self) {
         for person in CAST {
             let joined = self.joined_at(person.key);
@@ -363,7 +363,7 @@ impl Demo {
     fn magic_link(&mut self, key: &'static str, requested: Timestamp, used: bool) {
         self.at(requested, move |d| {
             Box::pin(async move {
-                // The first link is asked before the account exists (auto-register, D2).
+                // The first link is asked before the account exists (auto-register).
                 create!(AuthToken {
                     user_id: d.users.get(key).copied(),
                     email: cast(key).email,

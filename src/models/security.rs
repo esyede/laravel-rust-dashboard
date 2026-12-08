@@ -19,7 +19,7 @@ pub struct KycSubmission {
     pub updated_at: Timestamp,
 }
 
-/// One member sign-in (I21).
+/// One member sign-in.
 #[model]
 pub struct UserDevice {
     pub id: u64,

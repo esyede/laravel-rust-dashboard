@@ -1,5 +1,5 @@
-//! Admin form fields rendered from the settings registry (Go
-//! `setting_inputs.go`): a feature's modal and the System page's cards.
+//! Admin form fields rendered from the settings registry: a feature's
+//! modal and the System page's cards.
 
 use std::collections::HashMap;
 

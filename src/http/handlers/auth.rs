@@ -1,4 +1,4 @@
-//! Member magic-link login (PRD §6 guest block, M1).
+//! Member magic-link login.
 
 use laravel::auth::Auth;
 use laravel::prelude::*;
@@ -46,8 +46,8 @@ pub async fn show(session: Session) -> laravel::Result<View> {
 }
 
 /// Always answers "check your email" so the form never reveals which
-/// addresses have an account (M1-5); bots and bounced addresses get the
-/// same answer without a mail.
+/// addresses have an account; bots and bounced addresses get the same
+/// answer without a mail.
 pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
     let settings = Settings::load().await?;
@@ -144,8 +144,8 @@ pub async fn consume(
             return Ok(Redirect::to("/login"));
         }
     };
-    // 2FA accounts pass a second factor before the session starts (I16),
-    // even after the feature is switched off: the switch hides enrolment.
+    // 2FA accounts pass a second factor before the session starts, even
+    // after the feature is switched off: the switch hides enrolment.
     if user.totp_confirmed_at.is_some() {
         two_factor_challenges::start(session, "user", user.id);
         return Ok(Redirect::to("/login/2fa"));

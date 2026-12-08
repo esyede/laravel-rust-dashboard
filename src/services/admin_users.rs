@@ -1,4 +1,4 @@
-//! What an admin does to a member account (PRD M7-2, I6, I9).
+//! What an admin does to a member account.
 
 use laravel::model::update;
 
@@ -48,7 +48,7 @@ pub async fn update(
 }
 
 /// Blocks the account at once: the session guard skips suspended members,
-/// and their unused login links are revoked (I9).
+/// and their unused login links are revoked.
 pub async fn suspend(user: &mut User) -> laravel::Result<()> {
     update!(user {
         suspended_at: laravel::now()

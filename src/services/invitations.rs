@@ -1,4 +1,4 @@
-//! Team invitations (PRD M3, D3, I3, I4, I5; Go `invitation_service.go`).
+//! Team invitations.
 
 use laravel::db;
 use laravel::model::{create, update};
@@ -52,7 +52,7 @@ async fn invite_limit(team: &Team) -> laravel::Result<i64> {
     entitlements::team_limit(team, entitlements::LIMIT_TEAM_INVITES).await
 }
 
-/// Accepted non-owner members plus live pending invitations (I4).
+/// Accepted non-owner members plus live pending invitations.
 pub async fn slots_used(team: &Team) -> laravel::Result<i64> {
     let members = TeamUser::query()
         .filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.ne(team.owner_id))
@@ -217,9 +217,9 @@ pub async fn decline_invitation(invitation: TeamInvitation) -> Outcome<TeamInvit
     Ok(Ok(invitation))
 }
 
-/// Deletes one pending invitation and tells its inviter (M11-1); false when
-/// a concurrent accept claimed it first (the inviter must not hear
-/// "declined", I3).
+/// Deletes one pending invitation and tells its inviter; false when a
+/// concurrent accept claimed it first (the inviter must not hear
+/// "declined").
 async fn drop(invitation: &TeamInvitation) -> laravel::Result<bool> {
     let deleted = TeamInvitation::query()
         .filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null())
@@ -245,7 +245,7 @@ async fn drop(invitation: &TeamInvitation) -> laravel::Result<bool> {
 }
 
 /// Whether a live invitation waits for `email` (such a user joins by link
-/// instead of getting a team of their own, D3).
+/// instead of getting a team of their own).
 pub async fn has_pending_for(email: &str) -> laravel::Result<bool> {
     TeamInvitation::query()
         .filter(
@@ -257,8 +257,8 @@ pub async fn has_pending_for(email: &str) -> laravel::Result<bool> {
         .await
 }
 
-/// Joins `user` to the invitation's team (I3), claiming it atomically and
-/// re-checking the seat cap inside the transaction (I4).
+/// Joins `user` to the invitation's team, claiming it atomically and
+/// re-checking the seat cap inside the transaction.
 pub async fn accept(user: &mut User, raw: &str) -> Outcome<Team> {
     let Some(invitation) = find_by_token(raw).await? else {
         return Ok(Err(InvitationError::NotFound));
@@ -344,8 +344,8 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
     Ok(Ok(team))
 }
 
-/// Joining or creating a team ends every other open invitation (D3): live
-/// ones are dropped with a word to their inviter, expired ones quietly.
+/// Joining or creating a team ends every other open invitation: live ones
+/// are dropped with a word to their inviter, expired ones quietly.
 pub async fn cancel_pending_for(email: &str) -> laravel::Result<()> {
     let pending = TeamInvitation::query()
         .filter(TeamInvitation::email.eq(normalize_email(email)) & TeamInvitation::accepted_at.is_null())

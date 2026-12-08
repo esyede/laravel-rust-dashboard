@@ -1,5 +1,5 @@
-//! htmx helpers (Go `views/page.go`): fragments for htmx requests, toasts
-//! through `HX-Trigger`.
+//! htmx helpers: fragments for htmx requests, toasts through
+//! `HX-Trigger`.
 
 use laravel::prelude::*;
 
@@ -17,7 +17,7 @@ pub fn toast(mut response: Response, kind: &str, message: &str) -> Response {
 }
 
 /// Sends the browser to `path`: htmx follows it without a full reload
-/// (`HX-Location`), a plain request gets a redirect (Go `views.Redirect`).
+/// (`HX-Location`), a plain request gets a redirect.
 pub fn location(request: &Request, path: &str) -> Response {
     if !is_htmx(request) {
         return Redirect::to(path).into_response();

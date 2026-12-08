@@ -49,7 +49,7 @@ pub fn register(env: &mut Environment<'static>) {
     env.add_filter("initials", |name: &str| crate::support::nav::initials(name));
 }
 
-/// A byte count for people: `512 B`, `1.5 KB`, `2.0 MB` (Go `formatSize`).
+/// A byte count for people: `512 B`, `1.5 KB`, `2.0 MB`.
 pub fn file_size(bytes: u64) -> String {
     match bytes {
         b if b >= 1024 * 1024 => format!("{:.1} MB", b as f64 / (1024.0 * 1024.0)),

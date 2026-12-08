@@ -1,6 +1,5 @@
-//! System settings (PRD D10, I12): rows in `settings` over registered
-//! defaults, written only through the whitelist below (Go `settingSpecs`,
-//! `Features`, `MailSettings`, `RetentionSettings`, gateway fields).
+//! System settings: rows in `settings` over registered defaults, written
+//! only through the whitelist below.
 
 use std::collections::HashMap;
 
@@ -100,7 +99,7 @@ pub const SYSTEM: &[Field] = &[
     field("login.check_mx", "login_guard", Kind::Bool, "true"),
 ];
 
-/// The SMTP connection, read on every send (Go `MailSettings`).
+/// The SMTP connection, read on every send.
 pub const MAIL: &[Field] = &[
     field("mail.host", "mail", Kind::Text, "127.0.0.1").env("MAIL_HOST"),
     int("mail.port", "mail", "1025", 1, 65535).env("MAIL_PORT"),
@@ -110,14 +109,14 @@ pub const MAIL: &[Field] = &[
     field("mail.from_name", "mail", Kind::Text, "SaaS Starter").env("MAIL_FROM_NAME"),
 ];
 
-/// What `app:prune` keeps (Go `RetentionSettings`).
+/// What `app:prune` keeps.
 pub const RETENTION: &[Field] = &[
     int("prune.token_grace_hours", "retention", "1", 0, 720).env("PRUNE_TOKEN_GRACE_HOURS"),
     int("prune.failed_jobs_days", "retention", "30", 0, 3650).env("PRUNE_FAILED_JOBS_DAYS"),
     int("prune.activity_logs_days", "retention", "365", 0, 3650).env("PRUNE_ACTIVITY_LOGS_DAYS"),
 ];
 
-/// The TriPay gateway's settings (Go `TriPay.Settings`).
+/// The TriPay gateway's settings.
 pub const TRIPAY: &[Field] = &[
     field(
         "tripay.mode",
@@ -131,7 +130,7 @@ pub const TRIPAY: &[Field] = &[
     field("tripay.private_key", "billing", Kind::Secret, "").env("TRIPAY_PRIVATE_KEY"),
 ];
 
-/// An optional module an admin can switch off (Go `FeatureSpec`).
+/// An optional module an admin can switch off.
 #[derive(Debug)]
 pub struct Feature {
     pub key: &'static str,
@@ -448,7 +447,7 @@ impl Settings {
     }
 }
 
-/// Values are JSON; strings are stored quoted (Go `decodeSettingValue`).
+/// Values are JSON; strings are stored quoted.
 fn decode(value: serde_json::Value) -> String {
     match value {
         serde_json::Value::String(text) => text,

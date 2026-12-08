@@ -1,4 +1,4 @@
-//! Creating the member's team and its dashboard (PRD M2, D3).
+//! Creating the member's team and its dashboard.
 
 use laravel::auth::Authenticated;
 use laravel::cache;
@@ -97,7 +97,7 @@ pub async fn dashboard(
     if invitations_on {
         checklist.push(serde_json::json!({
             "key": "invite",
-            // A live invitation or a member besides the owner (Go `SlotsUsed > 0`).
+            // A live invitation or a member besides the owner.
             "done": slots_used > 0,
             "label": "team.dashboard.checklist_invite",
             "href": format!("/teams/{}/settings/members", team.id),
@@ -111,8 +111,7 @@ pub async fn dashboard(
     }));
     let checklist_done = checklist.iter().filter(|step| step["done"] == true).count();
     // As many activity rows as fit beside the members (and the checklist
-    // while it shows), so the table stretches to the column (Go
-    // `teamActivityRows`).
+    // while it shows), so the table stretches to the column.
     let mut column = members.len() * 63;
     if checklist_done < checklist.len() {
         column += 128 + 32 * checklist.len();

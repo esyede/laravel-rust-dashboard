@@ -1,4 +1,4 @@
-//! `/admin/billing/plans`: the plans on sale and the default plan (PRD M20).
+//! `/admin/billing/plans`: the plans on sale and the default plan.
 
 use std::collections::BTreeMap;
 

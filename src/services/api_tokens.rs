@@ -1,5 +1,5 @@
-//! Team-scoped API tokens (PRD D13, I15, M14; Go `ApiTokenService`). The
-//! raw `sk_…` value is shown once; only its SHA-256 hash is stored.
+//! Team-scoped API tokens. The raw `sk_…` value is shown once; only its
+//! SHA-256 hash is stored.
 
 use laravel::db::{col, values};
 use laravel::model::create;

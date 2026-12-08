@@ -18,7 +18,7 @@ pub struct ApiCaller {
     pub team: Team,
 }
 
-/// The API's error envelope with a translated message (§4.7).
+/// The API's error envelope with a translated message.
 pub async fn api_error(request: &Request, status: u16, code: &str, details: Option<Value>) -> Response {
     let locale = resolve_locale(request).await;
     let mut body = json!({ "message": lang::get(&locale, &format!("api.errors.{code}")), "code": code });
@@ -32,7 +32,7 @@ pub async fn api_error(request: &Request, status: u16, code: &str, details: Opti
 
 /// 60 requests a minute per token, before anything else: every answer
 /// carries `X-RateLimit-Limit` and `-Remaining`; a refused one is a plain
-/// 429 with `Retry-After` and `X-RateLimit-Reset` (Go `Throttle("api")`).
+/// 429 with `Retry-After` and `X-RateLimit-Reset`.
 #[middleware]
 pub async fn throttle_api(request: Request, next: Next) -> laravel::Result<Response> {
     let raw = request.bearer_token().unwrap_or_default().trim().to_string();
@@ -52,8 +52,8 @@ pub async fn throttle_api(request: Request, next: Next) -> laravel::Result<Respo
     }
 }
 
-/// Guards the public API with a Bearer token (D13, I15): no session, 401 for a missing, revoked or expired
-/// token, 403 when the token's team may no longer use the API.
+/// Guards the public API with a Bearer token: no session, 401 for a missing, revoked or expired token, 403
+/// when the token's team may no longer use the API.
 #[middleware]
 pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Result<Response> {
     let raw = request.bearer_token().unwrap_or_default().trim().to_string();

@@ -1,4 +1,4 @@
-//! Admin magic-link sign-in (PRD M6-2, D1, D8, I5, I9).
+//! Admin magic-link sign-in.
 
 use laravel::model::{create, update};
 use laravel::time::Timestamp;
@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use crate::models::{Admin, AdminAuthToken};
 use crate::services::auth::{MAGIC_LINK_MINUTES, generate_token, hash_token, normalize_email};
 
-/// The session key that holds the signed-in admin (§4.3).
+/// The session key that holds the signed-in admin.
 pub const SESSION_KEY: &str = "admin_id";
 /// While an admin views the app as a member: the admin to return to.
 pub const IMPERSONATOR_KEY: &str = "impersonator_admin_id";

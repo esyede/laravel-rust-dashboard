@@ -150,7 +150,7 @@ impl Demo {
             });
         }
 
-        // Two addresses fixed by an admin, not confirmed by their owners yet (I6).
+        // Two addresses fixed by an admin, not confirmed by their owners yet.
         for (key, days) in [("cahyo", 63), ("irfan", 20)] {
             let at = self.ago(days, 11, 0);
             self.at(at, move |d| {
@@ -354,7 +354,7 @@ impl Demo {
     }
 
     /// Stores a sign-in device; an extra device of an account raises the
-    /// new-device alert (email link + in-app notification, D21).
+    /// new-device alert (email link + in-app notification).
     async fn device(&mut self, key: &str, spec: DeviceSpec) -> laravel::Result<()> {
         let user = self.user(key).await?;
         let (browser, os) = devices::parse_user_agent(spec.ua);
@@ -382,7 +382,7 @@ impl Demo {
     }
 
     /// Every status, a rejection followed by an approved resubmission,
-    /// reviews by both admins (D20). Files are stored encrypted like real
+    /// reviews by both admins. Files are stored encrypted like real
     /// uploads, through the KYC service.
     pub(super) fn plan_kyc(&mut self) {
         for (index, row) in KYC.iter().enumerate() {
@@ -430,7 +430,7 @@ impl Demo {
     }
 
     /// Live, recently used, never used, expiring, expired and revoked tokens
-    /// by owners and admins (I15); Eko's goes when he is removed.
+    /// by owners and admins; Eko's goes when he is removed.
     pub(super) fn plan_api_tokens(&mut self) {
         let now = self.now;
         let (created, used) = (self.ago(80, 9, 0), self.ago(41, 23, 0));

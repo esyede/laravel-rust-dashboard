@@ -1,7 +1,7 @@
-//! KYC (PRD M17, Go `KYCService`): members upload a photo of their ID
-//! document and a selfie holding it; an admin approves or rejects with a
-//! reason. The status is informational only. Files are encrypted at rest in
-//! the `kyc` folder of the local disk and only ever served to admins.
+//! KYC: members upload a photo of their ID document and a selfie holding
+//! it; an admin approves or rejects with a reason. The status is
+//! informational only. Files are encrypted at rest in the `kyc` folder of
+//! the local disk and only ever served to admins.
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -32,7 +32,7 @@ pub enum Error {
 
 /// The largest upload in bytes (`kyc.max_upload_mb`).
 /// Submissions waiting for review: the sidebar badge and the dashboard
-/// banner (Go `Page.KYCPending`).
+/// banner.
 pub async fn pending_count() -> i64 {
     KycSubmission::query()
         .filter(KycSubmission::status.eq("pending"))

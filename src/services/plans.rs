@@ -1,5 +1,5 @@
 //! Plans teams subscribe to and the payment channels invoices are paid
-//! through (PRD D25; Go `billing_plans.go`, `billing_channels.go`).
+//! through.
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;

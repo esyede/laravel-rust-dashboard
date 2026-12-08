@@ -1,5 +1,5 @@
-//! Sidebar navigation of the member shell (Go `memberNav`). Labels are lang
-//! keys, translated in the template.
+//! Sidebar navigation of the member shell. Labels are lang keys, translated
+//! in the template.
 
 use std::collections::HashMap;
 
@@ -59,7 +59,7 @@ fn group(label: &'static str, icon: &'static str, children: Vec<NavItem>) -> Nav
     }
 }
 
-/// The member sidebar (Go `memberNav`).
+/// The member sidebar.
 pub fn member(path: &str, unread: i64, features: &HashMap<&str, bool>, team: Option<&TeamNav>) -> Vec<NavGroup> {
     let enabled = |key: &str| features.get(key).copied().unwrap_or(false);
     let mut workspace = match team {
@@ -120,7 +120,7 @@ pub fn member(path: &str, unread: i64, features: &HashMap<&str, bool>, team: Opt
     groups
 }
 
-/// The admin panel sidebar (Go `adminNav`).
+/// The admin panel sidebar.
 pub fn admin(path: &str, features: &HashMap<&str, bool>, kyc_pending: i64) -> Vec<NavGroup> {
     let enabled = |key: &str| features.get(key).copied().unwrap_or(false);
     let mut manage = vec![
@@ -199,7 +199,7 @@ pub fn admin(path: &str, features: &HashMap<&str, bool>, kyc_pending: i64) -> Ve
     ]
 }
 
-/// Up to two initials for the avatar (Go `initials`).
+/// Up to two initials for the avatar.
 pub fn initials(name: &str) -> String {
     let out: String = name
         .split([' ', '@', '.'])

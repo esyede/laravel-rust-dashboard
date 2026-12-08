@@ -1,5 +1,5 @@
-//! `/teams/{team}/settings/api`: the team's API tokens (PRD M14-3, I15).
-//! Only the owner and members with manage_settings see them.
+//! `/teams/{team}/settings/api`: the team's API tokens. Only the owner
+//! and members with manage_settings see them.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

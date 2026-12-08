@@ -250,7 +250,7 @@ const NEWS: [Story; 8] = [
 
 impl Demo {
     /// The root admin, an operations admin who does the daily work (KYC
-    /// reviews, news) and a former admin who is suspended (D8).
+    /// reviews, news) and a former admin who is suspended.
     pub(super) fn plan_admins(&mut self) {
         for (key, name, email, locale, joined, last_login, suspended) in [
             ("root", "Root", "admin@saas.test", "en", 90, 0, None),
@@ -289,9 +289,9 @@ impl Demo {
     }
 
     /// Plans (the free default, two on sale, an archived legacy plan a team
-    /// still remembers, D25), payment channels (one switched off for
-    /// maintenance), banners (two live, one off, D22) and news in every
-    /// state — published as text or rich HTML, draft and scheduled (D23).
+    /// still remembers), payment channels (one switched off for
+    /// maintenance), banners (two live, one off) and news in every state —
+    /// published as text or rich HTML, draft and scheduled.
     pub(super) fn plan_catalog(&mut self) {
         self.plan_plans();
         self.plan_channels();

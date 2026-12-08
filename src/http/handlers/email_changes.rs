@@ -1,5 +1,5 @@
-//! `POST /settings/email`: mails a confirmation link to the new address
-//! (PRD M5-1, I6). The change applies when that link is opened in this browser.
+//! `POST /settings/email`: mails a confirmation link to the new address. The
+//! change applies when that link is opened in this browser.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

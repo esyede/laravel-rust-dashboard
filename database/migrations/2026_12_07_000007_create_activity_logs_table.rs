@@ -1,7 +1,7 @@
 use laravel::db::AnyTransaction;
 
 pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
-    // Append-only audit trail (§5); `category` is the part of `action` before its first dot.
+    // Append-only audit trail; `category` is the part of `action` before its first dot.
     tx.schema()
         .create("activity_logs", |table| {
             table.id();

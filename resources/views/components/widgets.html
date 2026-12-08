@@ -1,5 +1,5 @@
-{# Dashboard widgets (Go views/widgets.templ). A trend is support::series::Trend;
-   spark is the [area, line] pair from Series::sparkline. #}
+{# Dashboard widgets. A trend is support::series::Trend; spark is the
+   [area, line] pair from Series::sparkline. #}
 
 {% macro trend_hint(trend) %}{% if trend.hint %}{{ t(trend.hint, count=trend.hint_count) }}{% endif %}{% endmacro %}
 

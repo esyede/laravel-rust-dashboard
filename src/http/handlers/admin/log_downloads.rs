@@ -1,4 +1,4 @@
-//! `GET /admin/logs/{file}/download`: the whole log file (PRD M8-3).
+//! `GET /admin/logs/{file}/download`: the whole log file.
 
 use laravel::auth::Authenticated;
 use laravel::http::File;

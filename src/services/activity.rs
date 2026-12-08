@@ -1,4 +1,4 @@
-//! The audit trail (Go `services.Log`): who did what, from where.
+//! The audit trail: who did what, from where.
 
 use laravel::http::Request;
 use laravel::model::create;
@@ -77,7 +77,7 @@ impl<'a> Entry<'a> {
 }
 
 /// Records a member's action. While an admin views the app as the member,
-/// the admin is the actor (M7-3).
+/// the admin is the actor.
 pub async fn log(request: &Request, actor_id: u64, entry: Entry<'_>) {
     let impersonator = request
         .session()

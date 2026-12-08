@@ -7,8 +7,8 @@ use crate::services::activity;
 use crate::services::admin_auth::IMPERSONATOR_KEY;
 
 /// Refuses a route while an admin views the app as the member: their own
-/// sign-in factors, API tokens and the account itself are theirs to change
-/// (I10). An empty `redirect` goes back to the request's own path.
+/// sign-in factors, API tokens and the account itself are theirs to
+/// change. An empty `redirect` goes back to the request's own path.
 #[middleware]
 pub async fn not_impersonating(
     request: Request,
@@ -30,7 +30,7 @@ pub async fn not_impersonating(
 }
 
 /// Every write made while an admin views the app as a member is audited
-/// under the admin's name, with its method and path (I10, M7-3).
+/// under the admin's name, with its method and path.
 #[middleware]
 pub async fn impersonation_audit(request: Request, next: Next) -> laravel::Result<Response> {
     let admin_id = request

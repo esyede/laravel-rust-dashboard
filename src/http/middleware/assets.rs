@@ -3,8 +3,8 @@ use laravel::prelude::*;
 
 /// Lets browsers and CDNs keep versioned UI assets for a year: vendored
 /// files carry their version in the path and project files are linked with
-/// a content hash (`?v=`). Other `/ui/` files are revalidated on every load
-/// (Go `StaticCache`).
+/// a content hash (`?v=`). Other `/ui/` files are revalidated on every
+/// load.
 #[middleware]
 pub async fn static_cache(request: Request, next: Next) -> Response {
     let path = request.path().to_string();

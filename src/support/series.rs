@@ -1,5 +1,4 @@
-//! Zero-filled daily counts for the dashboards' KPIs and charts (Go
-//! `support/series.go`, `views/series.go`).
+//! Zero-filled daily counts for the dashboards' KPIs and charts.
 
 use laravel::cache;
 use laravel::db::{self, Condition, col};

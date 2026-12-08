@@ -1,8 +1,8 @@
-//! Google Drive as a backup disk (Go `gdrive_oauth.go`, `storage_gdrive.go`).
-//! The app gets a refresh token for the `drive.file` scope through a
-//! loopback OAuth client: the admin opens Google's consent screen, then
-//! pastes the address Google lands on. Files live in one folder of the
-//! account's My Drive, keys mapping to nested folders.
+//! Google Drive as a backup disk. The app gets a refresh token for the
+//! `drive.file` scope through a loopback OAuth client: the admin opens
+//! Google's consent screen, then pastes the address Google lands on. Files
+//! live in one folder of the account's My Drive, keys mapping to nested
+//! folders.
 
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};

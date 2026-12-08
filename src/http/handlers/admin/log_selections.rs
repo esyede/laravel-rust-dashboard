@@ -1,4 +1,4 @@
-//! `DELETE /admin/logs`: deletes the ticked log files at once (PRD M8-3).
+//! `DELETE /admin/logs`: deletes the ticked log files at once.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

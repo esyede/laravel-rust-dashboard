@@ -1,5 +1,5 @@
-//! `/admin/features`: switch optional modules on and off (Go
-//! `FeatureController`). Changes apply at once and are logged.
+//! `/admin/features`: switch optional modules on and off.
+//! Changes apply at once and are logged.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

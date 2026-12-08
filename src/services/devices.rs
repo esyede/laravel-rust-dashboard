@@ -1,9 +1,9 @@
-//! Devices (PRD I21, Go `DeviceService`): every member sign-in is a row in
-//! user_devices and the session keeps its id. Members see their devices and
-//! sign any of them out; a signed-out device's session ends on its next
-//! request. A sign-in from a browser + OS pair the account never used sends
-//! an email and a notification with a one-time "this wasn't me" link.
-//! Impersonation never touches devices.
+//! Devices: every member sign-in is a row in user_devices and the session
+//! keeps its id. Members see their devices and sign any of them out; a
+//! signed-out device's session ends on its next request. A sign-in from a
+//! browser + OS pair the account never used sends an email and a
+//! notification with a one-time "this wasn't me" link. Impersonation never
+//! touches devices.
 
 use laravel::db::{self, col, values};
 use laravel::model::create;

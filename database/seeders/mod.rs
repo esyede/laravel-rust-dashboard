@@ -1,8 +1,8 @@
-//! The demo dataset: 90 days of the app in every scenario (PRD §3, Go
-//! `database/seeders`). Teams in every role and billing state, invitations
-//! (pending, expired, accepted, declined, revoked), members who were
-//! removed, left or lost their team, KYC in every status, devices, API
-//! tokens, 2FA, news and banners, notifications and the activity trail.
+//! The demo dataset: 90 days of the app in every scenario. Teams in every
+//! role and billing state, invitations (pending, expired, accepted,
+//! declined, revoked), members who were removed, left or lost their team,
+//! KYC in every status, devices, API tokens, 2FA, news and banners,
+//! notifications and the activity trail.
 //!
 //! The story is planned first as dated events, then played oldest first, so
 //! ids grow with time like in a real database (lists sort by id). Rows are

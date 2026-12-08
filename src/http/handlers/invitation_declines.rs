@@ -1,4 +1,4 @@
-//! `POST /invitations/{token}/decline`: works signed in or not (PRD M3-2).
+//! `POST /invitations/{token}/decline`: works signed in or not.
 
 use laravel::auth::Auth;
 use laravel::prelude::*;
@@ -28,7 +28,7 @@ pub async fn store(
         Some(user) => activity::log(&request, user.id, entry).await,
         None => activity::log_system(&request, entry).await,
     }
-    // A dead link must never auto-accept after the next login (M3-2).
+    // A dead link must never auto-accept after the next login.
     if session.get::<String>(LOGIN_INTENT).as_deref() == Some(&format!("/invitations/{token}")) {
         session.forget(LOGIN_INTENT);
     }

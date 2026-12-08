@@ -1,4 +1,4 @@
-//! `POST /admin/users/{user}/impersonate`: view the app as a member (PRD §4.3, D9, I10, M7-3).
+//! `POST /admin/users/{user}/impersonate`: view the app as a member.
 
 use laravel::auth::{Auth, Authenticated};
 use laravel::prelude::*;

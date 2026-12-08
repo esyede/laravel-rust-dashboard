@@ -1,6 +1,6 @@
 //! Deletes rows no longer needed, with the retention windows of Settings ›
-//! System › Retention (Go `prune_service.go`). Every step is idempotent, so
-//! several instances running it at once is harmless.
+//! System › Retention. Every step is idempotent, so several instances
+//! running it at once is harmless.
 
 use std::collections::BTreeMap;
 

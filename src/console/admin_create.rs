@@ -4,7 +4,7 @@ use laravel::model::create;
 use crate::models::Admin;
 use crate::services::auth::normalize_email;
 
-/// Create an admin account (admins are never self-registered, D8).
+/// Create an admin account (admins are never self-registered).
 #[command("admin:create")]
 pub async fn admin_create(
     /// The admin's email address.

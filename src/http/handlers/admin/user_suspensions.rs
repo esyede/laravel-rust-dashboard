@@ -1,4 +1,4 @@
-//! `POST /admin/users/{user}/suspend|unsuspend` (PRD M7-2, I9).
+//! `POST /admin/users/{user}/suspend|unsuspend`.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

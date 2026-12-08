@@ -1,4 +1,4 @@
-//! Sending and revoking a team's invitations (PRD M3-2, I4).
+//! Sending and revoking a team's invitations.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
@@ -75,7 +75,7 @@ pub async fn destroy(
 }
 
 /// The member's team and role, when the team's plan includes invitations;
-/// 403 otherwise (Go `TeamCapability("invitations")`).
+/// 403 otherwise.
 pub async fn entitled_membership(user: &User, team_id: u64) -> laravel::Result<(Team, String)> {
     let Some((team, role)) = team::membership(user, team_id).await? else {
         laravel::abort!(403);

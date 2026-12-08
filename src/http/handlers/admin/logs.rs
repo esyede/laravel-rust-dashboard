@@ -1,5 +1,5 @@
-//! `/admin/logs`: the server log viewer (PRD M8-3, I11). Unknown names,
-//! traversal attempts and other files are all a 404.
+//! `/admin/logs`: the server log viewer. Unknown names, traversal
+//! attempts and other files are all a 404.
 
 use laravel::auth::Authenticated;
 use laravel::pagination::{Paginator, current_page};

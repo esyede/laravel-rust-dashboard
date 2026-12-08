@@ -1,7 +1,7 @@
 use laravel::model::model;
 use laravel::time::Timestamp;
 
-/// One append-only audit row (§5). Rows are never updated.
+/// One append-only audit row. Rows are never updated.
 #[model]
 pub struct ActivityLog {
     pub id: u64,

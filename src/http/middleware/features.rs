@@ -5,7 +5,7 @@ use crate::http::middleware::api_error;
 use crate::services::settings::Settings;
 
 /// Closes a route while its feature is switched off: 404 for pages and the
-/// API alike (Go `middleware.Feature`).
+/// API alike.
 #[middleware]
 pub async fn feature(request: Request, next: Next, key: &'static str) -> laravel::Result<Response> {
     if !Settings::load().await?.feature(key) {

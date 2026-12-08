@@ -1,4 +1,4 @@
-//! `/admin/banners`: the member dashboard carousel (PRD M19).
+//! `/admin/banners`: the member dashboard carousel.
 
 use std::collections::HashMap;
 

@@ -1,7 +1,7 @@
-//! The server log viewer's files (PRD M8-3, I11): only `*.log` names
-//! directly inside `storage/logs` are ever opened. Entries are read in both
-//! the framework's text format (`2026-12-08T10:15:23.946163Z INFO …`) and
-//! the Go version's (`[2026-12-08 10:15:23.946] local.info: …`).
+//! The server log viewer's files: only `*.log` names directly inside
+//! `storage/logs` are ever opened. Entries are read in both the framework's
+//! text format (`2026-12-08T10:15:23.946163Z INFO …`) and the older
+//! bracketed one (`[2026-12-08 10:15:23.946] local.info: …`).
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom};

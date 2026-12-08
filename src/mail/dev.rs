@@ -1,5 +1,5 @@
-//! The "dev" mailer (Go `jobs.StoreDevMail`): stores each email as an HTML
-//! file in `storage/mail` so magic links can be opened locally.
+//! The "dev" mailer: stores each email as an HTML file in `storage/mail`
+//! so magic links can be opened locally.
 
 use std::path::{Path, PathBuf};
 

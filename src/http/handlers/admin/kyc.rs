@@ -1,4 +1,4 @@
-//! `/admin/kyc`: identity verification submissions to review (PRD M17).
+//! `/admin/kyc`: identity verification submissions to review.
 
 use laravel::auth::Authenticated;
 use laravel::db::{self, col};

@@ -1,5 +1,5 @@
 //! `/admin/billing/channels`: the payment methods members can pick, each
-//! routed to a gateway (PRD M20).
+//! routed to a gateway.
 
 use laravel::auth::Authenticated;
 use laravel::http::UploadedFile;

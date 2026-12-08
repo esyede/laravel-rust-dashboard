@@ -1,4 +1,4 @@
-//! First-login onboarding: name, locale and terms consent (D2, M1-6, M13-1).
+//! First-login onboarding: name, locale and terms consent.
 
 use laravel::auth::Authenticated;
 use laravel::model::update;
@@ -52,7 +52,7 @@ pub async fn store(
         activity::Entry::user("user.onboarding_completed", user.id),
     )
     .await;
-    // The head user gets their team right away (D2); invitees join by link.
+    // The head user gets their team right away; invitees join by link.
     if let Some(team) = team::auto_create(&mut user).await? {
         activity::log(&request, user.id, activity::Entry::team("team.create", team.id)).await;
         session.flash("flash.success", "team.created");

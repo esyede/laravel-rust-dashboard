@@ -1,5 +1,5 @@
 {% from "components.time" import when %}
-{# Billing pieces shared by the member and admin pages (Go views/billing.templ). #}
+{# Billing pieces shared by the member and admin pages. #}
 
 {% macro state_label(state) %}<span class="label {{ {'active': 'label-success', 'trialing': 'label-info', 'grace': 'label-warning'}[state] or 'label-default' }}">{{ t('billing.states.' ~ state) }}</span>{% endmacro %}
 

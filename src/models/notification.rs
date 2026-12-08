@@ -1,7 +1,7 @@
 use laravel::model::model;
 use laravel::time::Timestamp;
 
-/// A user-scoped in-app message (D12, I14). Append-only except `read_at`.
+/// A user-scoped in-app message. Append-only except `read_at`.
 #[model]
 pub struct Notification {
     pub id: u64,

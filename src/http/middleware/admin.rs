@@ -1,5 +1,5 @@
-//! The admin panel's own guard (PRD §4.3, M6-2): the admin lives under the
-//! session key `admin_id`, beside (never instead of) a signed-in member.
+//! The admin panel's own guard: the admin lives under the session key
+//! `admin_id`, beside (never instead of) a signed-in member.
 
 use laravel::auth::RequestGuard;
 use laravel::container::singleton;
@@ -78,7 +78,7 @@ pub async fn redirect_if_admin(request: Request, next: Next) -> Response {
 const SETUP_PATHS: &[&str] = &["/admin/settings/two-factor", "/admin/logout"];
 
 /// Keeps admins without 2FA on its setup page while
-/// `security.require_admin_2fa` is on (I16, M12-3). Run after `require_admin`.
+/// `security.require_admin_2fa` is on. Run after `require_admin`.
 #[middleware]
 pub async fn require_admin_two_factor(request: Request, next: Next) -> laravel::Result<Response> {
     let path = request.path();

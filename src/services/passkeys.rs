@@ -1,7 +1,7 @@
-//! Passkeys (WebAuthn) as a second factor (PRD M12, Go `PasskeyService`).
-//! The relying party is APP_URL's host: the browser binds every passkey to
-//! it, so changing the domain orphans existing passkeys. ES256, EdDSA and
-//! RS256 keys are accepted; attestation is not requested ("none").
+//! Passkeys (WebAuthn) as a second factor. The relying party is APP_URL's
+//! host: the browser binds every passkey to it, so changing the domain
+//! orphans existing passkeys. ES256, EdDSA and RS256 keys are accepted;
+//! attestation is not requested ("none").
 
 use std::io::Cursor;
 

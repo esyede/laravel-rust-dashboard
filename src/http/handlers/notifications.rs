@@ -1,4 +1,4 @@
-//! The member's notification inbox (PRD M11-2, M16-2).
+//! The member's notification inbox.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

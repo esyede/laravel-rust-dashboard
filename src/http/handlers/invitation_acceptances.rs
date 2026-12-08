@@ -1,4 +1,4 @@
-//! `POST /invitations/{token}/accept`: the signed-in invitee joins (I3).
+//! `POST /invitations/{token}/accept`: the signed-in invitee joins.
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;

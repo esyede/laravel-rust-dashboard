@@ -1,5 +1,4 @@
-//! Banners (dashboard carousel slides) and news articles (PRD M19; Go
-//! `banner_service.go`, `news_service.go`, `news_html.go`). Their images
+//! Banners (dashboard carousel slides) and news articles. Their images
 //! are not secret, so they are stored as-is under a random name; a new
 //! image gets a new name, which keeps image URLs safe to cache forever.
 

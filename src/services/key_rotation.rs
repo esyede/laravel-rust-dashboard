@@ -1,8 +1,8 @@
-//! Re-encrypts what APP_KEY seals after APP_KEY was replaced (Go
-//! `key_rotation.go`): secret settings, 2FA secrets and KYC files. It runs
-//! beside the live app: a 2FA secret is swapped only if unchanged since
-//! read, and a second run catches values written with the old key meanwhile
-//! (already rotated ones count as current).
+//! Re-encrypts what APP_KEY seals after APP_KEY was replaced: secret
+//! settings, 2FA secrets and KYC files. It runs beside the live app: a 2FA
+//! secret is swapped only if unchanged since read, and a second run catches
+//! values written with the old key meanwhile (already rotated ones count as
+//! current).
 
 use std::collections::BTreeMap;
 use std::time::Duration;
