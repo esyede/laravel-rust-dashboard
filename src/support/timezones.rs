@@ -325,3 +325,21 @@ pub const TIMEZONES: &[&str] = &[
     "Pacific/Tarawa",
     "Pacific/Tongatapu",
 ];
+
+/// The instants a from/to day filter covers in `zone`: from the start of
+/// `from` up to (not including) the day after `to`; a reversed range is
+/// swapped (Go `support.DayRange`).
+pub fn day_bounds(
+    zone: &str,
+    from: Option<laravel::time::civil::Date>,
+    to: Option<laravel::time::civil::Date>,
+) -> laravel::Result<(Option<laravel::time::Timestamp>, Option<laravel::time::Timestamp>)> {
+    let (from, to) = match (from, to) {
+        (Some(from), Some(to)) if from > to => (Some(to), Some(from)),
+        range => range,
+    };
+    let start = |day: laravel::time::civil::Date| day.in_tz(zone).map(laravel::time::Timestamp::from);
+    let since = from.map(start).transpose()?;
+    let until = to.map(|day| day.tomorrow()).transpose()?.map(start).transpose()?;
+    Ok((since, until))
+}

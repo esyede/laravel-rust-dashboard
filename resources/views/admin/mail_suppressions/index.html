@@ -1,0 +1,43 @@
+{% extends "layouts.app" %}
+{% from "components.lists" import filter_bar, filter_search, date_range, pager as list_pager, empty_state, row_delete %}
+{% block title %}{{ t('admin.suppressions.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('admin.suppressions.title') }} <small>{{ t('admin.suppressions.subtitle') }}</small>{% endblock %}
+{% block content %}
+<div class="box">
+    <div class="box-header with-border">
+        {% call filter_bar('/admin/mail-suppressions', active, per_page) %}
+            {{ filter_search('q', filters.q, t('admin.suppressions.search_placeholder')) }}
+            {{ date_range('suppressed', filters.from, filters.to) }}
+        {% endcall %}
+    </div>
+    <div class="box-body no-padding">
+        {% if not rows %}
+        {{ empty_state('envelope', t('admin.suppressions.empty'), t('admin.suppressions.empty_body')) }}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>{{ t('admin.suppressions.column_email') }}</th>
+                        <th class="hidden-xs">{{ t('admin.suppressions.column_reason') }}</th>
+                        <th class="hidden-xs">{{ t('admin.suppressions.column_suppressed') }}</th>
+                        <th style="width:1%"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr data-suppression="{{ row.id }}">
+                        <td><strong>{{ row.email }}</strong></td>
+                        <td class="hidden-xs text-muted"><small>{{ row.reason }}</small></td>
+                        <td class="hidden-xs text-muted text-mono"><time datetime="{{ row.created_at }}">{{ row.created_at|date('%Y-%m-%d %H:%M', tz=tz) }}</time></td>
+                        <td class="text-right" style="white-space:nowrap">{{ row_delete(t('admin.suppressions.remove'), '/admin/mail-suppressions/' ~ row.id, t('admin.suppressions.remove_title'), t('admin.suppressions.remove_body', email=row.email)) }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager, 'suppressed', filters.from, filters.to) }}</div>
+</div>
+{% endblock %}

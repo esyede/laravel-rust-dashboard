@@ -15,3 +15,16 @@ pub fn toast(mut response: Response, kind: &str, message: &str) -> Response {
     }
     response
 }
+
+/// Sends the browser to `path`: htmx follows it without a full reload
+/// (`HX-Location`), a plain request gets a redirect (Go `views.Redirect`).
+pub fn location(request: &Request, path: &str) -> Response {
+    if !is_htmx(request) {
+        return Redirect::to(path).into_response();
+    }
+    let mut response = ().into_response();
+    if let Ok(value) = path.parse() {
+        response.headers_mut().insert("HX-Location", value);
+    }
+    response
+}

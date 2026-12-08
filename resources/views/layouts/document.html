@@ -23,6 +23,40 @@
       data-msg-loading="{{ t('ui.loading') }}">
     <a class="skip-link" href="#main">{{ t('ui.skip') }}</a>
     {% block body %}{% endblock %}
+    <div x-data="{ verb: 'DELETE', url: '', title: '', body: '', label: '' }" x-on:confirm-action.window="verb = $event.detail.verb; url = $event.detail.url; title = $event.detail.title; body = $event.detail.body; label = $event.detail.label; AdminLTE.openModal('#confirm-modal')">
+        <div class="modal modal-danger" id="confirm-modal" tabindex="-1" aria-hidden="true" aria-labelledby="confirm-modal-title">
+            <div class="modal-dialog modal-sm">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <span class="modal-icon"><i class="fa fa-exclamation-triangle"></i></span>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                        <h4 class="modal-title" id="confirm-modal-title" x-text="title"></h4>
+                    </div>
+                    <div class="modal-body"><p x-text="body"></p></div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('team.members.cancel') }}</button>
+                        <button type="button" class="btn btn-danger" x-on:click="AdminLTE.closeModal('#confirm-modal'); htmx.ajax(verb, url, { source: $el })" x-text="label"></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal modal-danger" id="ask-modal" tabindex="-1" aria-hidden="true" aria-labelledby="ask-modal-title" aria-describedby="ask-modal-body" data-title="{{ t('ui.confirm.title') }}" data-label="{{ t('ui.confirm.ok') }}">
+        <div class="modal-dialog modal-sm">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span class="modal-icon"><i class="fa fa-exclamation-triangle" data-ask-icon></i></span>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="{{ t('ui.confirm.cancel') }}">&times;</button>
+                    <h4 class="modal-title" id="ask-modal-title"></h4>
+                </div>
+                <div class="modal-body"><p id="ask-modal-body"></p></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-default" data-dismiss="modal" autofocus>{{ t('ui.confirm.cancel') }}</button>
+                    <button type="button" class="btn btn-danger" data-ask-ok></button>
+                </div>
+            </div>
+        </div>
+    </div>
     {% if flash_success %}<template data-flash="success" data-message="{{ flash_success }}"></template>{% endif %}
     {% if flash_error %}<template data-flash="danger" data-message="{{ flash_error }}"></template>{% endif %}
 </body>

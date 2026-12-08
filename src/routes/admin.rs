@@ -3,7 +3,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
     activity_logs, auth, dashboard, feature_settings, features, impersonations, log_downloads, log_selections, logs,
-    mail_tests, settings, teams, user_data_exports, user_exports, user_suspensions, users,
+    mail_suppressions, mail_tests, settings, teams, user_data_exports, user_exports, user_suspensions, users,
 };
 use crate::http::middleware::{AdminSession, feature, redirect_if_admin, require_admin};
 
@@ -39,6 +39,8 @@ pub fn routes(route: &mut Router) {
             route.get("/admin/settings", settings::show);
             route.patch("/admin/settings", settings::update);
             route.post("/admin/settings/mail/test", mail_tests::store);
+            route.get("/admin/mail-suppressions", mail_suppressions::index);
+            route.delete("/admin/mail-suppressions/{suppression}", mail_suppressions::destroy);
             route.get("/admin/features", features::index);
             route.patch("/admin/features/{feature}", features::update);
             route.get("/admin/features/{feature}/settings", feature_settings::show);

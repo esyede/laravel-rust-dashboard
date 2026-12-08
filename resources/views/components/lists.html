@@ -1,0 +1,121 @@
+{# Shared list chrome (Go filters.templ, lists.templ, daterange.templ). #}
+
+{# The GET filter form of a table: page size first, then the caller's fields. #}
+{% macro filter_bar(action, active, per_page) %}
+<form method="get" action="{{ action }}" class="filter-bar" role="search">
+    <div class="filter-fields">
+        <div class="filter-size">
+            <select name="per_page" class="form-control input-sm" data-autosubmit aria-label="{{ t('ui.list.per_page') }}" title="{{ t('ui.list.per_page') }}">
+                {% for size in [10, 25, 50, 100] %}<option value="{{ size }}"{% if size == per_page %} selected{% endif %}>{{ tc('ui.list.per_page_option', size, count=size) }}</option>{% endfor %}
+            </select>
+        </div>
+        {{ caller() }}
+    </div>
+    {% if active %}
+    <a href="{{ action }}{% if per_page != 10 %}?per_page={{ per_page }}{% endif %}" class="btn btn-default btn-sm filter-reset" title="{{ t('ui.list.reset') }}"><i class="fa fa-times"></i> {{ t('ui.list.reset') }}</a>
+    {% endif %}
+</form>
+{% endmacro %}
+
+{% macro filter_search(name, value, placeholder) %}
+<div class="input-icon filter-search">
+    <i class="fa fa-search"></i>
+    <input type="search" name="{{ name }}" value="{{ value or '' }}" class="form-control input-sm" placeholder="{{ placeholder }}" aria-label="{{ placeholder }}">
+</div>
+{% endmacro %}
+
+{# options: [[value, label], ...] #}
+{% macro filter_select(name, label, options, selected) %}
+<select name="{{ name }}" class="form-control input-sm" data-autosubmit aria-label="{{ label }}" title="{{ label }}">
+    {% for option in options %}<option value="{{ option[0] }}"{% if option[0] == (selected or '') %} selected{% endif %}>{{ option[1] }}</option>{% endfor %}
+</select>
+{% endmacro %}
+
+{% macro range_label(from, to) %}{% if from and (from == to or not to) %}{{ from }}{% elif to and not from %}… – {{ to }}{% elif from %}{{ from }} – {{ to }}{% endif %}{% endmacro %}
+
+{# The from/to filter of a list (field: a key of ui.daterange.fields). #}
+{% macro date_range(field, from, to) %}
+{% set label = t('ui.daterange.fields.' ~ field) %}
+{% set text = range_label(from, to) %}
+<div class="daterange" x-data='dateRange({{ (from or '')|tojson }}, {{ (to or '')|tojson }})' x-on:keydown.escape="cancel()" x-on:click.outside="cancel()" data-locale="{{ locale }}" data-field="{{ label }}">
+    <input type="hidden" name="from" value="{{ from or '' }}" x-bind:value="from" x-bind:disabled="!from"{% if not from %} disabled{% endif %}>
+    <input type="hidden" name="to" value="{{ to or '' }}" x-bind:value="to" x-bind:disabled="!to"{% if not to %} disabled{% endif %}>
+    <div class="input-icon input-icon-right">
+        <input type="text" readonly class="form-control input-sm daterange-input" placeholder="{{ t('ui.daterange.any', field=label) }}" value="{% if text %}{{ label }}: {{ text }}{% endif %}" x-bind:value="label()" x-on:click="toggle()" x-on:keydown.enter.prevent="toggle()" x-on:keydown.space.prevent="toggle()" aria-haspopup="dialog" x-bind:aria-expanded="open" aria-label="{{ t('ui.daterange.label') }}: {{ label }}" title="{{ label }}">
+        <i class="fa fa-calendar" x-show="!from && !to"{% if from or to %} x-cloak{% endif %}></i>
+        <button type="button" class="daterange-clear" x-show="from || to" x-cloak x-on:click="clear()" aria-label="{{ t('ui.daterange.clear') }}"><i class="fa fa-times"></i></button>
+    </div>
+    <div class="daterange-panel" x-show="open" x-cloak role="dialog" aria-label="{{ t('ui.daterange.label') }}: {{ label }}">
+        <div class="daterange-main">
+            <ul class="daterange-presets">
+                {% for preset in ['today', 'yesterday', 'last_30', 'last_90', 'this_month', 'this_year', 'last_year'] %}
+                <li><button type="button" x-on:click="preset('{{ preset }}')" x-bind:class="{ active: activePreset === '{{ preset }}' }">{{ t('ui.daterange.' ~ preset) }}</button></li>
+                {% endfor %}
+            </ul>
+            <div class="daterange-body">
+                <div class="daterange-nav">
+                    <span>
+                        <button type="button" class="btn btn-box-tool" x-on:click="shift(-12)" aria-label="{{ t('ui.daterange.prev_year') }}"><i class="fa fa-angle-double-left"></i></button>
+                        <button type="button" class="btn btn-box-tool" x-on:click="shift(-1)" aria-label="{{ t('ui.daterange.prev_month') }}"><i class="fa fa-angle-left"></i></button>
+                    </span>
+                    <strong x-text="title()"></strong>
+                    <span>
+                        <button type="button" class="btn btn-box-tool" x-on:click="shift(1)" aria-label="{{ t('ui.daterange.next_month') }}"><i class="fa fa-angle-right"></i></button>
+                        <button type="button" class="btn btn-box-tool" x-on:click="shift(12)" aria-label="{{ t('ui.daterange.next_year') }}"><i class="fa fa-angle-double-right"></i></button>
+                    </span>
+                </div>
+                <div class="daterange-months">
+                    <template x-for="month in months()" x-bind:key="month.key">
+                        <table class="daterange-month" x-on:keydown="key($event)">
+                            <thead><tr><template x-for="(name, i) in weekdays" x-bind:key="i"><th x-text="name"></th></template></tr></thead>
+                            <tbody>
+                                <template x-for="week in month.weeks" x-bind:key="week[0].iso">
+                                    <tr><template x-for="day in week" x-bind:key="day.iso"><td x-bind:class="dayClass(day)"><button type="button" x-text="day.n" x-on:click="focusOn = day.iso; pick(day.iso)" x-on:mouseenter="hover = day.iso" x-bind:aria-pressed="day.iso === draftFrom || day.iso === draftTo" x-bind:data-day="day.iso" x-bind:tabindex="!day.out && day.iso === focusOn ? 0 : -1"></button></td></template></tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </template>
+                </div>
+            </div>
+        </div>
+        <div class="daterange-footer">
+            <span class="daterange-summary"><strong>{{ label }}</strong> <span x-text="draftLabel()"></span></span>
+            <span class="daterange-zone"><i class="fa fa-clock-o" aria-hidden="true"></i> {{ tz }}</span>
+            <button type="button" class="btn btn-default btn-xs" x-on:click="cancel()">{{ t('ui.daterange.cancel') }}</button>
+            <button type="button" class="btn btn-primary btn-xs" x-on:click="apply()" x-bind:disabled="!draftFrom">{{ t('ui.daterange.apply') }}</button>
+        </div>
+    </div>
+</div>
+{% endmacro %}
+
+{# The footer of every list: "11–20 of 782 results", the date filter and page links. #}
+{% macro pager(p, date_field=none, from=none, to=none) %}
+{% set results = tc('ui.list.total', p.total, count=p.total) %}
+<div class="clearfix">
+    <span class="text-muted" data-total="{{ p.total }}">
+        {% if p.from %}{{ t('ui.list.range', from=p.from, to=p.to, results=results) }}{% else %}{{ results }}{% endif %}
+        {% if date_field and (from or to) %} · <span data-date-filter>{{ t('ui.daterange.filter_note', field=t('ui.daterange.fields.' ~ date_field), range=range_label(from, to)) }}</span>{% endif %}
+    </span>
+    <ul class="pagination pagination-sm no-margin pull-right" aria-label="{{ t('ui.list.pagination') }}">
+        <li{% if p.page <= 1 %} class="disabled"{% endif %}><a href="{{ p.prev }}" aria-label="{{ t('ui.list.previous') }}">&laquo;</a></li>
+        {% for link in p.links %}
+        {% if link.gap %}<li class="disabled"><span>…</span></li>{% else %}<li{% if link.active %} class="active"{% endif %}><a href="{{ link.url }}"{% if link.active %} aria-current="page"{% endif %}>{{ link.n }}</a></li>{% endif %}
+        {% endfor %}
+        <li{% if p.page >= p.last_page %} class="disabled"{% endif %}><a href="{{ p.next }}" aria-label="{{ t('ui.list.next') }}">&raquo;</a></li>
+    </ul>
+</div>
+{% endmacro %}
+
+{% macro empty_state(icon, title, body='') %}
+<div class="empty-state">
+    <span class="empty-state-icon"><i class="fa fa-{{ icon }}"></i></span>
+    <h4>{{ title }}</h4>
+    {% if body %}<p>{{ body }}</p>{% endif %}
+    {% if caller %}{{ caller() }}{% endif %}
+</div>
+{% endmacro %}
+
+{# A trash button opening the shared confirm modal. #}
+{% macro row_delete(label, url, title, body, verb='DELETE') %}
+<button type="button" class="btn-icon btn-icon-danger" title="{{ label }}" aria-label="{{ label }}" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': verb, 'url': url, 'title': title, 'body': body, 'label': label}|tojson }})'><i class="fa fa-trash"></i></button>
+{% endmacro %}
