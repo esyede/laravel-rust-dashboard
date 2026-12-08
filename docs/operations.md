@@ -13,6 +13,11 @@ laravel app:rotate-key                                 # after changing APP_KEY
 - Behind a load balancer, list it in `HTTP_TRUSTED_PROXIES`. More than one
   instance needs a shared cache (`CACHE_STORE=redis` or `database`).
 - Probes: `GET /up` (liveness) and `GET /ready` (the database answers).
+- `serve` checks its configuration first. It refuses to start, with exit
+  code 1 and the reason on stderr, without a valid `APP_KEY`, and in
+  production while `APP_DEBUG` is on, `APP_URL` is missing or points at
+  localhost, or `MAIL_MAILER` is `dev`. Plain http, a per-process cache or
+  file sessions, and SQLite are logged as warnings.
 - SMTP, gateways, limits and features are set in Admin, Settings, not in env.
 
 ---
