@@ -13,7 +13,7 @@
 {% endmacro %}
 
 {# The audit trail as a table: when, who, what (Go `ActivityLog` / `ActivityTable`). #}
-{% macro activity_table(entries, tz, headings=true) %}
+{% macro activity_table(entries, tz, headings=true, show_action=false) %}
 <table class="table table-hover activity-table" data-activity>
     {% if headings %}
     <thead>
@@ -21,6 +21,7 @@
             <th>{{ t('ui.activity.when') }}</th>
             <th>{{ t('ui.activity.who') }}</th>
             <th>{{ t('ui.activity.what') }}</th>
+            {% if show_action %}<th class="hidden-xs">{{ t('ui.activity.code') }}</th>{% endif %}
         </tr>
     </thead>
     {% endif %}
@@ -30,6 +31,7 @@
             <td class="text-muted activity-when"><time datetime="{{ entry.created_at }}">{{ entry.created_at|date("%Y-%m-%d %H:%M", tz=tz) }}</time></td>
             <td class="activity-who">{{ actor(entry) }}</td>
             <td class="activity-what">{{ action_label(entry.action) }}</td>
+            {% if show_action %}<td class="hidden-xs activity-code"><small class="text-mono text-muted">{{ entry.action }}</small></td>{% endif %}
         </tr>
         {% endfor %}
     </tbody>

@@ -90,8 +90,9 @@ pub async fn destroy(
     if let Err(error) = mail::send("account.deleted", &locale, &email, &[]).await {
         tracing::error!(%error, "account deleted mail failed");
     }
-    activity::log(&request, id, activity::Entry::user("user.deleted", id)).await;
+    // Signed out first: the account is gone, so the row has no actor.
     auth_guard.logout().await?;
+    activity::log_system(&request, activity::Entry::user("user.deleted", id)).await;
     session.flash("flash.success", "settings.profile.deleted");
     Ok(Redirect::to("/login"))
 }

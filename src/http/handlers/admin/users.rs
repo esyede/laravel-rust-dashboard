@@ -5,11 +5,12 @@ use laravel::db::{self, Condition, col};
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 use laravel::time::{Timestamp, ToSpan};
-use laravel::validation::{ValidRequest, invalid};
+use laravel::validation::ValidRequest;
 use serde::Serialize;
 
 use crate::models::{ActivityLog, Admin, KycSubmission, Team, TeamUser, User};
 use crate::services::settings::Settings;
+use crate::services::team::Permissions;
 use crate::services::{accounts, activity, admin_users};
 use crate::support::{lang, paging, timezones};
 
@@ -207,9 +208,17 @@ pub async fn index(
     .into_response())
 }
 
+/// `?page=` and `?per_page=` of the user's activity.
+#[laravel::query]
+#[derive(Serialize)]
+pub struct ActivityPage {
+    per_page: Option<u64>,
+}
+
 pub async fn show(
     Authenticated(_admin): Authenticated<Admin>,
     Params(user_id): Params<u64>,
+    Query(paging_query): Query<ActivityPage>,
 ) -> laravel::Result<Response> {
     let Some(user) = User::find(user_id).await? else {
         laravel::abort!(404);
@@ -224,26 +233,31 @@ pub async fn show(
         .iter()
         .filter_map(|m| {
             let team = teams.iter().find(|t| t.id == m.team_id)?;
-            let role = if team.owner_id == user.id {
-                "owner"
-            } else {
-                m.role.as_str()
-            };
-            Some(serde_json::json!({ "team": team, "role": role }))
+            let is_owner = team.owner_id == user.id;
+            let role = if is_owner { "owner" } else { m.role.as_str() };
+            let permissions = Permissions::of(role);
+            Some(serde_json::json!({
+                "team": team,
+                "role": role,
+                "is_owner": is_owner,
+                "manage_members": permissions.manage_members,
+                "manage_settings": permissions.manage_settings,
+            }))
         })
         .collect();
-    let recent = ActivityLog::query()
+    // What they did and what was done to their account, newest first (M7-2).
+    let page = ActivityLog::query()
         .filter(
             (ActivityLog::actor_type.eq("user") & ActivityLog::actor_id.eq(user.id))
                 | (ActivityLog::subject_type.eq("user") & ActivityLog::subject_id.eq(user.id)),
         )
         .order_by(ActivityLog::id.desc())
-        .limit(15)
-        .get()
-        .await?;
-    let activity = activity::feed(recent).await?;
+        .paginate(paging::per_page(paging_query.per_page))
+        .await?
+        .appends(&paging_query);
+    let activity_pager = paging::pager(&page);
+    let activity = activity::feed(page.into_items()).await?;
     let locales = lang::LOCALES;
-    let timezones = timezones::TIMEZONES;
     let devices: Vec<serde_json::Value> = crate::services::devices::active(&user)
         .await?
         .iter()
@@ -261,7 +275,7 @@ pub async fn show(
         .await?;
     Ok(view(
         "admin.users.show",
-        data! { user, memberships, activity, locales, timezones, devices, kyc },
+        data! { user, memberships, activity, activity_pager, locales, devices, kyc },
     )
     .into_response())
 }
@@ -276,11 +290,9 @@ pub struct UpdateUser {
     email: String,
     #[validate(required, one_of("en", "id"))]
     locale: String,
-    #[serde(default)]
-    timezone: String,
 }
 
-/// Edits name, email, language and timezone. An admin's email change is
+/// Edits name, email and language (the timezone is the member's own). An admin's email change is
 /// trusted: it is marked verified and logged (I6 exception).
 pub async fn update(
     Authenticated(admin): Authenticated<Admin>,
@@ -293,11 +305,8 @@ pub async fn update(
     let Some(mut user) = User::find(user_id).await? else {
         laravel::abort!(404);
     };
-    let zone = form.timezone.trim();
-    if !zone.is_empty() && !timezones::TIMEZONES.contains(&zone) {
-        invalid!(timezone => "settings.profile.timezone_invalid");
-    }
-    match admin_users::update(&mut user, form.name.trim(), &form.email, &form.locale, zone).await? {
+    let zone = user.timezone.clone();
+    match admin_users::update(&mut user, form.name.trim(), &form.email, &form.locale, &zone).await? {
         Ok(email_changed) => {
             let entry = activity::Entry::on_user("admin.user_edited", user.id)
                 .with(serde_json::json!({ "email_changed": email_changed }));

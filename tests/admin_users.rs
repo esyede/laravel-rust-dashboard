@@ -83,7 +83,9 @@ async fn an_admin_edits_a_member_and_the_email_counts_as_verified(app: Applicati
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("old@example.com");
+        .assert_see("old@example.com")
+        .assert_see("data-user-timezone")
+        .assert_see("impersonate-modal");
     app.patch(&path)
         .acting_as(&admin)
         .form([
@@ -100,7 +102,7 @@ async fn an_admin_edits_a_member_and_the_email_counts_as_verified(app: Applicati
         (user.name.as_str(), user.email.as_str(), user.locale.as_str()),
         ("New", "new@example.com", "id")
     );
-    assert_eq!(user.timezone, "Asia/Jakarta");
+    assert_eq!(user.timezone, "", "the timezone is the member's own to set");
     assert!(user.email_verified_at.is_some());
     app.assert_database_has(
         "activity_logs",

@@ -2,93 +2,130 @@
 {% from "components.breadcrumb" import breadcrumb %}
 {% from "components.devices" import device_list %}
 {% from "components.activity" import activity_table %}
-{% block title %}{{ user.name or user.email }} · {{ app_name }}{% endblock %}
-{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.users.title'), '/admin/users'], [user.name or user.email]]) }}{% endblock %}
-{% block heading %}{{ user.name or user.email }} <small>{{ user.email }}</small>
-{% if user.suspended_at %}<span class="label label-danger">{{ t('admin.users.status_suspended') }}</span>{% endif %}
+{% from "components.lists" import pager, empty_state %}
+{% set display = user.name or user.email %}
+{% block title %}{{ display }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.users.title'), '/admin/users'], [display]]) }}{% endblock %}
+{% block heading %}{{ display }} <small>{{ user.email }}</small>{% endblock %}
+{% block actions %}
+<div class="content-header-actions">
+    {% if features.impersonation and not user.suspended_at %}
+    <button type="button" class="btn btn-default btn-sm" data-toggle="modal" data-target="#impersonate-modal"><i class="fa fa-sign-in"></i> {{ t('admin.users.impersonate_action') }}</button>
+    {% endif %}
+    <form method="post" action="/admin/users/{{ user.id }}/export" hx-boost="false" style="display:inline">
+        {{ csrf_field() }}
+        <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-download"></i> {{ t('admin.users.export_data') }}</button>
+    </form>
+</div>
 {% endblock %}
 {% block content %}
 <div class="row" data-admin-user="{{ user.id }}">
-    <div class="col-md-7">
-        <div class="box box-primary">
-            <div class="box-header with-border">
-                <div class="box-heading"><h3 class="box-title">{{ t('admin.users.profile_title') }}</h3><p class="box-subtitle">{{ t('admin.users.profile_subtitle') }}</p></div>
-            </div>
-            <form method="post" action="/admin/users/{{ user.id }}" hx-boost="false" novalidate>
-                {{ csrf_field() }}
-                <input type="hidden" name="_method" value="PATCH">
+    <div class="col-md-8">
+        <form id="user-form" method="post" action="/admin/users/{{ user.id }}" hx-boost="false" novalidate>
+            {{ csrf_field() }}
+            <input type="hidden" name="_method" value="PATCH">
+            <div class="box">
+                <div class="box-header with-border">
+                    <div class="box-heading"><h3 class="box-title">{{ t('admin.users.profile_title') }}</h3><p class="box-subtitle">{{ t('admin.users.profile_subtitle') }}</p></div>
+                </div>
                 <div class="box-body">
-                    <div class="form-group{% if error('name') %} has-error{% endif %}">
-                        <label for="name">{{ t('admin.users.field_name') }}</label>
-                        <input type="text" id="name" name="name" class="form-control" value="{{ old('name', user.name) }}" maxlength="255" required>
-                        {% if error('name') %}<p class="help-block">{{ t(error('name')) }}</p>{% endif %}
+                    <div class="row">
+                        <div class="col-sm-6">
+                            <div class="form-group{% if error('name') %} has-error{% endif %}">
+                                <label class="control-label" for="name">{{ t('admin.users.field_name') }}</label>
+                                <input type="text" id="name" name="name" class="form-control" value="{{ old('name', user.name) }}" maxlength="255" required>
+                                {% if error('name') %}<p class="help-block">{{ t(error('name')) }}</p>{% endif %}
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="form-group{% if error('email') %} has-error{% endif %}">
+                                <label class="control-label" for="email">{{ t('admin.users.field_email') }}</label>
+                                <input type="email" id="email" name="email" class="form-control" value="{{ old('email', user.email) }}" maxlength="255" required>
+                                {% if error('email') %}<p class="help-block">{{ t(error('email')) }}</p>{% endif %}
+                            </div>
+                        </div>
                     </div>
-                    <div class="form-group{% if error('email') %} has-error{% endif %}">
-                        <label for="email">{{ t('admin.users.field_email') }}</label>
-                        <input type="email" id="email" name="email" class="form-control" value="{{ old('email', user.email) }}" maxlength="255" required>
-                        {% if error('email') %}<p class="help-block">{{ t(error('email')) }}</p>{% endif %}
-                        <p class="help-block">{% if user.email_verified_at %}{{ t('admin.users.verified_at', date=user.email_verified_at|date("%Y-%m-%d %H:%M", tz=tz)) }}{% else %}{{ t('admin.users.unverified') }}{% endif %}</p>
-                    </div>
-                    <div class="form-group">
-                        <label for="locale">{{ t('settings.profile.locale') }}</label>
+                    <div class="form-group{% if error('locale') %} has-error{% endif %}">
+                        <label class="control-label" for="locale">{{ t('settings.profile.locale') }}</label>
                         <select id="locale" name="locale" class="form-control">
-                            {% for code in locales %}<option value="{{ code }}"{% if old('locale', user.locale) == code %} selected{% endif %}>{{ code|upper }}</option>{% endfor %}
+                            {% for code in locales %}<option value="{{ code }}"{% if old('locale', user.locale) == code %} selected{% endif %}>{{ t('app.locale.' ~ code) }}</option>{% endfor %}
                         </select>
-                    </div>
-                    <div class="form-group{% if error('timezone') %} has-error{% endif %}">
-                        <label for="timezone">{{ t('admin.users.field_timezone') }}</label>
-                        <select id="timezone" name="timezone" class="form-control">
-                            <option value="">{{ t('admin.users.timezone_follow') }}</option>
-                            {% for zone in timezones %}<option value="{{ zone }}"{% if old('timezone', user.timezone) == zone %} selected{% endif %}>{{ zone }}</option>{% endfor %}
-                        </select>
-                        {% if error('timezone') %}<p class="help-block">{{ t(error('timezone')) }}</p>{% endif %}
+                        {% if error('locale') %}<p class="help-block">{{ t(error('locale')) }}</p>{% endif %}
                     </div>
                 </div>
-                <div class="box-footer">
-                    <button type="submit" class="btn btn-primary">{{ t('admin.users.save') }}</button>
-                    {% if features.kyc %}
-                    <span class="text-muted" style="margin-left:12px">{{ t('ui.admin.kyc') }}:
-                        {% set status = kyc.status if kyc else 'none' %}
-                        {% if kyc %}<a href="/admin/kyc/{{ kyc.id }}">{% endif %}<span class="label {{ {'approved': 'label-success', 'pending': 'label-warning', 'rejected': 'label-danger'}[status] or 'label-default' }}" data-kyc-status="{{ status }}">{{ t('kyc.status.' ~ status) }}</span>{% if kyc %}</a>{% endif %}
-                    </span>
-                    {% endif %}
-                    <span class="text-muted pull-right">{{ t('admin.users.column_last_login') }}: {% if user.last_login_at %}{{ user.last_login_at|date("%Y-%m-%d %H:%M", tz=tz) }}{% else %}{{ t('admin.users.never') }}{% endif %}</span>
+                <div class="box-footer form-actions">
+                    <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('admin.users.save') }}</button>
                 </div>
-            </form>
-        </div>
+            </div>
+        </form>
 
         <div class="box">
-            <div class="box-header with-border"><h3 class="box-title">{{ t('admin.users.memberships_title') }}</h3></div>
+            <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('admin.users.memberships_title') }}</h3></div></div>
             <div class="box-body no-padding">
                 {% if memberships %}
                 <table class="table" data-memberships>
+                    <thead>
+                        <tr>
+                            <th>{{ t('admin.users.memberships_team') }}</th>
+                            <th>{{ t('team.members.role') }}</th>
+                            <th class="text-center">{{ t('team.members.flags.manage_members') }}</th>
+                            <th class="text-center">{{ t('team.members.flags.manage_settings') }}</th>
+                        </tr>
+                    </thead>
                     <tbody>
                         {% for m in memberships %}
                         <tr>
                             <td><a href="/admin/teams/{{ m.team.id }}">{{ m.team.name }}</a></td>
-                            <td class="text-right"><span class="label label-default">{{ t('team.roles.' ~ m.role) }}</span></td>
+                            <td><span class="label {{ 'label-primary' if m.is_owner else 'label-default' }}">{{ t('team.roles.' ~ m.role) }}</span></td>
+                            {% for flag in [m.manage_members, m.manage_settings] %}
+                            <td class="text-center">{% if flag %}<i class="fa fa-check text-success" aria-label="yes"></i>{% else %}<i class="fa fa-minus text-muted" aria-label="no"></i>{% endif %}</td>
+                            {% endfor %}
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
                 {% else %}
-                <p class="text-muted" style="padding:10px 15px;margin:0">{{ t('admin.users.memberships_empty') }}</p>
+                {{ empty_state('briefcase', t('admin.users.memberships_empty')) }}
                 {% endif %}
             </div>
         </div>
 
-        <div class="box">
-            <div class="box-header with-border">
-                <h3 class="box-title">{{ t('admin.users.activity_title') }}</h3>
-                <div class="box-tools"><a href="/admin/activity-logs?user={{ user.id }}" class="btn btn-default btn-xs">{{ t('admin.dashboard.recent_activity_all') }}</a></div>
-            </div>
-            <div class="box-body no-padding">
-                {% if activity %}{{ activity_table(activity, tz) }}{% else %}<p class="text-muted" style="padding:10px 15px;margin:0">{{ t('admin.users.activity_empty') }}</p>{% endif %}
-            </div>
+        <div class="box" id="user-activity">
+            <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('admin.users.activity_title') }}</h3></div></div>
+            {% if activity %}
+            <div class="box-body no-padding">{{ activity_table(activity, tz, show_action=true) }}</div>
+            <div class="box-footer">{{ pager(activity_pager) }}</div>
+            {% else %}
+            <div class="box-body"><p class="text-muted">{{ t('admin.users.activity_empty') }}</p></div>
+            {% endif %}
         </div>
     </div>
 
-    <div class="col-md-5">
+    <div class="col-md-4">
+        <div class="box">
+            <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('ui.account.label') }}</h3></div></div>
+            <div class="box-body no-padding">
+                <ul class="list-group no-margin">
+                    <li class="list-group-item">{{ t('admin.users.column_status') }} <span class="pull-right">{% if user.suspended_at %}<span class="label label-danger">{{ t('admin.users.status_suspended') }}</span>{% else %}<span class="label label-success">{{ t('admin.users.status_active') }}</span>{% endif %}</span></li>
+                    <li class="list-group-item">
+                        {{ t('admin.users.field_email') }}
+                        <span class="pull-right text-muted">{% if user.email_verified_at %}<i class="fa fa-check-circle text-success"></i> <time datetime="{{ user.email_verified_at }}">{{ user.email_verified_at|date("%Y-%m-%d %H:%M", tz=tz) }}</time>{% else %}{{ t('admin.users.unverified') }}{% endif %}</span>
+                    </li>
+                    <li class="list-group-item">{{ t('admin.users.column_last_login') }} <span class="pull-right text-mono">{% if user.last_login_at %}<time datetime="{{ user.last_login_at }}">{{ user.last_login_at|date("%Y-%m-%d %H:%M", tz=tz) }}</time>{% else %}{{ t('admin.users.never') }}{% endif %}</span></li>
+                    <li class="list-group-item" data-user-timezone>
+                        {{ t('admin.users.field_timezone') }}
+                        {% if user.timezone %}<span class="pull-right text-mono">{{ user.timezone }}</span>{% else %}<span class="pull-right text-muted">{{ t('admin.users.timezone_follow') }}</span>{% endif %}
+                    </li>
+                    {% if features.kyc %}
+                    {% set status = kyc.status if kyc else 'none' %}
+                    <li class="list-group-item">
+                        {{ t('ui.admin.kyc') }}
+                        <span class="pull-right">{% if kyc %}<a href="/admin/kyc/{{ kyc.id }}">{% endif %}<span class="label {{ {'approved': 'label-success', 'pending': 'label-warning', 'rejected': 'label-danger'}[status] or 'label-default' }}" data-kyc-status="{{ status }}">{{ t('kyc.status.' ~ status) }}</span>{% if kyc %}</a>{% endif %}</span>
+                    </li>
+                    {% endif %}
+                </ul>
+            </div>
+        </div>
         {% if features.devices %}
         <div class="box" data-devices>
             <div class="box-header with-border">
@@ -104,49 +141,56 @@
             <div class="box-body no-padding">{{ device_list(devices) }}</div>
         </div>
         {% endif %}
-        <div class="box">
-            <div class="box-header with-border"><h3 class="box-title">{{ t('admin.users.tab_impersonate') }}</h3></div>
-            <div class="box-body">
-                <p class="text-muted">{{ t('admin.users.impersonate_body') }}</p>
-                <form method="post" action="/admin/users/{{ user.id }}/impersonate" hx-boost="false" data-confirm="{{ t('admin.users.impersonate_confirm') }}" style="display:inline">
-                    {{ csrf_field() }}
-                    <button type="submit" class="btn btn-default"{% if user.suspended_at %} disabled{% endif %}><i class="fa fa-user-secret"></i> {{ t('admin.users.impersonate_action') }}</button>
-                </form>
-                <form method="post" action="/admin/users/{{ user.id }}/export" hx-boost="false" style="display:inline">
-                    {{ csrf_field() }}
-                    <button type="submit" class="btn btn-default"><i class="fa fa-download"></i> {{ t('admin.users.export_data') }}</button>
-                </form>
-            </div>
-        </div>
-
         <div class="box box-danger">
             <div class="box-header with-border">
                 <div class="box-heading"><h3 class="box-title">{{ t('admin.users.danger_title') }}</h3><p class="box-subtitle">{{ t('admin.users.danger_subtitle') }}</p></div>
             </div>
             <div class="box-body">
-                <h4>{{ t('admin.users.suspend_title') }}</h4>
-                <p class="text-muted">{{ t('admin.users.suspend_body') }}</p>
+                <p class="text-muted"><small>{{ t('admin.users.suspend_body') }}</small></p>
                 {% if user.suspended_at %}
-                <form method="post" action="/admin/users/{{ user.id }}/unsuspend" hx-boost="false">
-                    {{ csrf_field() }}
-                    <button type="submit" class="btn btn-default">{{ t('admin.users.unsuspend_action') }}</button>
-                </form>
+                <button type="button" class="btn btn-default btn-sm" hx-post="/admin/users/{{ user.id }}/unsuspend" hx-disabled-elt="this"><i class="fa fa-check"></i> {{ t('admin.users.unsuspend_action') }}</button>
                 {% else %}
-                <form method="post" action="/admin/users/{{ user.id }}/suspend" hx-boost="false" data-confirm="{{ t('admin.users.suspend_confirm') }}">
-                    {{ csrf_field() }}
-                    <button type="submit" class="btn btn-warning">{{ t('admin.users.suspend_action') }}</button>
-                </form>
+                <button type="button" class="btn btn-warning btn-sm" data-toggle="modal" data-target="#suspend-modal"><i class="fa fa-ban"></i> {{ t('admin.users.suspend_action') }}</button>
                 {% endif %}
                 <hr>
-                <h4>{{ t('admin.users.delete_title') }}</h4>
-                <p class="text-muted">{{ t('admin.users.delete_body') }}</p>
-                <form method="post" action="/admin/users/{{ user.id }}" hx-boost="false" data-confirm="{{ t('admin.users.delete_confirm') }}">
-                    {{ csrf_field() }}
-                    <input type="hidden" name="_method" value="DELETE">
-                    <button type="submit" class="btn btn-danger">{{ t('admin.users.delete_action') }}</button>
-                </form>
+                <p class="text-muted"><small>{{ t('admin.users.delete_body') }}</small></p>
+                <button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#delete-user-modal"><i class="fa fa-trash"></i> {{ t('admin.users.delete_action') }}</button>
             </div>
         </div>
     </div>
 </div>
+
+{% macro confirm_modal(id, title, icon, tone, body, in_footer=true) %}
+<div class="modal modal-{{ tone }}" id="{{ id }}" tabindex="-1" aria-hidden="true" aria-labelledby="{{ id }}-title">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="modal-icon"><i class="fa fa-{{ icon }}"></i></span>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                <h4 class="modal-title" id="{{ id }}-title">{{ title }}</h4>
+            </div>
+            <div class="modal-body"><p>{{ body }}</p>{% if not in_footer %}{{ caller() }}{% endif %}</div>
+            {% if in_footer %}<div class="modal-footer">{{ caller() }}</div>{% endif %}
+        </div>
+    </div>
+</div>
+{% endmacro %}
+
+{% call confirm_modal('suspend-modal', t('admin.users.suspend_title'), 'ban', 'warning', t('admin.users.suspend_confirm')) %}
+<button type="button" class="btn btn-default" data-dismiss="modal">{{ t('admin.users.cancel') }}</button>
+<button type="button" class="btn btn-warning" hx-disabled-elt="this" hx-post="/admin/users/{{ user.id }}/suspend"><i class="fa fa-ban"></i> {{ t('admin.users.suspend_action') }}</button>
+{% endcall %}
+{% call confirm_modal('delete-user-modal', t('admin.users.delete_title'), 'trash', 'danger', t('admin.users.delete_confirm')) %}
+<button type="button" class="btn btn-default" data-dismiss="modal">{{ t('admin.users.cancel') }}</button>
+<button type="button" class="btn btn-danger" hx-disabled-elt="this" hx-delete="/admin/users/{{ user.id }}"><i class="fa fa-trash"></i> {{ t('admin.users.delete_action') }}</button>
+{% endcall %}
+{% if features.impersonation and not user.suspended_at %}
+{% call confirm_modal('impersonate-modal', t('admin.users.impersonate_action'), 'sign-in', 'warning', t('admin.users.impersonate_confirm'), in_footer=false) %}
+<form method="post" action="/admin/users/{{ user.id }}/impersonate" hx-boost="false" class="text-right">
+    {{ csrf_field() }}
+    <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('admin.users.cancel') }}</button>
+    <button type="submit" class="btn btn-warning"><i class="fa fa-sign-in"></i> {{ t('admin.users.impersonate_action') }}</button>
+</form>
+{% endcall %}
+{% endif %}
 {% endblock %}

@@ -329,3 +329,28 @@ async fn the_dashboard_shows_recent_signups_activity_and_top_teams(app: Applicat
         ));
     Ok(())
 }
+
+#[laravel::test]
+async fn the_search_reads_the_properties_too(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    create!(ActivityLog {
+        actor_type: "admin",
+        actor_id: Some(admin.id),
+        action: "admin.log_file_deleted",
+        category: ActivityLog::category_of("admin.log_file_deleted"),
+        properties: json!({ "file": "worker-zebra.log" }),
+        ip: "10.0.0.1",
+        created_at: laravel::now()
+    })
+    .await?;
+    app.get("/admin/activity-logs?q=zebra")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(r#"data-action="admin.log_file_deleted""#);
+    app.get("/admin/activity-logs?q=nothing-like-it")
+        .acting_as(&admin)
+        .await
+        .assert_dont_see(r#"data-action="admin.log_file_deleted""#);
+    Ok(())
+}
