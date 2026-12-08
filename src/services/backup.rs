@@ -554,7 +554,9 @@ pub async fn restore(data: Vec<u8>) -> laravel::Result<Result<Restored, Error>> 
 async fn restore_locked(data: Vec<u8>) -> laravel::Result<Restored> {
     let mut archive = zip::ZipArchive::new(Cursor::new(data)).map_err(zip_error)?;
     let manifest = read_manifest(&mut archive)?;
-    let carries_uploads = archive.file_names().any(|name| name.starts_with(UPLOADS));
+    let carries_uploads = archive
+        .file_names()
+        .any(|name| name.is_ok_and(|name| name.starts_with(UPLOADS)));
     let from_blobs = !manifest.files.is_empty() && !carries_uploads;
     let disk = backup_disks::open().await?;
     if from_blobs {
@@ -584,7 +586,10 @@ async fn restore_locked(data: Vec<u8>) -> laravel::Result<Restored> {
             uploads += 1;
         }
     } else {
-        let names: Vec<String> = archive.file_names().map(str::to_string).collect();
+        let names: Vec<String> = archive
+            .file_names()
+            .filter_map(|name| name.ok().map(|name| name.into_owned()))
+            .collect();
         for name in names {
             let Some(key) = name.strip_prefix(UPLOADS) else {
                 continue;

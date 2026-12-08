@@ -269,7 +269,7 @@ fn cose_int(key: &Cbor, label: i64) -> Option<i64> {
 enum PublicKey {
     Es256(p256::ecdsa::VerifyingKey),
     EdDsa(ed25519_dalek::VerifyingKey),
-    Rs256(rsa::RsaPublicKey),
+    Rs256(rsa::PublicKey),
 }
 
 fn verify_key(key: &Cbor) -> Option<PublicKey> {
@@ -287,9 +287,9 @@ fn verify_key(key: &Cbor) -> Option<PublicKey> {
             ed25519_dalek::VerifyingKey::from_bytes(&x).ok().map(PublicKey::EdDsa)
         }
         (3, -257) => {
-            let n = rsa::BigUint::from_bytes_be(cose(key, -1)?.as_bytes()?);
-            let e = rsa::BigUint::from_bytes_be(cose(key, -2)?.as_bytes()?);
-            rsa::RsaPublicKey::new(n, e).ok().map(PublicKey::Rs256)
+            let n = rsa::BoxedUint::from_be_slice_vartime(cose(key, -1)?.as_bytes()?);
+            let e = rsa::BoxedUint::from_be_slice_vartime(cose(key, -2)?.as_bytes()?);
+            rsa::PublicKey::new(n, e).ok().map(PublicKey::Rs256)
         }
         _ => None,
     }
@@ -417,7 +417,7 @@ mod tests {
     }
 
     fn cose_key(signing: &p256::ecdsa::SigningKey) -> Vec<u8> {
-        let point = signing.verifying_key().to_encoded_point(false);
+        let point = signing.verifying_key().to_sec1_point(false);
         cbor(&Cbor::Map(vec![
             (1.into(), 2.into()),
             (3.into(), (-7).into()),
@@ -435,7 +435,8 @@ mod tests {
 
     #[test]
     fn a_registration_and_a_login_round_trip() {
-        let signing = p256::ecdsa::SigningKey::random(&mut rand::thread_rng());
+        // A fixed test key: any scalar below the curve order is a valid key.
+        let signing = p256::ecdsa::SigningKey::from_slice(&[7u8; 32]).unwrap();
         let ceremony = Ceremony {
             challenge: challenge(),
             allowed: Vec::new(),

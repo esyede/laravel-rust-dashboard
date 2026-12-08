@@ -26,12 +26,12 @@ sha1 = "0.10"
 data-encoding = "2"
 base64 = "0.22"
 ciborium = "0.2"
-rsa = { version = "0.9", features = ["sha2"] }
-ed25519-dalek = "2"
-p256 = { version = "0.13", features = ["ecdsa"] }
+rsa = { version = "0.10", features = ["pkcs1v15"] }
+ed25519-dalek = "3"
+p256 = { version = "0.14", features = ["ecdsa"] }
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 ammonia = "4.2.6"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 url = "2"
 lettre = { version = "0.11.25", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder"] }
 hickory-resolver = "0.26"
