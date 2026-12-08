@@ -37,6 +37,11 @@ pub struct Site {
     /// Brotli/gzip responses; off when a proxy in front already compresses.
     #[env("HTTP_COMPRESS", default = true)]
     pub compress: bool,
+
+    /// Seconds a request may take; above the payment gateway's 8s timeout,
+    /// so creating a payment never times out half way.
+    #[env("HTTP_REQUEST_TIMEOUT", default = 10)]
+    pub request_timeout: u64,
 }
 
 /// Environment fallbacks of settings the admin panel has no value for yet

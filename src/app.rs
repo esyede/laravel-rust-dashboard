@@ -4,6 +4,8 @@ use laravel::foundation::ApplicationBuilder;
 
 use crate::config::site::Site;
 use laravel::http::layer;
+use laravel::http::middleware::Timeout;
+use laravel::time::ToSpan;
 use tower_http::compression::CompressionLayer;
 
 use crate::http::middleware::{
@@ -55,6 +57,9 @@ pub fn configure() -> ApplicationBuilder {
                 middleware.trust_proxies(proxies);
             }
             middleware.prepend(security_headers);
+            middleware.append(Timeout::after(
+                (config.section::<Site>().request_timeout as i64).seconds(),
+            ));
             middleware.append(static_cache);
             middleware.append(valid_input);
             if config.section::<Site>().compress {

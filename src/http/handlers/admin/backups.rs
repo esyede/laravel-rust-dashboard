@@ -16,11 +16,12 @@ const BACK: &str = "/admin/backups";
 
 pub async fn index(Authenticated(_admin): Authenticated<Admin>) -> laravel::Result<Response> {
     let settings = Settings::load().await?;
+    let zone = super::users::admin_zone().await?;
     let (rows, list_error) = match backup::list().await {
         Ok(archives) => (
             archives
                 .into_iter()
-                .map(|archive| json!({ "name": archive.name, "size": archive.size, "created_at": archive.created_at }))
+                .map(|archive| json!({ "name": archive.name, "size": archive.size, "created_at": in_zone(&archive.created_at, &zone) }))
                 .collect(),
             false,
         ),
@@ -40,7 +41,7 @@ pub async fn index(Authenticated(_admin): Authenticated<Admin>) -> laravel::Resu
             rows => rows,
             list_error => list_error,
             last_error => last.as_ref().and_then(|last| last.error.clone()),
-            last_at => last.map(|last| last.at),
+            last_at => last.map(|last| in_zone(&last.at, &zone)),
         },
     )
     .into_response())
@@ -82,4 +83,14 @@ pub async fn log(request: &Request, admin: &Admin, action: &str, file: Option<&s
     let entry = activity::Entry::panel(action).with(properties);
     activity::log_admin(request, admin.id, entry).await;
     Ok(())
+}
+
+/// A stored UTC "Y-m-d H:i:s" in the display zone (Go converts to
+/// `AppZone()`); unchanged when it does not parse.
+fn in_zone(utc: &str, zone: &str) -> String {
+    laravel::time::civil::DateTime::strptime("%Y-%m-%d %H:%M:%S", utc)
+        .and_then(|at| at.in_tz("UTC"))
+        .and_then(|at| laravel::time::Timestamp::from(at).in_tz(zone))
+        .map(|at| at.strftime("%Y-%m-%d %H:%M:%S").to_string())
+        .unwrap_or_else(|_| utc.to_string())
 }

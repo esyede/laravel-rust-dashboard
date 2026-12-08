@@ -113,6 +113,11 @@ async fn the_email_link_signs_the_device_out_without_a_session(app: Application)
         .assert_redirect_to("/login")
         .assert_session_has("flash.success", "devices.email_revoked");
     assert!(UserDevice::find(device.id).await?.unwrap().revoked_at.is_some());
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "device.revoked_by_email", "actor_type": "system" }),
+    )
+    .await;
     app.post(format!("/devices/revoke/{raw}"))
         .await
         .assert_session_has("flash.error", "devices.email_revoke_missing");

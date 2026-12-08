@@ -145,8 +145,10 @@ pub async fn delete(user: User) -> laravel::Result<Result<(), AccountError>> {
     if Team::query().filter(Team::owner_id.eq(user.id)).exists().await? {
         return Ok(Err(AccountError::OwnsTeams));
     }
-    crate::services::kyc::delete_for_user(&user).await?;
-    db::transaction(async |_tx| {
+    // Rows go with the account; the files only once that has committed, so
+    // a failed delete keeps the images its rows point to.
+    let files = db::transaction(async |_tx| {
+        let files = crate::services::kyc::delete_rows_for(&user).await?;
         let rows = ActivityLog::query()
             .filter(ActivityLog::actor_type.eq("user") & ActivityLog::actor_id.eq(user.id))
             .get()
@@ -170,8 +172,9 @@ pub async fn delete(user: User) -> laravel::Result<Result<(), AccountError>> {
             .delete()
             .await?;
         user.delete().await?;
-        Ok(())
+        Ok(files)
     })
     .await?;
+    crate::services::kyc::remove_files(&files).await;
     Ok(Ok(()))
 }

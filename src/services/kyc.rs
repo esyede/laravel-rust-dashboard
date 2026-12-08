@@ -180,7 +180,9 @@ pub async fn file(row: &KycSubmission, kind: &str) -> laravel::Result<(Vec<u8>, 
 
 /// Removes every submission and file of the member (account deletion):
 /// the rows would cascade with the user, the files would not.
-pub async fn delete_for_user(user: &User) -> laravel::Result<()> {
+/// Drops the member's submissions and returns their stored files, to be
+/// removed once the surrounding transaction commits.
+pub async fn delete_rows_for(user: &User) -> laravel::Result<Vec<String>> {
     let rows = KycSubmission::query()
         .filter(KycSubmission::user_id.eq(user.id))
         .get()
@@ -189,11 +191,16 @@ pub async fn delete_for_user(user: &User) -> laravel::Result<()> {
         .filter(KycSubmission::user_id.eq(user.id))
         .delete()
         .await?;
-    for row in rows {
-        remove_file(&row.document_file).await;
-        remove_file(&row.selfie_file).await;
+    Ok(rows
+        .into_iter()
+        .flat_map(|row| [row.document_file, row.selfie_file])
+        .collect())
+}
+
+pub async fn remove_files(files: &[String]) {
+    for file in files {
+        remove_file(file).await;
     }
-    Ok(())
 }
 
 /// The member's KYC history for the data export (no images).
