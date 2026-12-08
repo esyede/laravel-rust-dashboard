@@ -1,16 +1,8 @@
 # Rust
 /target
 
-# Node and Vite
+# Node (the dev runner: concurrently + nodemon)
 /node_modules
-/.vite
-
-# Vite build output and dev server hot file
-/public/build
-/public/hot
-
-# Vite SSR bundle
-/bootstrap/ssr
 
 # Local environment
 .env

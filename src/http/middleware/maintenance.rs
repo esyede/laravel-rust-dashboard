@@ -11,7 +11,6 @@ const EXEMPT_PREFIXES: &[&str] = &[
     "/impersonation/exit",
     "/locale/",
     "/ui/",
-    "/build/",
     "/favicon",
     "/.well-known",
 ];
