@@ -5,7 +5,6 @@ use laravel::prelude::*;
 
 use crate::http::handlers::invitation_links::LOGIN_INTENT;
 use crate::models::User;
-use crate::services::settings::Settings;
 use crate::services::{activity, invitations};
 
 pub async fn store(
@@ -14,9 +13,6 @@ pub async fn store(
     Params(token): Params<String>,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    if !Settings::load().await?.feature("invitations") {
-        laravel::abort!(404);
-    }
     let invitation = match invitations::decline(&token).await? {
         Ok(invitation) => invitation,
         Err(error) => {

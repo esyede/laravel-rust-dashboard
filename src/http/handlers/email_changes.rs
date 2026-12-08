@@ -6,7 +6,6 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
 use crate::models::User;
-use crate::services::settings::Settings;
 use crate::services::{activity, auth, mail};
 
 #[laravel::input]
@@ -23,9 +22,6 @@ pub async fn store(
     input: ValidRequest<RequestEmailChange>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
-    if !Settings::load().await?.feature("email_change") {
-        laravel::abort!(404);
-    }
     let email = auth::normalize_email(&form.email);
     if User::first_where(User::email.eq(&email))
         .await?

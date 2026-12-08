@@ -1,15 +1,19 @@
 //! `/admin/settings`: the System page (PRD M9-1, D10, I12, I13).
 
+use std::collections::HashMap;
+
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use laravel::validation::{InvalidInput, ValidRequest};
 
-use crate::models::Admin;
+use crate::models::{Admin, MailSuppression};
 use crate::services::activity;
-use crate::services::settings::{self, Settings};
+use crate::services::settings::{self, Field, Settings};
+use crate::support::setting_inputs::{self, form_name};
 use crate::support::{lang, timezones};
 
-/// Form field → setting key. Checkboxes absent from a post are off.
+/// Form field → setting key of the App, Access, Maintenance and Security
+/// cards. Checkboxes absent from a post are off.
 const FIELDS: &[(&str, &str)] = &[
     ("name", "app.name"),
     ("support_email", "app.support_email"),
@@ -21,25 +25,20 @@ const FIELDS: &[(&str, &str)] = &[
     ("two_factor_enabled", "security.two_factor_enabled"),
     ("require_admin_2fa", "security.require_admin_2fa"),
     ("passkey_enabled", "security.passkey_enabled"),
-    ("login_limit_email_10m", "login.limit_email_10m"),
-    ("login_limit_email_hour", "login.limit_email_hour"),
-    ("login_limit_email_day", "login.limit_email_day"),
-    ("login_limit_ip_10m", "login.limit_ip_10m"),
-    ("login_limit_ip_day", "login.limit_ip_day"),
-    ("login_daily_cap", "login.daily_cap"),
-    ("login_min_fill_seconds", "login.min_fill_seconds"),
-    ("login_check_mx", "login.check_mx"),
 ];
 
-const LOGIN_GUARD: &[&str] = &[
-    "login_limit_email_10m",
-    "login_limit_email_hour",
-    "login_limit_email_day",
-    "login_limit_ip_10m",
-    "login_limit_ip_day",
-    "login_daily_cap",
-    "login_min_fill_seconds",
-];
+/// The cards rendered from the registry, each saved only when posted.
+fn cards() -> [&'static [Field]; 3] {
+    [settings::RETENTION, settings::MAIL, login_guard()]
+}
+
+fn login_guard() -> &'static [Field] {
+    let start = settings::SYSTEM
+        .iter()
+        .position(|field| field.group == "login_guard")
+        .unwrap_or(settings::SYSTEM.len());
+    &settings::SYSTEM[start..]
+}
 
 pub async fn show(Authenticated(_admin): Authenticated<Admin>) -> laravel::Result<Response> {
     let stored = Settings::load().await?;
@@ -47,24 +46,18 @@ pub async fn show(Authenticated(_admin): Authenticated<Admin>) -> laravel::Resul
         .iter()
         .map(|(field, key)| (field.to_string(), stored.string(key).into()))
         .collect();
-    let limits: Vec<serde_json::Value> = LOGIN_GUARD
-        .iter()
-        .map(|field| {
-            let key = FIELDS
-                .iter()
-                .find(|(f, _)| f == field)
-                .map(|(_, k)| *k)
-                .unwrap_or_default();
-            let (min, max) = match settings::spec(key) {
-                Some((_, settings::Kind::Int { min, max })) => (min, max),
-                _ => (0, 0),
-            };
-            serde_json::json!({ "field": field, "min": min, "max": max })
-        })
-        .collect();
+    let suppressed = MailSuppression::query().count().await?;
     Ok(view(
         "admin.settings",
-        data! { values, limits, locales => lang::LOCALES, timezones => timezones::TIMEZONES },
+        data! {
+            values,
+            retention => setting_inputs::inputs(&stored, settings::RETENTION, None, None),
+            mail => setting_inputs::inputs(&stored, settings::MAIL, None, None),
+            login => setting_inputs::inputs(&stored, login_guard(), None, None),
+            suppressed,
+            locales => lang::LOCALES,
+            timezones => timezones::TIMEZONES,
+        },
     )
     .into_response())
 }
@@ -82,14 +75,10 @@ pub struct SystemSettings {
     two_factor_enabled: Option<String>,
     require_admin_2fa: Option<String>,
     passkey_enabled: Option<String>,
-    login_limit_email_10m: Option<String>,
-    login_limit_email_hour: Option<String>,
-    login_limit_email_day: Option<String>,
-    login_limit_ip_10m: Option<String>,
-    login_limit_ip_day: Option<String>,
-    login_daily_cap: Option<String>,
-    login_min_fill_seconds: Option<String>,
-    login_check_mx: Option<String>,
+    #[serde(default)]
+    settings: HashMap<String, String>,
+    #[serde(default)]
+    clear: HashMap<String, String>,
 }
 
 impl SystemSettings {
@@ -105,14 +94,6 @@ impl SystemSettings {
             "two_factor_enabled" => self.two_factor_enabled.as_deref(),
             "require_admin_2fa" => self.require_admin_2fa.as_deref(),
             "passkey_enabled" => self.passkey_enabled.as_deref(),
-            "login_limit_email_10m" => self.login_limit_email_10m.as_deref(),
-            "login_limit_email_hour" => self.login_limit_email_hour.as_deref(),
-            "login_limit_email_day" => self.login_limit_email_day.as_deref(),
-            "login_limit_ip_10m" => self.login_limit_ip_10m.as_deref(),
-            "login_limit_ip_day" => self.login_limit_ip_day.as_deref(),
-            "login_daily_cap" => self.login_daily_cap.as_deref(),
-            "login_min_fill_seconds" => self.login_min_fill_seconds.as_deref(),
-            "login_check_mx" => self.login_check_mx.as_deref(),
             _ => None,
         }
     }
@@ -120,22 +101,31 @@ impl SystemSettings {
     /// Every setting the form holds, as stored text.
     fn values(&self) -> Vec<(String, String)> {
         let two_factor = self.two_factor_enabled.is_some();
-        FIELDS
+        let mut values: Vec<(String, String)> = FIELDS
             .iter()
+            .filter(|(field, _)| *field != "timezone" || self.timezone.is_some())
             .map(|(field, key)| {
-                let value = match settings::spec(key) {
+                let value = match settings::spec(key).map(|field| field.kind) {
                     // A switch under an unavailable 2FA cannot be on.
-                    Some((_, settings::Kind::Bool))
+                    Some(settings::Kind::Bool)
                         if key.starts_with("security.") && *key != "security.two_factor_enabled" =>
                     {
                         (two_factor && self.posted(field).is_some()).to_string()
                     }
-                    Some((_, settings::Kind::Bool)) => self.posted(field).is_some().to_string(),
+                    Some(settings::Kind::Bool) => self.posted(field).is_some().to_string(),
                     _ => self.posted(field).unwrap_or_default().trim().to_string(),
                 };
                 (key.to_string(), value)
             })
-            .collect()
+            .collect();
+        // A card left out of the request (an older form) keeps its values.
+        for card in cards() {
+            let sent = card
+                .iter()
+                .any(|field| self.settings.contains_key(&form_name(field.key)));
+            values.extend(setting_inputs::read(card, &self.settings, &self.clear, sent));
+        }
+        values
     }
 }
 
@@ -147,21 +137,19 @@ pub async fn update(
     let (form, request) = input.into_parts();
     let before = Settings::load().await?;
     let values = form.values();
-    let changed: Vec<&str> = values
-        .iter()
-        .filter(|(key, value)| before.string(key) != *value)
-        .map(|(key, _)| key.as_str())
-        .collect();
+    let mut changed = before.changed_keys(&values);
     if let Err(errors) = settings::update(&values).await? {
         let mut invalid = InvalidInput::new();
-        for (field, key) in FIELDS {
-            if let Some(error) = errors.get(*key) {
-                invalid.add(*field, *error);
-            }
+        for (key, error) in errors {
+            match FIELDS.iter().find(|(_, k)| *k == key) {
+                Some((field, _)) => invalid.add(*field, error),
+                None => invalid.add(format!("settings.{}", form_name(&key)), error),
+            };
         }
         return Err(invalid.into());
     }
     if !changed.is_empty() {
+        changed.sort();
         let entry =
             activity::Entry::admin("admin.settings_changed", admin.id).with(serde_json::json!({ "keys": changed }));
         activity::log_admin(&request, admin.id, entry).await;

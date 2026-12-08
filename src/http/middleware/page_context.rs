@@ -53,7 +53,7 @@ pub async fn share_page(request: Request, next: Next) -> Response {
             "tz",
             timezones::display_zone("", &settings.string("app.display_timezone")),
         );
-        laravel::view::share("nav", nav::admin(&path, &features));
+        laravel::view::share("nav", nav::admin(&path, &features, kyc_pending().await));
     }
 
     if let Some(user) = &user {
@@ -153,4 +153,14 @@ pub async fn session_locale(session: &Session) -> String {
 
 async fn default_locale() -> String {
     Settings::load().await.unwrap_or_default().default_locale()
+}
+
+/// Pending KYC submissions, the sidebar badge (Go `Page.KYCPending`).
+async fn kyc_pending() -> i64 {
+    crate::models::KycSubmission::query()
+        .filter(crate::models::KycSubmission::status.eq("pending"))
+        .count()
+        .await
+        .map(|n| n as i64)
+        .unwrap_or(0)
 }

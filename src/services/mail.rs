@@ -104,3 +104,12 @@ pub async fn send(key: &str, locale: &str, to: &str, data: &[(&str, String)]) ->
     mail::to(to).queue(Message::new().subject(subject).html(html)).await?;
     Ok(())
 }
+
+/// Renders and delivers at once, reporting the transport's error (the
+/// panel's test mail, Go `SendNow`).
+pub async fn send_now(key: &str, locale: &str, to: &str, data: &[(&str, String)]) -> laravel::Result<()> {
+    let app_name = Settings::load().await?.string("app.name");
+    let (subject, html) = render(key, locale, &app_name, data)?;
+    mail::to(to).send(Message::new().subject(subject).html(html)).await?;
+    Ok(())
+}

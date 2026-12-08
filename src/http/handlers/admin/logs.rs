@@ -6,7 +6,6 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::models::Admin;
-use crate::services::settings::Settings;
 use crate::services::{activity, log_files};
 
 #[laravel::query]
@@ -17,7 +16,6 @@ pub struct Search {
 }
 
 pub async fn index(Authenticated(_admin): Authenticated<Admin>) -> laravel::Result<Response> {
-    ensure_enabled().await?;
     let files = log_files::list();
     Ok(view("admin.logs.index", data! { files }).into_response())
 }
@@ -27,7 +25,6 @@ pub async fn show(
     Params(name): Params<String>,
     Query(search): Query<Search>,
 ) -> laravel::Result<Response> {
-    ensure_enabled().await?;
     let Some(tail) = log_files::tail(&name) else {
         laravel::abort!(404);
     };
@@ -58,7 +55,6 @@ pub async fn destroy(
     Params(name): Params<String>,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    ensure_enabled().await?;
     if !log_files::delete(&name) {
         laravel::abort!(404);
     }
@@ -66,11 +62,4 @@ pub async fn destroy(
     activity::log_admin(&request, admin.id, entry).await;
     session.flash("flash.success", "admin.logs.deleted");
     Ok(Redirect::to("/admin/logs"))
-}
-
-pub async fn ensure_enabled() -> laravel::Result<()> {
-    if !Settings::load().await?.feature("log_viewer") {
-        laravel::abort!(404);
-    }
-    Ok(())
 }

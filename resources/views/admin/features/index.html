@@ -1,0 +1,30 @@
+{% extends "layouts.app" %}
+{% from "components.feature_row" import feature_row %}
+{% block title %}{{ t('ui.admin.features') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('ui.admin.features') }} <small>{{ t('ui.features.subtitle') }}</small>{% endblock %}
+{% block content %}
+<div class="callout callout-info"><p>{{ t('ui.features.intro') }}</p></div>
+<div class="masonry" data-masonry>
+    {% for column in columns %}
+    <div class="masonry-column">
+        {% for group in column %}
+        <div class="feature-group" data-feature-group="{{ group.key }}" data-order="{{ group.index }}" style="order:{{ group.index }}">
+            <div class="box">
+                <div class="box-header with-border"><h3 class="box-title">{{ t('ui.features.groups.' ~ group.key) }}</h3></div>
+                <div class="box-body no-padding">
+                    <ul class="plain-list">{% for row in group.rows %}{{ feature_row(row) }}{% endfor %}</ul>
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    {% endfor %}
+</div>
+<div class="modal" id="feature-modal" tabindex="-1" aria-hidden="true" aria-labelledby="feature-settings-title">
+    <div class="modal-dialog">
+        <div class="modal-content" id="feature-modal-content">
+            <div class="modal-body" aria-busy="true"><span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

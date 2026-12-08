@@ -1,0 +1,29 @@
+{# Admin form fields from the settings registry (Go setting_fields.templ). #}
+{% macro setting_inputs(fields) %}{% for f in fields %}{{ setting_input(f) }}{% endfor %}{% endmacro %}
+{% macro setting_input(f) %}
+{% set err = f.error or error('settings.' ~ f.name) %}
+{% set label = t('ui.settings_fields.' ~ f.lang ~ '.label') %}
+{% set help = t('ui.settings_fields.' ~ f.lang ~ '.help') %}
+{% if help == 'ui.settings_fields.' ~ f.lang ~ '.help' %}{% set help = '' %}{% endif %}
+{% if f.env %}{% set help = t('ui.settings_fields.from_env', env=f.env) %}{% endif %}
+{% set id = 'setting-' ~ f.name %}
+{% set value = old('settings.' ~ f.name, f.value) if f.kind != 'secret' else '' %}
+<div class="form-group{% if err %} has-error{% endif %}" data-setting="{{ f.key }}"{% if f.env %} data-from-env{% endif %}>
+    <label class="control-label" for="{{ id }}">{{ label }}{% if f.env %} <span class="label label-default" title="{{ f.env }}">{{ t('ui.settings_fields.env_badge') }}</span>{% endif %}</label>
+    {% if f.kind == 'int' %}
+    <input type="number" id="{{ id }}" name="settings[{{ f.name }}]" value="{{ value }}" min="{{ f.min }}" max="{{ f.max }}" step="1" class="form-control" required>
+    {% elif f.kind == 'select' %}
+    <select id="{{ id }}" name="settings[{{ f.name }}]" class="form-control">
+        {% for option in f.options %}{% set option_label = t('ui.settings_fields.' ~ f.lang ~ '.options.' ~ option) %}<option value="{{ option }}"{% if value == option %} selected{% endif %}>{{ option if option_label.startswith('ui.settings_fields.') else option_label }}</option>{% endfor %}
+    </select>
+    {% elif f.kind == 'bool' %}
+    <div><span class="switch"><input type="checkbox" id="{{ id }}" name="settings[{{ f.name }}]" value="true"{% if value == 'true' %} checked{% endif %}><span></span></span></div>
+    {% elif f.kind == 'secret' %}
+    <input type="password" id="{{ id }}" name="settings[{{ f.name }}]" class="form-control" autocomplete="new-password" maxlength="2000" placeholder="{{ f.hint or t('ui.settings_fields.secret_empty') }}">
+    {% if f.hint and not f.env %}<label class="checkbox-inline" style="margin-top:6px"><input type="checkbox" name="clear[{{ f.name }}]" value="1"> {{ t('ui.settings_fields.secret_clear') }}</label>{% endif %}
+    {% else %}
+    <input type="{{ 'email' if f.kind == 'email' else 'text' }}" id="{{ id }}" name="settings[{{ f.name }}]" value="{{ value }}" maxlength="255" class="form-control">
+    {% endif %}
+    {% if err %}<p class="help-block" id="{{ id }}-error">{{ t(err, min=f.min, max=f.max) }}</p>{% elif help %}<p class="help-block">{{ help }}</p>{% endif %}
+</div>
+{% endmacro %}

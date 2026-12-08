@@ -19,6 +19,8 @@ pub struct NavItem {
     pub icon: &'static str,
     pub active: bool,
     pub badge: i64,
+    /// Set: a treeview parent, open while one of its children is active.
+    pub children: Vec<NavItem>,
 }
 
 #[derive(Serialize)]
@@ -40,6 +42,18 @@ fn item(path: &str, href: impl Into<String>, label: &'static str, icon: &'static
         label,
         icon,
         badge: 0,
+        children: Vec::new(),
+    }
+}
+
+fn group(label: &'static str, icon: &'static str, children: Vec<NavItem>) -> NavItem {
+    NavItem {
+        href: String::new(),
+        label,
+        icon,
+        active: children.iter().any(|child| child.active),
+        badge: 0,
+        children,
     }
 }
 
@@ -104,12 +118,61 @@ pub fn member(path: &str, unread: i64, features: &HashMap<&str, bool>, team: Opt
     groups
 }
 
-/// The admin panel sidebar (Go `adminNav`); later milestones add their pages.
-pub fn admin(path: &str, features: &HashMap<&str, bool>) -> Vec<NavGroup> {
-    let mut logs = vec![item(path, "/admin/activity-logs", "ui.admin.activity_logs", "history")];
-    if features.get("log_viewer").copied().unwrap_or(false) {
-        logs.push(item(path, "/admin/logs", "ui.admin.logs", "file-text-o"));
+/// The admin panel sidebar (Go `adminNav`).
+pub fn admin(path: &str, features: &HashMap<&str, bool>, kyc_pending: i64) -> Vec<NavGroup> {
+    let enabled = |key: &str| features.get(key).copied().unwrap_or(false);
+    let mut manage = vec![
+        item(path, "/admin/users", "ui.admin.users", "users"),
+        item(path, "/admin/teams", "ui.admin.teams", "briefcase"),
+    ];
+    if enabled("kyc") {
+        let mut kyc = item(path, "/admin/kyc", "ui.admin.kyc", "id-card");
+        kyc.badge = kyc_pending;
+        manage.push(kyc);
     }
+    let mut content = Vec::new();
+    if enabled("banners") {
+        content.push(item(path, "/admin/banners", "ui.admin.banners", "image"));
+    }
+    if enabled("news") {
+        content.push(item(path, "/admin/news", "ui.admin.news", "megaphone"));
+    }
+    let billing = if enabled("billing") {
+        vec![
+            item(path, "/admin/billing/plans", "ui.admin.billing_plans", "credit-card"),
+            item(path, "/admin/billing/channels", "ui.admin.billing_channels", "layers"),
+            item(
+                path,
+                "/admin/billing/subscriptions",
+                "ui.admin.billing_subscriptions",
+                "users",
+            ),
+            item(
+                path,
+                "/admin/billing/invoices",
+                "ui.admin.billing_invoices",
+                "file-text-o",
+            ),
+        ]
+    } else {
+        Vec::new()
+    };
+    let mut logs = vec![item(path, "/admin/activity-logs", "ui.admin.activity_logs", "circle-o")];
+    if enabled("log_viewer") {
+        logs.push(item(path, "/admin/logs", "ui.admin.logs", "circle-o"));
+    }
+    let mut system = vec![group(
+        "ui.admin.settings",
+        "cog",
+        vec![
+            item(path, "/admin/settings", "ui.admin.settings_system", "circle-o"),
+            item(path, "/admin/features", "ui.admin.features", "circle-o"),
+        ],
+    )];
+    if enabled("backup") {
+        system.push(item(path, "/admin/backups", "ui.admin.backups", "archive"));
+    }
+    system.push(group("ui.admin.logs_group", "file-text-o", logs));
     vec![
         NavGroup {
             label: "ui.admin.overview",
@@ -117,18 +180,19 @@ pub fn admin(path: &str, features: &HashMap<&str, bool>) -> Vec<NavGroup> {
         },
         NavGroup {
             label: "ui.admin.manage",
-            items: vec![
-                item(path, "/admin/users", "ui.admin.users", "users"),
-                item(path, "/admin/teams", "ui.admin.teams", "briefcase"),
-            ],
+            items: manage,
         },
         NavGroup {
-            label: "ui.admin.logs_group",
-            items: logs,
+            label: "ui.admin.content",
+            items: content,
+        },
+        NavGroup {
+            label: "ui.admin.billing",
+            items: billing,
         },
         NavGroup {
             label: "ui.admin.system",
-            items: vec![item(path, "/admin/settings", "ui.admin.settings", "cogs")],
+            items: system,
         },
     ]
 }

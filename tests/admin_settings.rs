@@ -1,5 +1,6 @@
 use app::models::{Admin, Setting, User};
 use app::services::settings::Settings;
+use laravel::mail::{self, Message};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -19,14 +20,14 @@ fn form(overrides: &[(&'static str, &'static str)]) -> Vec<(&'static str, &'stat
         ("default_locale", "en"),
         ("timezone", "Asia/Jakarta"),
         ("signup_enabled", "true"),
-        ("login_limit_email_10m", "5"),
-        ("login_limit_email_hour", "10"),
-        ("login_limit_email_day", "20"),
-        ("login_limit_ip_10m", "20"),
-        ("login_limit_ip_day", "100"),
-        ("login_daily_cap", "1000"),
-        ("login_min_fill_seconds", "2"),
-        ("login_check_mx", "true"),
+        ("settings[login__limit_email_10m]", "5"),
+        ("settings[login__limit_email_hour]", "10"),
+        ("settings[login__limit_email_day]", "20"),
+        ("settings[login__limit_ip_10m]", "20"),
+        ("settings[login__limit_ip_day]", "100"),
+        ("settings[login__daily_cap]", "1000"),
+        ("settings[login__min_fill_seconds]", "2"),
+        ("settings[login__check_mx]", "true"),
     ];
     for (field, value) in overrides {
         fields.retain(|(f, _)| f != field);
@@ -83,11 +84,16 @@ async fn invalid_settings_are_refused_and_nothing_is_stored(app: Application) ->
             ("name", ""),
             ("support_email", "not-an-email"),
             ("default_locale", "fr"),
-            ("login_min_fill_seconds", "61"),
+            ("settings[login__min_fill_seconds]", "61"),
         ]))
         .await
         .assert_redirect_to("/admin/settings")
-        .assert_invalid(&["name", "support_email", "default_locale", "login_min_fill_seconds"]);
+        .assert_invalid(&[
+            "name",
+            "support_email",
+            "default_locale",
+            "settings.login__min_fill_seconds",
+        ]);
     assert!(Setting::all().await?.is_empty());
     Ok(())
 }
@@ -153,5 +159,81 @@ async fn a_locked_locale_wins_over_the_visitors_choice(app: Application) -> lara
         .assert_ok()
         .assert_see(r#"lang="id""#)
         .assert_dont_see(r#"href="/locale/en""#);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_mail_card_stores_its_secret_encrypted_and_keeps_it_when_left_empty(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = root().await?;
+    app.patch("/admin/settings")
+        .acting_as(&admin)
+        .form(form(&[
+            ("settings[mail__host]", "smtp.acme.test"),
+            ("settings[mail__port]", "587"),
+            ("settings[mail__password]", "hunter22"),
+            ("settings[prune__activity_logs_days]", "30"),
+        ]))
+        .await
+        .assert_redirect_to("/admin/settings");
+    let settings = Settings::load().await?;
+    assert_eq!(settings.string("mail.host"), "smtp.acme.test");
+    assert_eq!(settings.int("mail.port"), 587);
+    assert_eq!(settings.string("mail.password"), "hunter22");
+    assert_eq!(settings.int("prune.activity_logs_days"), 30);
+    let row = Setting::first_where(Setting::key.eq("mail.password")).await?.unwrap();
+    assert!(!row.value.unwrap().to_string().contains("hunter22"));
+
+    app.get("/admin/settings")
+        .acting_as(&admin)
+        .await
+        .assert_see("••••er22")
+        .assert_dont_see("hunter22");
+
+    app.patch("/admin/settings")
+        .acting_as(&admin)
+        .form(form(&[("settings[mail__password]", "")]))
+        .await
+        .assert_redirect();
+    assert_eq!(Settings::load().await?.string("mail.password"), "hunter22");
+
+    app.patch("/admin/settings")
+        .acting_as(&admin)
+        .form(form(&[("clear[mail__password]", "1")]))
+        .await
+        .assert_redirect();
+    assert_eq!(Settings::load().await?.string("mail.password"), "");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_card_value_out_of_range_is_refused(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    app.patch("/admin/settings")
+        .acting_as(&admin)
+        .from("/admin/settings")
+        .form(form(&[("settings[mail__port]", "70000")]))
+        .await
+        .assert_invalid(&["settings.mail__port"]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_test_mail_goes_to_the_admin_at_once(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let mail = mail::fake();
+    app.post("/admin/settings/mail/test")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(r#"data-test-result="ok""#)
+        .assert_see("root@example.com");
+    mail.assert_sent_where::<Message>(|sent| sent.has_to("root@example.com"));
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "admin.mail_tested", "actor_id": admin.id }),
+    )
+    .await;
     Ok(())
 }

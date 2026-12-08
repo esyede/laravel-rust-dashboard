@@ -1,69 +1,310 @@
 //! System settings (PRD D10, I12): rows in `settings` over registered
-//! defaults, written only through the whitelist below.
+//! defaults, written only through the whitelist below (Go `settingSpecs`,
+//! `Features`, `MailSettings`, `RetentionSettings`, gateway fields).
 
 use std::collections::HashMap;
 
+use laravel::crypt;
+use laravel::db;
 use laravel::model::{create, update};
 
-use crate::config::site::Site;
+use crate::config::site::{SettingEnv, Site};
 use crate::models::Setting;
 use crate::support::{lang, timezones};
 
-/// Feature switches, stored as `features.<key>` (Go `services.Features`).
-pub const FEATURES: &[(&str, bool)] = &[
-    ("invitations", true),
-    ("billing", false),
-    ("banners", true),
-    ("news", true),
-    ("api", true),
-    ("notifications", true),
-    ("email_change", true),
-    ("data_export", true),
-    ("account_deletion", true),
-    ("kyc", true),
-    ("devices", true),
-    ("turnstile", false),
-    ("impersonation", true),
-    ("log_viewer", true),
-    ("backup", false),
+/// How a whitelisted key is checked before it is stored.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Text,
+    /// Text that must be an address when set.
+    Email,
+    Bool,
+    Int {
+        min: i64,
+        max: i64,
+    },
+    Select(&'static [&'static str]),
+    /// Stored encrypted; write-only in the forms.
+    Secret,
+}
+
+/// One whitelisted setting key.
+#[derive(Clone, Copy, Debug)]
+pub struct Field {
+    pub key: &'static str,
+    /// Where it lives: a System card or the feature it belongs to.
+    pub group: &'static str,
+    pub kind: Kind,
+    pub default: &'static str,
+    /// The environment variable used while the panel has no value.
+    pub env: Option<&'static str>,
+    /// Written by code only (an OAuth token), never shown in a form.
+    pub hidden: bool,
+}
+
+const fn field(key: &'static str, group: &'static str, kind: Kind, default: &'static str) -> Field {
+    Field {
+        key,
+        group,
+        kind,
+        default,
+        env: None,
+        hidden: false,
+    }
+}
+
+impl Field {
+    const fn env(mut self, name: &'static str) -> Self {
+        self.env = Some(name);
+        self
+    }
+
+    const fn hidden(mut self) -> Self {
+        self.hidden = true;
+        self
+    }
+
+    pub fn min_max(&self) -> (i64, i64) {
+        match self.kind {
+            Kind::Int { min, max } => (min, max),
+            _ => (0, 0),
+        }
+    }
+}
+
+const fn int(key: &'static str, group: &'static str, default: &'static str, min: i64, max: i64) -> Field {
+    field(key, group, Kind::Int { min, max }, default)
+}
+
+/// The fields of the System page, by card.
+pub const SYSTEM: &[Field] = &[
+    field("app.name", "app", Kind::Text, ""),
+    field("app.support_email", "app", Kind::Email, ""),
+    field("app.default_locale", "app", Kind::Select(&lang::LOCALES), "en"),
+    field("app.lock_locale", "app", Kind::Bool, "false"),
+    field("app.display_timezone", "app", Kind::Select(timezones::TIMEZONES), "UTC").env("APP_DISPLAY_TIMEZONE"),
+    field("auth.signup_enabled", "access", Kind::Bool, "true"),
+    field("app.maintenance", "maintenance", Kind::Bool, "false"),
+    field("security.two_factor_enabled", "security", Kind::Bool, "false"),
+    field("security.require_admin_2fa", "security", Kind::Bool, "false"),
+    field("security.passkey_enabled", "security", Kind::Bool, "false"),
+    int("login.limit_email_10m", "login_guard", "5", 1, 1000),
+    int("login.limit_email_hour", "login_guard", "10", 1, 1000),
+    int("login.limit_email_day", "login_guard", "20", 1, 10_000),
+    int("login.limit_ip_10m", "login_guard", "20", 1, 10_000),
+    int("login.limit_ip_day", "login_guard", "100", 1, 100_000),
+    int("login.daily_cap", "login_guard", "1000", 0, 1_000_000),
+    int("login.min_fill_seconds", "login_guard", "2", 0, 60),
+    field("login.check_mx", "login_guard", Kind::Bool, "true"),
 ];
 
-/// Whitelisted keys with their defaults (Go `settingSpecs` + registered fields).
-const DEFAULTS: &[(&str, &str)] = &[
-    ("app.lock_locale", "false"),
-    ("app.display_timezone", "UTC"),
-    ("auth.signup_enabled", "true"),
-    ("app.maintenance", "false"),
-    ("security.two_factor_enabled", "false"),
-    ("security.require_admin_2fa", "false"),
-    ("security.passkey_enabled", "false"),
-    ("login.limit_email_10m", "5"),
-    ("login.limit_email_hour", "10"),
-    ("login.limit_email_day", "20"),
-    ("login.limit_ip_10m", "20"),
-    ("login.limit_ip_day", "100"),
-    ("login.daily_cap", "1000"),
-    ("login.min_fill_seconds", "2"),
-    ("login.check_mx", "true"),
-    ("limits.team_invites", "5"),
-    ("invitations.expiry_days", "7"),
-    ("limits.devices", "10"),
+/// The SMTP connection, read on every send (Go `MailSettings`).
+pub const MAIL: &[Field] = &[
+    field("mail.host", "mail", Kind::Text, "127.0.0.1").env("MAIL_HOST"),
+    int("mail.port", "mail", "1025", 1, 65535).env("MAIL_PORT"),
+    field("mail.username", "mail", Kind::Text, "").env("MAIL_USERNAME"),
+    field("mail.password", "mail", Kind::Secret, "").env("MAIL_PASSWORD"),
+    field("mail.from_address", "mail", Kind::Email, "noreply@saas.test").env("MAIL_FROM_ADDRESS"),
+    field("mail.from_name", "mail", Kind::Text, "SaaS Starter").env("MAIL_FROM_NAME"),
 ];
+
+/// What `app:prune` keeps (Go `RetentionSettings`).
+pub const RETENTION: &[Field] = &[
+    int("prune.token_grace_hours", "retention", "1", 0, 720).env("PRUNE_TOKEN_GRACE_HOURS"),
+    int("prune.failed_jobs_days", "retention", "30", 0, 3650).env("PRUNE_FAILED_JOBS_DAYS"),
+    int("prune.activity_logs_days", "retention", "365", 0, 3650).env("PRUNE_ACTIVITY_LOGS_DAYS"),
+];
+
+/// The TriPay gateway's settings (Go `TriPay.Settings`).
+pub const TRIPAY: &[Field] = &[
+    field(
+        "tripay.mode",
+        "billing",
+        Kind::Select(&["sandbox", "production"]),
+        "sandbox",
+    )
+    .env("TRIPAY_MODE"),
+    field("tripay.merchant_code", "billing", Kind::Text, "").env("TRIPAY_MERCHANT_CODE"),
+    field("tripay.api_key", "billing", Kind::Secret, "").env("TRIPAY_API_KEY"),
+    field("tripay.private_key", "billing", Kind::Secret, "").env("TRIPAY_PRIVATE_KEY"),
+];
+
+/// An optional module an admin can switch off (Go `FeatureSpec`).
+#[derive(Debug)]
+pub struct Feature {
+    pub key: &'static str,
+    /// The setting row of its switch.
+    pub switch: &'static str,
+    pub group: &'static str,
+    /// May be legally required (GDPR): the panel warns before switching off.
+    pub compliance: bool,
+    pub on: bool,
+    pub settings: &'static [Field],
+}
+
+const fn feature(key: &'static str, switch: &'static str, group: &'static str, settings: &'static [Field]) -> Feature {
+    Feature {
+        key,
+        switch,
+        group,
+        compliance: false,
+        on: true,
+        settings,
+    }
+}
+
+impl Feature {
+    const fn off(mut self) -> Self {
+        self.on = false;
+        self
+    }
+
+    const fn compliance(mut self) -> Self {
+        self.compliance = true;
+        self
+    }
+}
+
+/// The registry, in display order (the Features page groups consecutive
+/// entries).
+pub const FEATURES: &[Feature] = &[
+    feature(
+        "invitations",
+        "features.invitations",
+        "team",
+        &[
+            int("limits.team_invites", "invitations", "5", 1, 1000),
+            int("invitations.expiry_days", "invitations", "7", 1, 90),
+        ],
+    ),
+    feature(
+        "billing",
+        "features.billing",
+        "team",
+        &[
+            int("billing.trial_days", "billing", "14", 0, 90),
+            int("billing.grace_days", "billing", "3", 0, 30),
+            int("billing.renewal_days", "billing", "7", 1, 30),
+        ],
+    )
+    .off(),
+    feature(
+        "banners",
+        "features.banners",
+        "content",
+        &[int("banners.dashboard_count", "banners", "3", 1, 10)],
+    ),
+    feature(
+        "news",
+        "features.news",
+        "content",
+        &[int("news.dashboard_count", "news", "4", 1, 8)],
+    ),
+    feature(
+        "api",
+        "features.api",
+        "integrations",
+        &[int("api.max_token_days", "api", "90", 0, 3650)],
+    ),
+    feature(
+        "notifications",
+        "features.notifications",
+        "account",
+        &[int("prune.notifications_days", "notifications", "90", 0, 3650).env("PRUNE_NOTIFICATIONS_DAYS")],
+    ),
+    feature("email_change", "features.email_change", "account", &[]),
+    feature("data_export", "features.data_export", "account", &[]).compliance(),
+    feature("account_deletion", "features.account_deletion", "account", &[]).compliance(),
+    feature(
+        "kyc",
+        "features.kyc",
+        "account",
+        &[int("kyc.max_upload_mb", "kyc", "5", 1, 5)],
+    ),
+    feature(
+        "devices",
+        "features.devices",
+        "account",
+        &[int("limits.devices", "devices", "10", 0, 100)],
+    ),
+    feature(
+        "turnstile",
+        "features.turnstile",
+        "security",
+        &[
+            field("turnstile.site_key", "turnstile", Kind::Text, "").env("TURNSTILE_SITE_KEY"),
+            field("turnstile.secret_key", "turnstile", Kind::Secret, "").env("TURNSTILE_SECRET_KEY"),
+        ],
+    )
+    .off(),
+    feature("impersonation", "features.impersonation", "admin", &[]),
+    feature("log_viewer", "features.log_viewer", "admin", &[]),
+    feature(
+        "backup",
+        "features.backup",
+        "admin",
+        &[
+            field(
+                "backup.disk",
+                "backup",
+                Kind::Select(&["local", "s3", "gdrive"]),
+                "local",
+            )
+            .env("BACKUP_DISK"),
+            int("backup.keep", "backup", "7", 1, 365),
+            field("backup.s3_key", "backup", Kind::Text, "").env("AWS_ACCESS_KEY_ID"),
+            field("backup.s3_secret", "backup", Kind::Secret, "").env("AWS_ACCESS_KEY_SECRET"),
+            field("backup.s3_region", "backup", Kind::Text, "").env("AWS_REGION"),
+            field("backup.s3_bucket", "backup", Kind::Text, "").env("AWS_BUCKET"),
+            field("backup.s3_endpoint", "backup", Kind::Text, "").env("AWS_ENDPOINT"),
+            field("backup.s3_path_style", "backup", Kind::Bool, "true").env("AWS_USE_PATH_STYLE"),
+            field("gdrive.oauth_client_id", "backup", Kind::Text, "").env("GDRIVE_CLIENT_ID"),
+            field("gdrive.oauth_client_secret", "backup", Kind::Secret, "").env("GDRIVE_CLIENT_SECRET"),
+            field("gdrive.refresh_token", "backup", Kind::Secret, "").hidden(),
+            field("gdrive.folder_id", "backup", Kind::Text, "").hidden(),
+        ],
+    )
+    .off(),
+];
+
+pub fn feature_spec(key: &str) -> Option<&'static Feature> {
+    FEATURES.iter().find(|feature| feature.key == key)
+}
+
+/// The whitelisted field for `key`, if any.
+pub fn spec(key: &str) -> Option<Field> {
+    if let Some(feature) = FEATURES.iter().find(|feature| feature.switch == key) {
+        return Some(field(
+            feature.switch,
+            "features",
+            Kind::Bool,
+            if feature.on { "true" } else { "false" },
+        ));
+    }
+    [SYSTEM, MAIL, RETENTION, TRIPAY]
+        .into_iter()
+        .chain(FEATURES.iter().map(|feature| feature.settings))
+        .flatten()
+        .find(|field| field.key == key)
+        .copied()
+}
 
 pub fn default(key: &str) -> Option<String> {
-    if key == "app.name" {
-        return Some(laravel::config().app.name.clone());
+    match key {
+        "app.name" => Some(laravel::config().app.name.clone()),
+        "app.default_locale" => Some(lang::normalize(&laravel::config().section::<Site>().locale).to_string()),
+        _ => spec(key).map(|field| field.default.to_string()),
     }
-    if key == "app.default_locale" {
-        return Some(lang::normalize(&laravel::config().section::<Site>().locale).to_string());
-    }
-    if let Some(feature) = key.strip_prefix("features.") {
-        return FEATURES
-            .iter()
-            .find(|(k, _)| *k == feature)
-            .map(|(_, on)| on.to_string());
-    }
-    DEFAULTS.iter().find(|(k, _)| *k == key).map(|(_, v)| v.to_string())
+}
+
+/// The value of an environment fallback, when set and not empty.
+fn env_value(name: &str) -> Option<String> {
+    laravel::config()
+        .section::<SettingEnv>()
+        .get(name)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(str::to_string)
 }
 
 /// Every stored setting, read once (per request or job).
@@ -83,12 +324,24 @@ impl Settings {
         Ok(Self { stored })
     }
 
+    /// The effective value: the panel's (secrets decrypted), else the
+    /// field's environment variable, else the default.
     pub fn string(&self, key: &str) -> String {
-        self.stored
-            .get(key)
-            .cloned()
-            .or_else(|| default(key))
-            .unwrap_or_default()
+        let field = spec(key);
+        let Some(stored) = self.stored.get(key) else {
+            return field
+                .and_then(|field| field.env)
+                .and_then(env_value)
+                .or_else(|| default(key))
+                .unwrap_or_default();
+        };
+        if field.is_some_and(|field| field.kind == Kind::Secret) {
+            return crypt::decrypt_string(stored).unwrap_or_else(|_| {
+                tracing::error!("setting {key} cannot be decrypted (APP_KEY changed?); enter it again");
+                String::new()
+            });
+        }
+        stored.clone()
     }
 
     pub fn int(&self, key: &str) -> i64 {
@@ -99,6 +352,29 @@ impl Settings {
 
     pub fn bool(&self, key: &str) -> bool {
         self.string(key) == "true"
+    }
+
+    /// Whether the panel holds a value for `key`.
+    pub fn stored(&self, key: &str) -> bool {
+        self.stored.contains_key(key)
+    }
+
+    /// The environment variable the value of `key` comes from, if it does.
+    pub fn from_env(&self, key: &str) -> Option<&'static str> {
+        let name = spec(key)?.env?;
+        (!self.stored(key) && env_value(name).is_some()).then_some(name)
+    }
+
+    /// How a stored secret shows: only that one is set, and its last four
+    /// characters.
+    pub fn secret_hint(&self, key: &str) -> String {
+        let value = self.string(key);
+        let chars: Vec<char> = value.chars().collect();
+        match chars.len() {
+            0 => String::new(),
+            1..=4 => "••••".into(),
+            n => format!("••••{}", chars[n - 4..].iter().collect::<String>()),
+        }
     }
 
     /// The default locale, or `None` while members may pick their own.
@@ -116,9 +392,25 @@ impl Settings {
 
     /// Feature states for templates; `two_factor` follows its security switch.
     pub fn features(&self) -> HashMap<&'static str, bool> {
-        let mut states: HashMap<&'static str, bool> = FEATURES.iter().map(|(k, _)| (*k, self.feature(k))).collect();
+        let mut states: HashMap<&'static str, bool> = FEATURES
+            .iter()
+            .map(|feature| (feature.key, self.feature(feature.key)))
+            .collect();
         states.insert("two_factor", self.bool("security.two_factor_enabled"));
         states
+    }
+
+    /// The keys among `values` that would change, for the activity log
+    /// (never the values: some are secrets).
+    pub fn changed_keys(&self, values: &[(String, String)]) -> Vec<String> {
+        values
+            .iter()
+            .filter(|(key, value)| match spec(key).map(|field| field.kind) {
+                Some(Kind::Secret) => !value.is_empty(),
+                _ => self.string(key) != value.trim(),
+            })
+            .map(|(key, _)| key.clone())
+            .collect()
     }
 }
 
@@ -131,67 +423,32 @@ fn decode(value: serde_json::Value) -> String {
     }
 }
 
-/// How a whitelisted key is checked before it is stored (Go `settingSpecs`).
-#[derive(Clone, Copy)]
-pub enum Kind {
-    Text,
-    Email,
-    Bool,
-    Int { min: i64, max: i64 },
-    Locale,
-    Timezone,
-}
-
-/// The keys the System page edits, with their group and kind.
-pub const EDITABLE: &[(&str, &str, Kind)] = &[
-    ("app.name", "app", Kind::Text),
-    ("app.support_email", "app", Kind::Email),
-    ("app.default_locale", "app", Kind::Locale),
-    ("app.lock_locale", "app", Kind::Bool),
-    ("app.display_timezone", "app", Kind::Timezone),
-    ("auth.signup_enabled", "access", Kind::Bool),
-    ("app.maintenance", "maintenance", Kind::Bool),
-    ("security.two_factor_enabled", "security", Kind::Bool),
-    ("security.require_admin_2fa", "security", Kind::Bool),
-    ("security.passkey_enabled", "security", Kind::Bool),
-    ("login.limit_email_10m", "login_guard", Kind::Int { min: 1, max: 1000 }),
-    ("login.limit_email_hour", "login_guard", Kind::Int { min: 1, max: 1000 }),
-    (
-        "login.limit_email_day",
-        "login_guard",
-        Kind::Int { min: 1, max: 10_000 },
-    ),
-    ("login.limit_ip_10m", "login_guard", Kind::Int { min: 1, max: 10_000 }),
-    ("login.limit_ip_day", "login_guard", Kind::Int { min: 1, max: 100_000 }),
-    ("login.daily_cap", "login_guard", Kind::Int { min: 0, max: 1_000_000 }),
-    ("login.min_fill_seconds", "login_guard", Kind::Int { min: 0, max: 60 }),
-    ("login.check_mx", "login_guard", Kind::Bool),
-];
-
-pub fn spec(key: &str) -> Option<(&'static str, Kind)> {
-    EDITABLE
-        .iter()
-        .find(|(k, _, _)| *k == key)
-        .map(|(_, group, kind)| (*group, *kind))
-}
+/// As the value of a secret, removes the stored one (an empty value keeps
+/// it: secrets are write-only in the forms).
+pub const CLEAR_SECRET: &str = "\0clear";
 
 /// The lang key of what is wrong with `value` for `key`, if anything.
 pub fn invalid(key: &str, value: &str) -> Option<&'static str> {
-    let Some((_, kind)) = spec(key) else {
+    let Some(field) = spec(key) else {
         return Some("admin.settings.errors.unknown_key");
     };
-    match kind {
+    match field.kind {
         Kind::Int { min, max } => match value.parse::<i64>() {
             Ok(n) if (min..=max).contains(&n) => None,
             _ => Some("admin.settings.errors.int_range"),
         },
         Kind::Bool => (value != "true" && value != "false").then_some("admin.settings.errors.invalid"),
-        Kind::Locale => (!lang::LOCALES.contains(&value)).then_some("admin.settings.errors.default_locale_invalid"),
-        Kind::Timezone => (!timezones::TIMEZONES.contains(&value)).then_some("admin.settings.errors.invalid"),
-        Kind::Email if !value.is_empty() && !looks_like_email(value) => {
-            Some("admin.settings.errors.support_email_invalid")
+        Kind::Select(_) if key == "app.default_locale" && !lang::LOCALES.contains(&value) => {
+            Some("admin.settings.errors.default_locale_invalid")
         }
+        Kind::Select(options) => (!options.contains(&value)).then_some("admin.settings.errors.invalid"),
+        Kind::Secret => (value.chars().count() > 2000).then_some("admin.settings.errors.too_long"),
         _ if value.chars().count() > 255 => Some("admin.settings.errors.too_long"),
+        Kind::Email if !value.is_empty() && !looks_like_email(value) => Some(if key == "app.support_email" {
+            "admin.settings.errors.support_email_invalid"
+        } else {
+            "admin.settings.errors.email_invalid"
+        }),
         Kind::Text if key == "app.name" && value.is_empty() => Some("admin.settings.errors.name_required"),
         _ => None,
     }
@@ -203,33 +460,58 @@ fn looks_like_email(value: &str) -> bool {
     })
 }
 
-/// Validates every value first; stores them all only when none is wrong.
-/// Errors are keyed by setting key.
-pub async fn update(values: &[(String, String)]) -> laravel::Result<Result<(), HashMap<String, &'static str>>> {
-    let errors: HashMap<String, &'static str> = values
-        .iter()
-        .filter_map(|(key, value)| invalid(key, value.trim()).map(|error| (key.clone(), error)))
-        .collect();
+/// Validation errors by setting key (lang keys).
+pub type Errors = HashMap<String, &'static str>;
+
+/// Validates every value first; stores them all, in one transaction, only
+/// when none is wrong. Secrets are encrypted; an empty one keeps the stored
+/// value and `CLEAR_SECRET` removes it.
+pub async fn update(values: &[(String, String)]) -> laravel::Result<Result<(), Errors>> {
+    let mut errors = Errors::new();
+    let mut safe = Vec::new();
+    for (key, value) in values {
+        let secret = spec(key).is_some_and(|field| field.kind == Kind::Secret);
+        let value = match value.as_str() {
+            "" if secret => continue,
+            CLEAR_SECRET if secret => {
+                safe.push((key, String::new()));
+                continue;
+            }
+            _ if secret => value.as_str(),
+            _ => value.trim(),
+        };
+        match invalid(key, value) {
+            Some(error) => {
+                errors.insert(key.clone(), error);
+            }
+            None if secret => safe.push((key, crypt::encrypt_string(value)?)),
+            None => safe.push((key, value.to_string())),
+        }
+    }
     if !errors.is_empty() {
         return Ok(Err(errors));
     }
-    for (key, value) in values {
-        let (group, _) = spec(key).expect("validated above");
-        let value = serde_json::Value::String(value.trim().to_string());
-        match Setting::first_where(Setting::key.eq(key)).await? {
-            Some(mut row) => {
-                update!(row { value: value }).await?;
-            }
-            None => {
-                create!(Setting {
-                    key: key,
-                    value: value,
-                    group: group
-                })
-                .await?;
+    db::transaction(async |_tx| {
+        for (key, value) in &safe {
+            let group = spec(key).map(|field| field.group).unwrap_or_default();
+            let value = serde_json::Value::String(value.clone());
+            match Setting::first_where(Setting::key.eq(*key)).await? {
+                Some(mut row) => {
+                    update!(row { value: value }).await?;
+                }
+                None => {
+                    create!(Setting {
+                        key: *key,
+                        value: value,
+                        group: group
+                    })
+                    .await?;
+                }
             }
         }
-    }
+        Ok(())
+    })
+    .await?;
     Ok(Ok(()))
 }
 
@@ -245,6 +527,7 @@ mod tests {
         assert!(settings.feature("news"));
         assert!(!settings.feature("billing"));
         assert!(!settings.features()["two_factor"]);
+        assert_eq!(settings.int("limits.team_invites"), 5);
     }
 
     #[test]
@@ -268,6 +551,10 @@ mod tests {
             invalid("app.support_email", "nope"),
             Some("admin.settings.errors.support_email_invalid")
         );
+        assert_eq!(
+            invalid("mail.from_address", "nope"),
+            Some("admin.settings.errors.email_invalid")
+        );
         assert_eq!(invalid("app.support_email", ""), None);
         assert_eq!(
             invalid("app.default_locale", "fr"),
@@ -283,5 +570,7 @@ mod tests {
             Some("admin.settings.errors.int_range")
         );
         assert_eq!(invalid("login.daily_cap", "0"), None);
+        assert_eq!(invalid("features.kyc", "false"), None);
+        assert_eq!(invalid("backup.disk", "ftp"), Some("admin.settings.errors.invalid"));
     }
 }

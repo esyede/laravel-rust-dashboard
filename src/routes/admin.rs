@@ -2,10 +2,10 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    activity_logs, auth, dashboard, impersonations, log_downloads, log_selections, logs, settings, teams,
-    user_data_exports, user_exports, user_suspensions, users,
+    activity_logs, auth, dashboard, feature_settings, features, impersonations, log_downloads, log_selections, logs,
+    mail_tests, settings, teams, user_data_exports, user_exports, user_suspensions, users,
 };
-use crate::http::middleware::{AdminSession, redirect_if_admin, require_admin};
+use crate::http::middleware::{AdminSession, feature, redirect_if_admin, require_admin};
 
 /// The platform panel (PRD §6 admin block). Its guard is the session's
 /// `admin_id`, independent of the member's (§4.3).
@@ -30,17 +30,27 @@ pub fn routes(route: &mut Router) {
             route.delete("/admin/users/{user}", users::destroy);
             route.post("/admin/users/{user}/suspend", user_suspensions::store);
             route.post("/admin/users/{user}/unsuspend", user_suspensions::destroy);
-            route.post("/admin/users/{user}/impersonate", impersonations::store);
+            route
+                .post("/admin/users/{user}/impersonate", impersonations::store)
+                .middleware(feature("impersonation"));
             route.post("/admin/users/{user}/export", user_data_exports::store);
             route.get("/admin/teams", teams::index);
             route.get("/admin/teams/{team}", teams::show);
             route.get("/admin/settings", settings::show);
             route.patch("/admin/settings", settings::update);
+            route.post("/admin/settings/mail/test", mail_tests::store);
+            route.get("/admin/features", features::index);
+            route.patch("/admin/features/{feature}", features::update);
+            route.get("/admin/features/{feature}/settings", feature_settings::show);
+            route.patch("/admin/features/{feature}/settings", feature_settings::update);
+            route.post("/admin/features/{feature}/settings", feature_settings::update);
             route.get("/admin/activity-logs", activity_logs::index);
-            route.get("/admin/logs", logs::index);
-            route.delete("/admin/logs", log_selections::destroy);
-            route.get("/admin/logs/{file}/download", log_downloads::show);
-            route.get("/admin/logs/{file}", logs::show);
-            route.delete("/admin/logs/{file}", logs::destroy);
+            route.middleware(feature("log_viewer")).group(|route| {
+                route.get("/admin/logs", logs::index);
+                route.delete("/admin/logs", log_selections::destroy);
+                route.get("/admin/logs/{file}/download", log_downloads::show);
+                route.get("/admin/logs/{file}", logs::show);
+                route.delete("/admin/logs/{file}", logs::destroy);
+            });
         });
 }

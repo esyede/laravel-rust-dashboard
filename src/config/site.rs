@@ -11,3 +11,96 @@ pub struct Site {
     #[env("BOT_CHECKS", default = true)]
     pub bot_checks: bool,
 }
+
+/// Environment fallbacks of settings the admin panel has no value for yet
+/// (Go `SettingField.Env`): older `.env` deployments keep working.
+#[derive(Debug, Clone, Section)]
+pub struct SettingEnv {
+    #[env("APP_DISPLAY_TIMEZONE")]
+    pub app_display_timezone: Option<String>,
+    #[env("MAIL_HOST")]
+    pub mail_host: Option<String>,
+    #[env("MAIL_PORT")]
+    pub mail_port: Option<String>,
+    #[env("MAIL_USERNAME")]
+    pub mail_username: Option<String>,
+    #[env("MAIL_PASSWORD")]
+    pub mail_password: Option<String>,
+    #[env("MAIL_FROM_ADDRESS")]
+    pub mail_from_address: Option<String>,
+    #[env("MAIL_FROM_NAME")]
+    pub mail_from_name: Option<String>,
+    #[env("PRUNE_TOKEN_GRACE_HOURS")]
+    pub prune_token_grace_hours: Option<String>,
+    #[env("PRUNE_FAILED_JOBS_DAYS")]
+    pub prune_failed_jobs_days: Option<String>,
+    #[env("PRUNE_ACTIVITY_LOGS_DAYS")]
+    pub prune_activity_logs_days: Option<String>,
+    #[env("PRUNE_NOTIFICATIONS_DAYS")]
+    pub prune_notifications_days: Option<String>,
+    #[env("TURNSTILE_SITE_KEY")]
+    pub turnstile_site_key: Option<String>,
+    #[env("TURNSTILE_SECRET_KEY")]
+    pub turnstile_secret_key: Option<String>,
+    #[env("TRIPAY_MODE")]
+    pub tripay_mode: Option<String>,
+    #[env("TRIPAY_MERCHANT_CODE")]
+    pub tripay_merchant_code: Option<String>,
+    #[env("TRIPAY_API_KEY")]
+    pub tripay_api_key: Option<String>,
+    #[env("TRIPAY_PRIVATE_KEY")]
+    pub tripay_private_key: Option<String>,
+    #[env("BACKUP_DISK")]
+    pub backup_disk: Option<String>,
+    #[env("AWS_ACCESS_KEY_ID")]
+    pub aws_access_key_id: Option<String>,
+    #[env("AWS_ACCESS_KEY_SECRET")]
+    pub aws_access_key_secret: Option<String>,
+    #[env("AWS_REGION")]
+    pub aws_region: Option<String>,
+    #[env("AWS_BUCKET")]
+    pub aws_bucket: Option<String>,
+    #[env("AWS_ENDPOINT")]
+    pub aws_endpoint: Option<String>,
+    #[env("AWS_USE_PATH_STYLE")]
+    pub aws_use_path_style: Option<String>,
+    #[env("GDRIVE_CLIENT_ID")]
+    pub gdrive_client_id: Option<String>,
+    #[env("GDRIVE_CLIENT_SECRET")]
+    pub gdrive_client_secret: Option<String>,
+}
+
+impl SettingEnv {
+    pub fn get(&self, name: &str) -> Option<&str> {
+        let value = match name {
+            "APP_DISPLAY_TIMEZONE" => &self.app_display_timezone,
+            "MAIL_HOST" => &self.mail_host,
+            "MAIL_PORT" => &self.mail_port,
+            "MAIL_USERNAME" => &self.mail_username,
+            "MAIL_PASSWORD" => &self.mail_password,
+            "MAIL_FROM_ADDRESS" => &self.mail_from_address,
+            "MAIL_FROM_NAME" => &self.mail_from_name,
+            "PRUNE_TOKEN_GRACE_HOURS" => &self.prune_token_grace_hours,
+            "PRUNE_FAILED_JOBS_DAYS" => &self.prune_failed_jobs_days,
+            "PRUNE_ACTIVITY_LOGS_DAYS" => &self.prune_activity_logs_days,
+            "PRUNE_NOTIFICATIONS_DAYS" => &self.prune_notifications_days,
+            "TURNSTILE_SITE_KEY" => &self.turnstile_site_key,
+            "TURNSTILE_SECRET_KEY" => &self.turnstile_secret_key,
+            "TRIPAY_MODE" => &self.tripay_mode,
+            "TRIPAY_MERCHANT_CODE" => &self.tripay_merchant_code,
+            "TRIPAY_API_KEY" => &self.tripay_api_key,
+            "TRIPAY_PRIVATE_KEY" => &self.tripay_private_key,
+            "BACKUP_DISK" => &self.backup_disk,
+            "AWS_ACCESS_KEY_ID" => &self.aws_access_key_id,
+            "AWS_ACCESS_KEY_SECRET" => &self.aws_access_key_secret,
+            "AWS_REGION" => &self.aws_region,
+            "AWS_BUCKET" => &self.aws_bucket,
+            "AWS_ENDPOINT" => &self.aws_endpoint,
+            "AWS_USE_PATH_STYLE" => &self.aws_use_path_style,
+            "GDRIVE_CLIENT_ID" => &self.gdrive_client_id,
+            "GDRIVE_CLIENT_SECRET" => &self.gdrive_client_secret,
+            _ => return None,
+        };
+        value.as_deref()
+    }
+}

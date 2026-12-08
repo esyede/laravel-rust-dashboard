@@ -73,9 +73,6 @@ pub async fn destroy(
     input: ValidRequest<DeleteAccount>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
-    if !Settings::load().await?.feature("account_deletion") {
-        laravel::abort!(404);
-    }
     if session.has(admin_auth::IMPERSONATOR_KEY) {
         session.flash("flash.error", "settings.profile.delete_impersonating");
         return Ok(Redirect::to("/settings/profile"));

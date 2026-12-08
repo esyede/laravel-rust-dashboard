@@ -89,12 +89,23 @@
                 {% for group in nav %}{% if group.items %}
                 <li class="header">{{ t(group.label) }}</li>
                 {% for item in group.items %}
+                {% if item.children %}
+                <li class="treeview{% if item.active %} active menu-open{% endif %}">
+                    <a href="#"><i class="fa fa-{{ item.icon }}"></i> <span>{{ t(item.label) }}</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a>
+                    <ul class="treeview-menu">
+                        {% for child in item.children %}
+                        <li{% if child.active %} class="active"{% endif %}><a href="{{ child.href }}"{% if child.active %} aria-current="page"{% endif %}><i class="fa fa-{{ child.icon }}"></i> <span>{{ t(child.label) }}</span></a></li>
+                        {% endfor %}
+                    </ul>
+                </li>
+                {% else %}
                 <li{% if item.active %} class="active"{% endif %}>
                     <a href="{{ item.href }}"{% if item.active %} aria-current="page"{% endif %}>
                         <i class="fa fa-{{ item.icon }}"></i> <span>{{ t(item.label) }}</span>
                         {% if item.badge > 0 %}<span class="pull-right-container"><span class="label label-primary pull-right">{{ item.badge }}</span></span>{% endif %}
                     </a>
                 </li>
+                {% endif %}
                 {% endfor %}
                 {% endif %}{% endfor %}
             </ul>

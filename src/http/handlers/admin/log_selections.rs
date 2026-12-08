@@ -4,7 +4,6 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
-use super::logs::ensure_enabled;
 use crate::models::Admin;
 use crate::services::{activity, log_files};
 
@@ -21,7 +20,6 @@ pub async fn destroy(
     input: ValidRequest<Selection>,
 ) -> laravel::Result<Redirect> {
     let (selection, request) = input.into_parts();
-    ensure_enabled().await?;
     let mut deleted = 0;
     for name in &selection.files {
         if log_files::delete(name) {

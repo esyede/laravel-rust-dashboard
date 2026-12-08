@@ -1,0 +1,20 @@
+{# One switch on the Features page, swapped in place after each toggle. #}
+{% macro feature_row(row) %}
+{% set name = t('ui.features.items.' ~ row.key ~ '.name') %}
+<li id="feature-{{ row.key }}" class="feature-row">
+    <div>
+        <strong>{{ name }}</strong>
+        {% if row.enabled %}<span class="label label-success">{{ t('ui.features.on') }}</span>{% else %}<span class="label label-default">{{ t('ui.features.off') }}</span>{% endif %}
+        <p class="text-muted">{{ t('ui.features.items.' ~ row.key ~ '.description') }}</p>
+        {% if row.compliance %}<p class="text-warning"><small><i class="fa fa-exclamation-triangle"></i> {{ t('ui.features.compliance') }}</small></p>{% endif %}
+    </div>
+    <div class="feature-row-actions">
+        {% if row.has_settings %}
+        <a href="/admin/features/{{ row.key }}/settings" class="btn btn-default btn-xs" hx-get="/admin/features/{{ row.key }}/settings" hx-target="#feature-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#feature-modal')" data-feature-settings="{{ row.key }}"><i class="fa fa-sliders"></i> {{ t('ui.features.settings') }}</a>
+        {% endif %}
+        <label aria-label="{{ name }}">
+            <span class="switch"><input type="checkbox" name="enabled" value="true"{% if row.enabled %} checked{% endif %} hx-patch="/admin/features/{{ row.key }}" hx-trigger="change" hx-target="#feature-{{ row.key }}" hx-swap="outerHTML" data-confirm-off="{{ t('ui.features.confirm_compliance') if row.compliance else '' }}" data-confirm-title="{{ name }}" data-confirm-label="{{ t('ui.features.switch_off') }}"><span></span></span>
+        </label>
+    </div>
+</li>
+{% endmacro %}

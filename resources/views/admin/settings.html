@@ -1,4 +1,5 @@
 {% extends "layouts.app" %}
+{% from "components.setting_inputs" import setting_inputs %}
 {% macro text_field(field, label, type="text", hint=none) %}
 <div class="form-group{% if error(field) %} has-error{% endif %}">
     <label for="{{ field }}">{{ label }}</label>
@@ -74,20 +75,36 @@
             </div>
             <div class="box">
                 <div class="box-header with-border">
+                    <h3 class="box-title">{{ t('admin.settings.group_retention') }}</h3>
+                    <p class="text-muted" style="margin:4px 0 0">{{ t('admin.settings.group_retention_desc') }}</p>
+                </div>
+                <div class="box-body" data-card="retention">{{ setting_inputs(retention) }}</div>
+            </div>
+            <div class="box">
+                <div class="box-header with-border">
+                    <h3 class="box-title">{{ t('admin.settings.group_mail') }}</h3>
+                    <p class="text-muted" style="margin:4px 0 0">{{ t('admin.settings.group_mail_desc') }}</p>
+                </div>
+                <div class="box-body" data-card="mail">
+                    {{ setting_inputs(mail) }}
+                    <div class="form-group no-margin">
+                        <button type="button" class="btn btn-default btn-sm" hx-post="/admin/settings/mail/test" hx-target="#mail-test-result" hx-swap="innerHTML" hx-disabled-elt="this" hx-include="this"><i class="fa fa-paper-plane"></i> {{ t('admin.settings.mail_test') }}</button>
+                        <p class="help-block">{{ t('admin.settings.mail_test_help') }}</p>
+                        <div id="mail-test-result" aria-live="polite"></div>
+                    </div>
+                    <hr>
+                    <div class="form-group no-margin">
+                        <a href="/admin/mail-suppressions" class="btn btn-default btn-sm"><i class="fa fa-ban"></i> {{ t('admin.settings.suppressions_link', count=suppressed) }}</a>
+                        <p class="help-block">{{ t('admin.settings.suppressions_help') }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="box">
+                <div class="box-header with-border">
                     <h3 class="box-title">{{ t('admin.settings.group_login_guard') }}</h3>
                     <p class="text-muted" style="margin:4px 0 0">{{ t('admin.settings.group_login_guard_desc') }}</p>
                 </div>
-                <div class="box-body">
-                    {% for limit in limits %}
-                    {% set field = limit.field %}
-                    <div class="form-group{% if error(field) %} has-error{% endif %}">
-                        <label for="{{ field }}">{{ t('ui.settings_fields.' ~ field ~ '.label') }}</label>
-                        <input type="number" id="{{ field }}" name="{{ field }}" class="form-control" value="{{ old(field, values[field]) }}" min="{{ limit.min }}" max="{{ limit.max }}" required>
-                        <p class="help-block">{% if error(field) %}{{ t(error(field), min=limit.min, max=limit.max) }}{% else %}{{ t('ui.settings_fields.' ~ field ~ '.help') }}{% endif %}</p>
-                    </div>
-                    {% endfor %}
-                    {{ switch('login_check_mx', t('ui.settings_fields.login_check_mx.label'), t('ui.settings_fields.login_check_mx.help')) }}
-                </div>
+                <div class="box-body" data-card="login_guard">{{ setting_inputs(login) }}</div>
             </div>
         </div>
     </div>
