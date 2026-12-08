@@ -1,7 +1,9 @@
 {% extends "layouts.app" %}
 {% from "components.lists" import pager as list_pager, empty_state %}
 {% from "components.content" import news_item %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% block title %}{{ t('news.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('news.title')]]) }}{% endblock %}
 {% block heading %}{{ t('news.title') }} <small>{{ t('news.subtitle', app=app_name) }}</small>{% endblock %}
 {% block content %}
 <div class="box">
