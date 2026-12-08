@@ -257,3 +257,27 @@ async fn member_pages_wait_for_onboarding(app: Application) -> laravel::Result<(
     app.get("/onboarding").acting_as(&user).await.assert_ok();
     Ok(())
 }
+
+#[laravel::test]
+async fn an_unknown_locale_goes_home_and_admins_keep_their_choice(app: Application) -> laravel::Result<()> {
+    app.get("/locale/fr").await.assert_redirect_to("/");
+    let admin = create!(app::models::Admin {
+        name: "Root",
+        email: "root@example.com",
+        locale: "en"
+    })
+    .await?;
+    app.get("/locale/id")
+        .with_session(json!({ "admin_id": admin.id }))
+        .from("/admin/dashboard")
+        .await
+        .assert_redirect_to("/admin/dashboard");
+    assert_eq!(app::models::Admin::find_or_fail(admin.id).await?.locale, "id");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_admin_login_has_no_honeypot(app: Application) {
+    app.get("/admin/login").await.assert_ok().assert_dont_see("login-trap");
+    app.get("/login").await.assert_ok().assert_see("login-trap");
+}

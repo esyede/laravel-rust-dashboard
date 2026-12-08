@@ -1,4 +1,5 @@
 {% extends "layouts.guest" %}
+{% block title %}{{ title }} · {{ app_name }}{% endblock %}
 {% block content %}
 <p class="login-box-msg"><strong>{{ title }}</strong></p>
 <p class="text-muted text-center" data-magic-confirm>{{ body }}</p>

@@ -110,11 +110,13 @@
     </aside>
     <main class="content-wrapper" id="main" tabindex="-1">
         {% if impersonator %}
-        <div class="alert alert-warning" role="status" style="margin:0;border-radius:0;display:flex;align-items:center;justify-content:space-between" data-impersonation>
-            <span><i class="fa fa-user-secret"></i> {{ t('impersonation.banner', user=display_name, admin=impersonator) }}</span>
-            <form method="post" action="/impersonation/exit" hx-boost="false" style="margin:0">
+        <div class="alert alert-info alert-banner" role="status" data-impersonation>
+            <div>
+                <h4><i class="fa fa-eye"></i> {{ t('impersonation.banner', user=display_name, admin=impersonator) }}</h4>
+            </div>
+            <form method="post" action="/impersonation/exit" hx-boost="false">
                 {{ csrf_field() }}
-                <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-sign-out"></i> {{ t('impersonation.exit') }}</button>
+                <button type="submit" class="btn btn-info btn-sm"><i class="fa fa-sign-out"></i> {{ t('impersonation.exit') }}</button>
             </form>
         </div>
         {% endif %}

@@ -29,7 +29,6 @@ pub async fn show(session: Session) -> View {
             prefix => "admin.login",
             action => "/admin/login/magic-link",
             sent => sent.map(|key| lang::get(&locale, &key)),
-            honeypot => login_guard::HONEYPOT_FIELD,
         },
     )
 }

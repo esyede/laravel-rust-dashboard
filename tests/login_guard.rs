@@ -132,3 +132,20 @@ async fn a_domain_known_not_to_take_mail_gets_no_link(app: Application) -> larav
     app.assert_database_empty("auth_tokens").await;
     Ok(())
 }
+
+#[laravel::test]
+async fn reaching_the_daily_cap_is_logged_once(app: Application) -> laravel::Result<()> {
+    app::services::settings::update(&[("login.daily_cap".into(), "1".into())])
+        .await?
+        .ok();
+    let _mail = mail::fake();
+    for email in ["a@example.com", "b@example.com", "c@example.com"] {
+        app.post("/login/magic-link").form([("email", email)]).await;
+    }
+    let logged = app::models::ActivityLog::query()
+        .filter(app::models::ActivityLog::action.eq("auth.login_mail_cap_reached"))
+        .count()
+        .await?;
+    assert_eq!(logged, 1);
+    Ok(())
+}

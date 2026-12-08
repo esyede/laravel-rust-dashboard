@@ -25,10 +25,12 @@
                 <input type="email" id="email" name="email" class="form-control" placeholder="you@example.com" value="{{ old('email', '') }}" required autofocus autocomplete="email">
                 {% if error('email') %}<p class="help-block" id="email-error">{{ t(error('email')) }}</p>{% endif %}
             </div>
+            {% if honeypot %}
             <div class="login-trap" aria-hidden="true">
                 <label for="{{ honeypot }}">{{ t('auth.login.trap_label') }}</label>
                 <input type="text" id="{{ honeypot }}" name="{{ honeypot }}" tabindex="-1" autocomplete="off">
             </div>
+            {% endif %}
             {% if turnstile_site_key %}
             <div class="form-group turnstile" data-turnstile="{{ turnstile_site_key }}" data-language="{{ locale }}"></div>
             {% endif %}

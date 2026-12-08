@@ -81,7 +81,7 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
     if login_guard::suppressed(&form.email).await? {
         return Ok(sent());
     }
-    if !login_guard::take_login_mail(&settings).await {
+    if !login_guard::take_login_mail(&request, &settings).await {
         return Ok(refuse("auth.login.daily_cap"));
     }
 

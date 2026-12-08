@@ -81,7 +81,7 @@ pub async fn throttle(email: &str, ip: &str, settings: &Settings) -> laravel::Re
 
 /// Spends one mail of today's sign-in budget; false once it is used up.
 /// A broken cache must not stop every login.
-pub async fn take_login_mail(settings: &Settings) -> bool {
+pub async fn take_login_mail(request: &laravel::http::Request, settings: &Settings) -> bool {
     let cap = settings.int("login.daily_cap");
     if cap <= 0 {
         return true;
@@ -93,6 +93,9 @@ pub async fn take_login_mail(settings: &Settings) -> bool {
                 cap,
                 "login mail: the daily cap is reached; login links are refused until 00:00 UTC"
             );
+            let entry = crate::services::activity::Entry::panel("auth.login_mail_cap_reached")
+                .with(serde_json::json!({ "cap": cap }));
+            crate::services::activity::log_system(request, entry).await;
             false
         }
         Ok(count) => count <= cap,
