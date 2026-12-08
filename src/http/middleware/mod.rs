@@ -11,7 +11,7 @@ mod page_context;
 mod throttles;
 
 pub use admin::{AdminSession, current_admin, redirect_if_admin, require_admin, require_admin_two_factor};
-pub use api_token::{ApiCaller, api_error, authenticate_token};
+pub use api_token::{ApiCaller, api_error, authenticate_token, throttle_api};
 pub use devices::check_device;
 pub use features::feature;
 pub use headers::{TURNSTILE_ORIGIN, security_headers};

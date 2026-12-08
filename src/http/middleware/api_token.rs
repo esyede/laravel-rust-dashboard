@@ -30,19 +30,33 @@ pub async fn api_error(request: &Request, status: u16, code: &str, details: Opti
     response
 }
 
-/// Guards the public API with a Bearer token (D13, I15): no session, 60
-/// requests a minute per token, 401 for a missing, revoked or expired
+/// 60 requests a minute per token, before anything else: every answer
+/// carries `X-RateLimit-Limit` and `-Remaining`; a refused one is a plain
+/// 429 with `Retry-After` and `X-RateLimit-Reset` (Go `Throttle("api")`).
+#[middleware]
+pub async fn throttle_api(request: Request, next: Next) -> laravel::Result<Response> {
+    let raw = request.bearer_token().unwrap_or_default().trim().to_string();
+    match rate_limit::attempt(&format!("api:token:{}", hash_token(&raw)), Limit::per_minute(60)).await? {
+        Ok(quota) => {
+            let mut response = next.run(request).await;
+            let headers = response.headers_mut();
+            headers.insert("X-RateLimit-Limit", quota.limit().into());
+            headers.insert("X-RateLimit-Remaining", quota.remaining().into());
+            Ok(response)
+        }
+        Err(throttled) => {
+            let mut response = (StatusCode::TOO_MANY_REQUESTS, "Too Many Requests").into_response();
+            response.headers_mut().extend(throttled.headers());
+            Ok(response)
+        }
+    }
+}
+
+/// Guards the public API with a Bearer token (D13, I15): no session, 401 for a missing, revoked or expired
 /// token, 403 when the token's team may no longer use the API.
 #[middleware]
 pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Result<Response> {
     let raw = request.bearer_token().unwrap_or_default().trim().to_string();
-    let limit = Limit::per_minute(60);
-    if rate_limit::attempt(&format!("api:token:{}", hash_token(&raw)), limit)
-        .await?
-        .is_err()
-    {
-        return Ok(api_error(&request, 429, "rate_limited", None).await);
-    }
     let Some((token, user)) = api_tokens::authenticate(&raw).await? else {
         return Ok(api_error(&request, 401, "unauthorized", None).await);
     };

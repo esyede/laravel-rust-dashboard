@@ -1,7 +1,7 @@
 use laravel::prelude::*;
 use serde_json::{Value, json};
 
-use super::{PER_PAGE, caller};
+use super::{PER_PAGE, api_time, token_team};
 use crate::http::middleware::api_error;
 use crate::models::{TeamUser, User};
 use crate::services::team::Permissions;
@@ -13,14 +13,13 @@ pub struct Page {
 
 /// `GET /api/v1/teams/{team}/members`: members with their permissions.
 pub async fn index(
-    Params(team_id): Params<u64>,
+    Params(team_id): Params<String>,
     Query(query): Query<Page>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let team = caller(&request).team;
-    if team.id != team_id {
+    let Some(team) = token_team(&request, &team_id) else {
         return Ok(api_error(&request, 404, "not_found", None).await);
-    }
+    };
     let page = query
         .page
         .and_then(|page| page.parse::<usize>().ok())
@@ -48,7 +47,7 @@ pub async fn index(
                 "owner": user.id == team.owner_id,
                 "role": membership.role,
                 "permissions": Permissions::of(&membership.role),
-                "joined_at": membership.created_at,
+                "joined_at": api_time(membership.created_at),
             }))
         })
         .collect();

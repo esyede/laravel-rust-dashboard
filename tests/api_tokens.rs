@@ -89,6 +89,7 @@ async fn the_api_answers_for_the_tokens_team_only(app: Application) -> laravel::
         .header("Authorization", &bearer)
         .await
         .assert_ok()
+        .assert_header("X-RateLimit-Limit", "60")
         .assert_json_path("data.members_count", 2);
     app.get(format!("/api/v1/teams/{}/members", team.id))
         .header("Authorization", &bearer)
@@ -102,6 +103,21 @@ async fn the_api_answers_for_the_tokens_team_only(app: Application) -> laravel::
         .await
         .assert_status(404)
         .assert_json_path("error.code", "not_found");
+    app.get("/api/v1/teams/abc")
+        .header("Authorization", &bearer)
+        .await
+        .assert_status(404)
+        .assert_json_path("error.code", "not_found");
+    let created = app
+        .get(format!("/api/v1/teams/{}", team.id))
+        .header("Authorization", &bearer)
+        .await
+        .json()["data"]["created_at"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    assert_eq!(created.len(), "2006-01-02 15:04:05".len(), "{created}");
+    assert_eq!(&created[10..11], " ");
     Ok(())
 }
 
@@ -114,7 +130,8 @@ async fn switching_the_api_off_closes_every_endpoint(app: Application) -> larave
     app.get("/api/v1/me")
         .header("Authorization", format!("Bearer {raw}"))
         .await
-        .assert_not_found();
+        .assert_not_found()
+        .assert_json_path("error.code", "not_found");
     app.get(format!("/teams/{}/settings/api", team.id))
         .acting_as(&owner)
         .await
