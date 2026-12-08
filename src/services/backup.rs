@@ -210,7 +210,9 @@ pub async fn last() -> laravel::Result<Option<Last>> {
 }
 
 async fn run_locked() -> laravel::Result<RunResult> {
-    let result = run_inner().await;
+    // Boxed here and below: the archive work is a deep future, kept off
+    // the caller's stack (debug builds on MySQL overflowed it).
+    let result = Box::pin(run_inner()).await;
     let last = Last {
         at: laravel::now().strftime("%Y-%m-%d %H:%M:%S").to_string(),
         name: result.as_ref().ok().map(|result| result.name.clone()),
@@ -343,7 +345,7 @@ async fn store_blobs(
 async fn write_archive(path: &Path, manifest: &mut Manifest) -> laravel::Result<()> {
     let file = std::fs::File::create(path)?;
     let mut archive = zip::ZipWriter::new(std::io::BufWriter::new(file));
-    manifest.tables = backup_db::dump(&mut archive).await?;
+    manifest.tables = Box::pin(backup_db::dump(&mut archive)).await?;
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     archive.start_file(MANIFEST, options).map_err(zip_error)?;
     let mut text = serde_json::to_string_pretty(&manifest)?;
@@ -546,7 +548,7 @@ pub async fn restore(data: Vec<u8>) -> laravel::Result<Result<Restored, Error>> 
     if !lock.acquire().await? {
         return Ok(Err(Error::Running));
     }
-    let outcome = restore_locked(data).await;
+    let outcome = Box::pin(restore_locked(data)).await;
     lock.release().await?;
     outcome.map(Ok)
 }

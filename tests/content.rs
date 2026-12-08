@@ -136,7 +136,14 @@ async fn members_read_published_news(app: Application) -> laravel::Result<()> {
             ("title", "Later"),
             ("body", "<p>Soon</p>"),
             ("status", "published"),
-            ("published_at", "2999-01-01T10:00"),
+            (
+                "published_at",
+                &laravel::now()
+                    .in_tz("UTC")?
+                    .checked_add(laravel::time::SignedDuration::from_mins(10))?
+                    .strftime("%Y-%m-%dT%H:%M")
+                    .to_string(),
+            ),
         ])
         .await;
     app.post("/admin/news")

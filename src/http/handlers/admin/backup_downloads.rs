@@ -14,7 +14,7 @@ pub async fn show(
     Params(name): Params<String>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let zip = match backup::export(&name).await {
+    let zip = match Box::pin(backup::export(&name)).await {
         Ok(Ok(zip)) => zip,
         Ok(Err(_)) => laravel::abort!(404),
         Err(error) => {
