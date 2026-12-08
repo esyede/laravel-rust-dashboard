@@ -7,6 +7,7 @@ use laravel::validation::ValidRequest;
 use crate::models::{ActivityLog, TeamInvitation, TeamUser, User};
 use crate::services::activity;
 use crate::services::content;
+use crate::services::entitlements;
 use crate::services::invitations;
 use crate::services::settings::Settings;
 use crate::services::team;
@@ -53,7 +54,7 @@ pub async fn dashboard(
         laravel::abort!(403);
     };
     let settings = Settings::load().await?;
-    let invitations_on = settings.feature("invitations");
+    let invitations_on = entitlements::team_allows(&team, "invitations").await?;
     let permissions = team::Permissions::of(&role);
 
     let memberships = TeamUser::query()
@@ -79,7 +80,7 @@ pub async fn dashboard(
         .collect();
 
     let slots_used = invitations::slots_used(&team).await?;
-    let invite_limit = settings.int("limits.team_invites");
+    let invite_limit = entitlements::team_limit(&team, entitlements::LIMIT_TEAM_INVITES).await?;
     let seats_left = (invite_limit - slots_used).max(0);
     let seats_tone = match seats_left {
         0 => "danger",

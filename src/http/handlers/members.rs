@@ -6,9 +6,8 @@ use laravel::validation::ValidRequest;
 use serde::Serialize;
 
 use crate::models::{TeamUser, User};
-use crate::services::settings::Settings;
 use crate::services::team::{self, Permissions, TeamError};
-use crate::services::{activity, invitations};
+use crate::services::{activity, entitlements, invitations};
 
 #[derive(Serialize)]
 struct MemberRow {
@@ -71,8 +70,7 @@ pub async fn index(
         })
         .collect();
     let is_owner = role == team::ROLE_OWNER;
-    let settings = Settings::load().await?;
-    let can_invite = Permissions::of(&role).manage_members && settings.feature("invitations");
+    let can_invite = Permissions::of(&role).manage_members && entitlements::team_allows(&team, "invitations").await?;
     let invite_roles: Vec<&str> = team::ASSIGNABLE_ROLES
         .into_iter()
         .filter(|r| team::can_assign_role(&role, r))
@@ -89,7 +87,7 @@ pub async fn index(
         })
         .collect();
     let slots_used = invitations::slots_used(&team).await?;
-    let slots_limit = settings.int("limits.team_invites");
+    let slots_limit = entitlements::team_limit(&team, entitlements::LIMIT_TEAM_INVITES).await?;
     let invite_link: Option<String> = session.get("invite.link");
     let roles = team::ASSIGNABLE_ROLES;
     Ok(view(

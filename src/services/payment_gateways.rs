@@ -1,0 +1,421 @@
+//! Payment gateways (PRD D25; Go `payment_gateway.go`, `tripay.go`). Billing
+//! talks to them only through `Gateway`: list channels, open a payment and
+//! read a signed callback. TriPay is the one gateway today.
+
+use std::time::Duration;
+
+use hmac::{Hmac, Mac};
+use laravel::http::client;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::Sha256;
+
+use crate::services::settings::{self, Field, Settings};
+
+pub const PAID: &str = "PAID";
+pub const PENDING: &str = "UNPAID";
+pub const EXPIRED: &str = "EXPIRED";
+pub const FAILED: &str = "FAILED";
+pub const REFUND: &str = "REFUND";
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum Error {
+    #[error("billing.gateway_not_configured")]
+    NotConfigured,
+    #[error("billing.gateway_failed")]
+    Request(String),
+    #[error("billing.gateway_signature")]
+    Signature,
+}
+
+/// A way to pay as the gateway lists it.
+#[derive(Debug, Clone)]
+pub struct GatewayChannel {
+    pub code: String,
+    pub name: String,
+    pub group: String,
+    pub icon: String,
+    pub fee_flat: u64,
+    pub fee_percent: String,
+    pub min_amount: u64,
+    pub max_amount: u64,
+}
+
+pub struct PaymentRequest<'a> {
+    pub channel: &'a str,
+    /// Ours: "<invoice number>-<attempt>".
+    pub merchant_ref: &'a str,
+    pub amount: u64,
+    pub customer_name: &'a str,
+    pub customer_email: &'a str,
+    pub item_sku: &'a str,
+    pub item_name: &'a str,
+    pub callback_url: &'a str,
+    pub return_url: &'a str,
+    /// Minutes the payment stays open (0 = the gateway's default).
+    pub expires_in: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Instruction {
+    pub title: String,
+    #[serde(default)]
+    pub steps: Vec<String>,
+}
+
+#[derive(Debug, Default)]
+pub struct Payment {
+    pub reference: String,
+    pub fee_customer: u64,
+    pub pay_code: String,
+    pub checkout_url: String,
+    pub qr_url: String,
+    pub status: String,
+    /// Unix seconds, 0 = unknown.
+    pub expires_at: i64,
+    pub instructions: Vec<Instruction>,
+}
+
+/// A payment status change the gateway reported.
+#[derive(Debug, Default)]
+pub struct PaymentEvent {
+    pub reference: String,
+    pub merchant_ref: String,
+    pub status: String,
+    /// What the customer paid, the gateway's fee included.
+    pub total_amount: u64,
+    pub fee_customer: u64,
+    /// Unix seconds, 0 = now.
+    pub paid_at: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gateway {
+    Tripay,
+}
+
+impl Gateway {
+    pub const ALL: [Gateway; 1] = [Gateway::Tripay];
+
+    pub fn find(name: &str) -> Option<Gateway> {
+        Self::ALL.into_iter().find(|gateway| gateway.name() == name)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Gateway::Tripay => "tripay",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Gateway::Tripay => "TriPay",
+        }
+    }
+
+    /// The panel settings the gateway needs.
+    pub fn settings(self) -> &'static [Field] {
+        match self {
+            Gateway::Tripay => settings::TRIPAY,
+        }
+    }
+
+    pub async fn configured(self) -> laravel::Result<bool> {
+        Ok(Tripay::load().await?.configured())
+    }
+
+    pub async fn mode(self) -> laravel::Result<&'static str> {
+        Ok(Tripay::load().await?.mode())
+    }
+
+    pub async fn channels(self) -> laravel::Result<Result<Vec<GatewayChannel>, Error>> {
+        Tripay::load().await?.channels().await
+    }
+
+    pub async fn create_payment(self, request: PaymentRequest<'_>) -> laravel::Result<Result<Payment, Error>> {
+        Tripay::load().await?.create_payment(request).await
+    }
+
+    /// `Ok(None)`: a verified callback about something else (acknowledge it).
+    pub async fn parse_callback(
+        self,
+        body: &[u8],
+        header: impl Fn(&str) -> Option<String>,
+    ) -> laravel::Result<Result<Option<PaymentEvent>, Error>> {
+        Ok(Tripay::load().await?.parse_callback(body, header))
+    }
+
+    /// Checks the credentials with a harmless call.
+    pub async fn test(self) -> laravel::Result<Result<(), Error>> {
+        Ok(Tripay::load().await?.channels().await?.map(|_| ()))
+    }
+
+    pub fn callback_path(self) -> String {
+        format!("/api/webhooks/{}", self.name())
+    }
+}
+
+/// The gateways with credentials.
+pub async fn configured() -> laravel::Result<Vec<Gateway>> {
+    let mut out = Vec::new();
+    for gateway in Gateway::ALL {
+        if gateway.configured().await? {
+            out.push(gateway);
+        }
+    }
+    Ok(out)
+}
+
+// ----------------------------------------------------------------- tripay
+
+struct Tripay {
+    mode: String,
+    merchant_code: String,
+    api_key: String,
+    private_key: String,
+    base_url: String,
+}
+
+#[derive(Deserialize)]
+struct TripayChannel {
+    #[serde(default)]
+    group: String,
+    code: String,
+    name: String,
+    #[serde(default)]
+    icon_url: String,
+    #[serde(default)]
+    active: bool,
+    #[serde(default)]
+    minimum_amount: Option<i64>,
+    #[serde(default)]
+    maximum_amount: Option<i64>,
+    #[serde(default)]
+    fee_customer: TripayFee,
+}
+
+#[derive(Deserialize, Default)]
+struct TripayFee {
+    #[serde(default)]
+    flat: Option<i64>,
+    #[serde(default)]
+    percent: Option<Value>,
+}
+
+#[derive(Deserialize)]
+struct TripayTransaction {
+    reference: String,
+    #[serde(default)]
+    fee_customer: u64,
+    #[serde(default)]
+    pay_code: Option<String>,
+    #[serde(default)]
+    checkout_url: Option<String>,
+    #[serde(default)]
+    qr_url: Option<String>,
+    #[serde(default)]
+    status: String,
+    #[serde(default)]
+    expired_time: i64,
+    #[serde(default)]
+    instructions: Vec<Instruction>,
+}
+
+#[derive(Deserialize)]
+struct TripayCallback {
+    reference: String,
+    merchant_ref: Option<String>,
+    #[serde(default)]
+    total_amount: u64,
+    #[serde(default)]
+    fee_customer: u64,
+    status: String,
+    paid_at: Option<i64>,
+}
+
+impl Tripay {
+    async fn load() -> laravel::Result<Self> {
+        let settings = Settings::load().await?;
+        Ok(Self {
+            mode: settings.string("tripay.mode"),
+            merchant_code: settings.string("tripay.merchant_code"),
+            api_key: settings.string("tripay.api_key"),
+            private_key: settings.string("tripay.private_key"),
+            base_url: laravel::config()
+                .section::<crate::config::site::Site>()
+                .tripay_base_url
+                .clone(),
+        })
+    }
+
+    fn mode(&self) -> &'static str {
+        if self.mode == "production" {
+            "production"
+        } else {
+            "sandbox"
+        }
+    }
+
+    fn configured(&self) -> bool {
+        !self.merchant_code.is_empty() && !self.api_key.is_empty() && !self.private_key.is_empty()
+    }
+
+    fn base_url(&self) -> String {
+        if !self.base_url.is_empty() {
+            return self.base_url.trim_end_matches('/').to_string();
+        }
+        match self.mode() {
+            "production" => "https://tripay.co.id/api".into(),
+            _ => "https://tripay.co.id/api-sandbox".into(),
+        }
+    }
+
+    fn sign(&self, data: &[u8]) -> String {
+        let mut mac = Hmac::<Sha256>::new_from_slice(self.private_key.as_bytes()).expect("hmac accepts any key");
+        mac.update(data);
+        hex::encode(mac.finalize().into_bytes())
+    }
+
+    async fn channels(&self) -> laravel::Result<Result<Vec<GatewayChannel>, Error>> {
+        if !self.configured() {
+            return Ok(Err(Error::NotConfigured));
+        }
+        let channels: Vec<TripayChannel> = match self
+            .call(client::get(format!("{}/merchant/payment-channel", self.base_url())))
+            .await?
+        {
+            Ok(data) => serde_json::from_value(data).map_err(|error| Error::Request(error.to_string()))?,
+            Err(error) => return Ok(Err(error)),
+        };
+        Ok(Ok(channels
+            .into_iter()
+            .filter(|channel| channel.active)
+            .map(|channel| GatewayChannel {
+                code: channel.code,
+                name: channel.name,
+                group: channel.group,
+                icon: channel.icon_url,
+                fee_flat: channel.fee_customer.flat.unwrap_or(0).max(0) as u64,
+                fee_percent: match channel.fee_customer.percent {
+                    Some(Value::String(text)) => text,
+                    Some(Value::Number(number)) => number.to_string(),
+                    _ => "0".into(),
+                },
+                min_amount: channel.minimum_amount.unwrap_or(0).max(0) as u64,
+                max_amount: channel.maximum_amount.unwrap_or(0).max(0) as u64,
+            })
+            .collect()))
+    }
+
+    async fn create_payment(&self, request: PaymentRequest<'_>) -> laravel::Result<Result<Payment, Error>> {
+        if !self.configured() {
+            return Ok(Err(Error::NotConfigured));
+        }
+        let amount = request.amount.to_string();
+        let signature = self.sign(format!("{}{}{amount}", self.merchant_code, request.merchant_ref).as_bytes());
+        let mut form: Vec<(&str, String)> = vec![
+            ("method", request.channel.into()),
+            ("merchant_ref", request.merchant_ref.into()),
+            ("amount", amount.clone()),
+            ("customer_name", request.customer_name.into()),
+            ("customer_email", request.customer_email.into()),
+            ("callback_url", request.callback_url.into()),
+            ("return_url", request.return_url.into()),
+            ("signature", signature),
+            ("order_items[0][sku]", request.item_sku.into()),
+            ("order_items[0][name]", request.item_name.into()),
+            ("order_items[0][price]", amount),
+            ("order_items[0][quantity]", "1".into()),
+        ];
+        if request.expires_in > 0 {
+            let at = laravel::now().timestamp().as_second() + request.expires_in * 60;
+            form.push(("expired_time", at.to_string()));
+        }
+        let data = match self
+            .call(client::post(format!("{}/transaction/create", self.base_url())).form(form))
+            .await?
+        {
+            Ok(data) => data,
+            Err(error) => return Ok(Err(error)),
+        };
+        let transaction: TripayTransaction = match serde_json::from_value(data) {
+            Ok(transaction) => transaction,
+            Err(error) => return Ok(Err(Error::Request(error.to_string()))),
+        };
+        Ok(Ok(Payment {
+            reference: transaction.reference,
+            fee_customer: transaction.fee_customer,
+            pay_code: transaction.pay_code.unwrap_or_default(),
+            checkout_url: transaction.checkout_url.unwrap_or_default(),
+            qr_url: transaction.qr_url.unwrap_or_default(),
+            status: transaction.status.to_uppercase(),
+            expires_at: transaction.expired_time,
+            instructions: transaction.instructions,
+        }))
+    }
+
+    fn parse_callback(
+        &self,
+        body: &[u8],
+        header: impl Fn(&str) -> Option<String>,
+    ) -> Result<Option<PaymentEvent>, Error> {
+        let signature = header("X-Callback-Signature").unwrap_or_default();
+        let signature = signature.trim().to_ascii_lowercase();
+        if self.private_key.is_empty()
+            || signature.is_empty()
+            || !constant_time_eq(self.sign(body).as_bytes(), signature.as_bytes())
+        {
+            return Err(Error::Signature);
+        }
+        if header("X-Callback-Event").as_deref() != Some("payment_status") {
+            return Ok(None);
+        }
+        let callback: TripayCallback =
+            serde_json::from_slice(body).map_err(|error| Error::Request(format!("decode tripay callback: {error}")))?;
+        Ok(Some(PaymentEvent {
+            reference: callback.reference,
+            merchant_ref: callback.merchant_ref.unwrap_or_default(),
+            status: callback.status.to_uppercase(),
+            total_amount: callback.total_amount,
+            fee_customer: callback.fee_customer,
+            paid_at: callback.paid_at.unwrap_or(0),
+        }))
+    }
+
+    /// Sends the request and unwraps TriPay's `{success, message, data}`.
+    async fn call(&self, request: client::PendingRequest) -> laravel::Result<Result<Value, Error>> {
+        let response = match request
+            .token(&self.api_key)
+            .header("Accept", "application/json")
+            .timeout(Duration::from_secs(8))
+            .await
+        {
+            Ok(response) => response,
+            Err(error) => return Ok(Err(Error::Request(error.to_string()))),
+        };
+        let envelope: Value = match response.json() {
+            Ok(envelope) => envelope,
+            Err(_) => {
+                return Ok(Err(Error::Request(format!(
+                    "status {}, unreadable answer",
+                    response.status()
+                ))));
+            }
+        };
+        if envelope["success"] != Value::Bool(true) {
+            return Ok(Err(Error::Request(
+                envelope["message"].as_str().unwrap_or_default().to_string(),
+            )));
+        }
+        Ok(Ok(envelope["data"].clone()))
+    }
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |diff, (x, y)| diff | (x ^ y)) == 0
+}
+
+/// The HMAC TriPay puts on a callback (tests and tooling).
+pub async fn tripay_signature(body: &[u8]) -> laravel::Result<String> {
+    Ok(Tripay::load().await?.sign(body))
+}

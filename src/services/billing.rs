@@ -1,0 +1,1013 @@
+//! Team subscriptions: trial, checkout, invoices, gateway payments and the
+//! billing heartbeat (PRD D25; Go `billing_service.go`, `billing_tasks.go`).
+//! Only the team owner manages billing.
+
+use laravel::db::{self, col, values};
+use laravel::model::create;
+use laravel::time::{SignedDuration, Timestamp, ToSpan};
+use rand::RngCore;
+use serde_json::json;
+
+use crate::models::{Invoice, PaymentChannel, Plan, Subscription, Team, User};
+use crate::services::mail;
+use crate::services::notifications::notify;
+use crate::services::payment_gateways::{self, Gateway, PaymentEvent, PaymentRequest};
+use crate::services::plans::{self, MONTHLY, TRIAL, YEARLY};
+use crate::services::settings::Settings;
+use crate::support::timezones;
+
+pub const FREE: &str = "free";
+pub const TRIALING: &str = "trialing";
+pub const ACTIVE: &str = "active";
+pub const GRACE: &str = "grace";
+
+pub const UNPAID: &str = "unpaid";
+pub const PAID: &str = "paid";
+pub const EXPIRED: &str = "expired";
+pub const CANCELED: &str = "canceled";
+pub const NEW: &str = "new";
+pub const RENEWAL: &str = "renewal";
+
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum Error {
+    #[error("billing.errors.forbidden")]
+    Forbidden,
+    #[error("billing.errors.plan_unavailable")]
+    Plan,
+    #[error("billing.errors.trial_used")]
+    TrialUsed,
+    #[error("billing.errors.invoice_closed")]
+    Invoice,
+    #[error("billing.errors.channel")]
+    Channel,
+    #[error("billing.errors.not_subscribed")]
+    NotSubscribed,
+    #[error("billing.errors.gateway")]
+    Gateway(payment_gateways::Error),
+}
+
+/// Why a callback was refused.
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+pub enum CallbackError {
+    #[error("billing.callback_signature")]
+    Signature,
+    #[error("billing.callback_unknown")]
+    Unknown,
+    #[error("billing.callback_amount")]
+    Amount,
+    #[error("billing.callback_invalid")]
+    Invalid,
+}
+
+fn now() -> Timestamp {
+    laravel::now().timestamp()
+}
+
+fn days(n: i64) -> SignedDuration {
+    SignedDuration::from_hours(24 * n)
+}
+
+async fn setting_days(key: &str) -> laravel::Result<i64> {
+    Ok(Settings::load().await?.int(&format!("billing.{key}")))
+}
+
+/// free, trialing, active or grace (paid period over, renewal still open).
+pub fn state(sub: Option<&Subscription>, grace_days: i64) -> &'static str {
+    let Some(sub) = sub else { return FREE };
+    let (Some(ends), None) = (sub.ends_at, sub.canceled_at) else {
+        return FREE;
+    };
+    let now = now();
+    if now < ends {
+        return if sub.period == TRIAL { TRIALING } else { ACTIVE };
+    }
+    if sub.period != TRIAL && !sub.cancel_at_period_end && now < ends + days(grace_days) {
+        return GRACE;
+    }
+    FREE
+}
+
+/// Where a team stands, for the billing page and entitlements.
+pub struct Status {
+    pub state: &'static str,
+    /// The effective plan (None: no default plan exists).
+    pub plan: Option<Plan>,
+    pub subscription: Option<Subscription>,
+    /// A scheduled downgrade.
+    pub next_plan: Option<Plan>,
+    pub grace_ends_at: Option<Timestamp>,
+    pub trial_days: i64,
+    pub trial_used: bool,
+}
+
+impl Status {
+    pub fn can_trial(&self) -> bool {
+        self.trial_days > 0 && !self.trial_used && self.state == FREE
+    }
+}
+
+pub async fn subscription_of(team_id: u64) -> laravel::Result<Option<Subscription>> {
+    Subscription::first_where(Subscription::team_id.eq(team_id)).await
+}
+
+async fn owner_used_trial(team: &Team) -> laravel::Result<bool> {
+    Ok(User::find(team.owner_id)
+        .await?
+        .is_some_and(|owner| owner.trial_used_at.is_some()))
+}
+
+pub async fn status(team: &Team) -> laravel::Result<Status> {
+    let settings = Settings::load().await?;
+    let grace = settings.int("billing.grace_days");
+    let sub = subscription_of(team.id).await?;
+    let state = state(sub.as_ref(), grace);
+    let trial_days = settings.int("billing.trial_days");
+    let mut trial_used = false;
+    if trial_days > 0 && sub.as_ref().is_none_or(|sub| sub.trial_used_at.is_none()) {
+        trial_used = owner_used_trial(team).await?;
+    }
+    let mut out = Status {
+        state,
+        plan: None,
+        subscription: None,
+        next_plan: None,
+        grace_ends_at: None,
+        trial_days,
+        trial_used,
+    };
+    if let Some(sub) = &sub {
+        out.trial_used |= sub.trial_used_at.is_some();
+        if let Some(ends) = sub.ends_at
+            && sub.period != TRIAL
+            && !sub.cancel_at_period_end
+        {
+            out.grace_ends_at = Some(ends + days(grace));
+        }
+        if let Some(next) = sub.next_plan_id {
+            out.next_plan = Plan::find(next).await?;
+        }
+        if state != FREE {
+            out.plan = Plan::find(sub.plan_id).await?;
+        }
+    }
+    if out.plan.is_none() {
+        out.plan = plans::default_plan().await?;
+    }
+    out.subscription = sub;
+    Ok(out)
+}
+
+fn owner(actor: &User, team: &Team) -> Result<(), Error> {
+    if team.owner_id == actor.id {
+        Ok(())
+    } else {
+        Err(Error::Forbidden)
+    }
+}
+
+/// One period after `start`, kept on the anchor day where the month allows.
+pub fn period_end(start: Timestamp, period: &str, anchor_day: i8) -> laravel::Result<Timestamp> {
+    let start = start.in_tz("UTC")?;
+    let end = if period == YEARLY {
+        start.checked_add(1.year())?
+    } else {
+        start.checked_add(1.month())?
+    };
+    let date = end.date();
+    if anchor_day > date.day() {
+        let day = anchor_day.min(date.days_in_month());
+        return Ok(end.with().day(day).build()?.timestamp());
+    }
+    Ok(end.timestamp())
+}
+
+fn monthly_equivalent(plan: &Plan, period: &str) -> u64 {
+    if period == YEARLY {
+        plan.price_yearly / 12
+    } else {
+        plan.price_monthly
+    }
+}
+
+async fn sellable(plan_id: u64) -> laravel::Result<Result<Plan, Error>> {
+    Ok(match Plan::find(plan_id).await? {
+        Some(plan) if plan.is_active && !plan.is_default && (plan.price_monthly > 0 || plan.price_yearly > 0) => {
+            Ok(plan)
+        }
+        _ => Err(Error::Plan),
+    })
+}
+
+/// The fields a period change rewrites.
+struct Period {
+    plan_id: u64,
+    period: String,
+    starts_at: Option<Timestamp>,
+    ends_at: Option<Timestamp>,
+    trial_used_at: Option<Timestamp>,
+}
+
+/// Stores the team's subscription row with a fresh period (no downgrade,
+/// reminder or end pending).
+async fn write_period(team_id: u64, existing: Option<&Subscription>, period: Period) -> laravel::Result<()> {
+    match existing {
+        Some(sub) => {
+            db::table("subscriptions")
+                .filter(col("id").eq(sub.id))
+                .update(values! {
+                    plan_id: period.plan_id, period: &period.period, starts_at: period.starts_at,
+                    ends_at: period.ends_at, trial_used_at: period.trial_used_at.or(sub.trial_used_at),
+                    cancel_at_period_end: false, canceled_at: None::<Timestamp>,
+                    next_plan_id: None::<u64>, next_period: None::<String>, reminder_stage: 0,
+                    ended_notified_at: None::<Timestamp>, updated_at: now(),
+                })
+                .await?;
+        }
+        None => {
+            create!(Subscription {
+                team_id: team_id,
+                plan_id: period.plan_id,
+                period: period.period,
+                starts_at: period.starts_at,
+                ends_at: period.ends_at,
+                trial_used_at: period.trial_used_at
+            })
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+async fn locked_subscription(team_id: u64) -> laravel::Result<Option<Subscription>> {
+    Subscription::query()
+        .filter(Subscription::team_id.eq(team_id))
+        .lock_for_update()
+        .first()
+        .await
+}
+
+/// Locks the team's billing: its subscription row, else the team row.
+async fn lock_billing(team_id: u64) -> laravel::Result<Option<Subscription>> {
+    let sub = locked_subscription(team_id).await?;
+    if sub.is_none() {
+        db::table("teams")
+            .filter(col("id").eq(team_id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?;
+    }
+    Ok(sub)
+}
+
+pub async fn start_trial(actor: &User, team: &Team, plan_id: u64) -> laravel::Result<Result<(), Error>> {
+    if let Err(error) = owner(actor, team) {
+        return Ok(Err(error));
+    }
+    let plan = match sellable(plan_id).await? {
+        Ok(plan) => plan,
+        Err(error) => return Ok(Err(error)),
+    };
+    if owner_used_trial(team).await? {
+        return Ok(Err(Error::TrialUsed));
+    }
+    let (grace, trial_days) = (setting_days("grace_days").await?, setting_days("trial_days").await?);
+    let team_id = team.id;
+    let started = db::transaction(async |_| {
+        let sub = locked_subscription(team_id).await?;
+        let used = sub.as_ref().is_some_and(|sub| sub.trial_used_at.is_some());
+        if trial_days <= 0 || used || state(sub.as_ref(), grace) != FREE {
+            return Ok::<_, laravel::Error>(false);
+        }
+        let now = now();
+        let period = Period {
+            plan_id: plan.id,
+            period: TRIAL.into(),
+            starts_at: Some(now),
+            ends_at: Some(now + days(trial_days)),
+            trial_used_at: Some(now),
+        };
+        write_period(team_id, sub.as_ref(), period).await?;
+        Ok(true)
+    })
+    .await?;
+    if !started {
+        return Ok(Err(Error::TrialUsed));
+    }
+    let claimed = db::table("users")
+        .filter(col("id").eq(team.owner_id) & col("trial_used_at").is_null())
+        .update(values! { trial_used_at: now() })
+        .await?;
+    if claimed == 0 {
+        tracing::warn!(team = team.id, owner = team.owner_id, "owner already had a trial");
+    }
+    Ok(Ok(()))
+}
+
+/// Opens an invoice for the plan (or reuses the open one). A cheaper plan
+/// while paid schedules a downgrade at period end instead: `Ok(None)`.
+pub async fn checkout(
+    actor: &User,
+    team: &Team,
+    plan_id: u64,
+    period: &str,
+) -> laravel::Result<Result<Option<Invoice>, Error>> {
+    if let Err(error) = owner(actor, team) {
+        return Ok(Err(error));
+    }
+    if period != MONTHLY && period != YEARLY {
+        return Ok(Err(Error::Plan));
+    }
+    let plan = match sellable(plan_id).await? {
+        Ok(plan) if plans::price(&plan, period) > 0 => plan,
+        _ => return Ok(Err(Error::Plan)),
+    };
+    let status = status(team).await?;
+    let paid = status.state == ACTIVE || status.state == GRACE;
+    let sub = status.subscription.as_ref();
+    let mut kind = NEW;
+    if paid && sub.is_some_and(|sub| sub.plan_id == plan.id) {
+        kind = RENEWAL;
+    } else if let (true, Some(sub), Some(current)) = (paid, sub, status.plan.as_ref())
+        && monthly_equivalent(&plan, period) < monthly_equivalent(current, &sub.period)
+    {
+        db::table("subscriptions")
+            .filter(col("id").eq(sub.id))
+            .update(
+                values! { next_plan_id: plan.id, next_period: period, cancel_at_period_end: false, updated_at: now() },
+            )
+            .await?;
+        cancel_open_invoices(team.id, 0).await?;
+        return Ok(Ok(None));
+    }
+    let mut due = now() + days(7);
+    if kind == RENEWAL
+        && let Some(ends) = sub.and_then(|sub| sub.ends_at)
+    {
+        due = ends + days(setting_days("grace_days").await?);
+        if due < now() {
+            due = now() + days(1);
+        }
+    }
+    let (team_id, period, actor_id) = (team.id, period.to_string(), actor.id);
+    let invoice = db::transaction(async |_| {
+        lock_billing(team_id).await?;
+        if let Some(open) = open_invoice(team_id, None).await?
+            && open.plan_id == plan.id
+            && open.period == period
+            && open.kind == kind
+        {
+            return Ok::<_, laravel::Error>(open);
+        }
+        db::table("invoices")
+            .filter(col("team_id").eq(team_id) & col("status").eq(UNPAID))
+            .update(values! { status: CANCELED, updated_at: now() })
+            .await?;
+        issue(team_id, &plan, &period, kind, due, Some(actor_id)).await
+    })
+    .await?;
+    Ok(Ok(Some(invoice)))
+}
+
+/// Stops (or restarts) the renewal at period end.
+pub async fn cancel_renewal(actor: &User, team: &Team, cancel: bool) -> laravel::Result<Result<(), Error>> {
+    if let Err(error) = owner(actor, team) {
+        return Ok(Err(error));
+    }
+    let grace = setting_days("grace_days").await?;
+    let team_id = team.id;
+    let changed = db::transaction(async |_| {
+        let sub = locked_subscription(team_id).await?;
+        let Some(sub) = sub.filter(|sub| matches!(state(Some(sub), grace), ACTIVE | GRACE)) else {
+            return Ok::<_, laravel::Error>(false);
+        };
+        if cancel {
+            db::table("subscriptions")
+                .filter(col("id").eq(sub.id))
+                .update(values! { cancel_at_period_end: true, next_plan_id: None::<u64>, next_period: None::<String>, updated_at: now() })
+                .await?;
+        } else {
+            db::table("subscriptions")
+                .filter(col("id").eq(sub.id))
+                .update(values! { cancel_at_period_end: false, updated_at: now() })
+                .await?;
+        }
+        Ok(true)
+    })
+    .await?;
+    if !changed {
+        return Ok(Err(Error::NotSubscribed));
+    }
+    if cancel {
+        cancel_open_invoices(team.id, 0).await?;
+    }
+    Ok(Ok(()))
+}
+
+pub async fn invoice_of(team: &Team, id: u64) -> laravel::Result<Option<Invoice>> {
+    Invoice::first_where(Invoice::id.eq(id) & Invoice::team_id.eq(team.id)).await
+}
+
+pub async fn cancel_invoice(actor: &User, team: &Team, invoice: &Invoice) -> laravel::Result<Result<(), Error>> {
+    if let Err(error) = owner(actor, team) {
+        return Ok(Err(error));
+    }
+    if invoice.status != UNPAID {
+        return Ok(Err(Error::Invoice));
+    }
+    cancel_open_invoices(team.id, 0).await?;
+    Ok(Ok(()))
+}
+
+/// Whether the invoice has an open gateway payment.
+pub fn transaction_live(invoice: &Invoice) -> bool {
+    invoice.gateway_reference.is_some()
+        && invoice.gateway_status.as_deref() == Some(payment_gateways::PENDING)
+        && invoice.transaction_expires_at.is_none_or(|at| at > now())
+}
+
+pub fn invoice_path(team_id: u64, invoice_id: u64) -> String {
+    format!("/teams/{team_id}/billing/invoices/{invoice_id}")
+}
+
+fn absolute(path: &str) -> String {
+    format!("{}{path}", laravel::config().app.url.trim_end_matches('/'))
+}
+
+/// Opens a gateway payment for the invoice through the channel.
+pub async fn pay(
+    actor: &User,
+    team: &Team,
+    invoice: &Invoice,
+    channel_code: &str,
+) -> laravel::Result<Result<(), Error>> {
+    if let Err(error) = owner(actor, team) {
+        return Ok(Err(error));
+    }
+    if invoice.status != UNPAID {
+        return Ok(Err(Error::Invoice));
+    }
+    let channel: PaymentChannel = match plans::find_channel_by_code(channel_code).await? {
+        Some(channel) if channel.is_active && plans::accepts(&channel, invoice.amount) => channel,
+        _ => return Ok(Err(Error::Channel)),
+    };
+    if transaction_live(invoice) && invoice.payment_method.as_deref() == Some(channel.code.as_str()) {
+        return Ok(Ok(()));
+    }
+    let Some(gateway) = Gateway::find(&channel.gateway) else {
+        return Ok(Err(Error::Channel));
+    };
+    if !gateway.configured().await? {
+        return Ok(Err(Error::Channel));
+    }
+    let claimed = db::table("invoices")
+        .filter(col("id").eq(invoice.id) & col("status").eq(UNPAID) & col("attempts").eq(invoice.attempts))
+        .update(values! { attempts: invoice.attempts + 1 })
+        .await?;
+    if claimed == 0 {
+        return Ok(Err(Error::Invoice));
+    }
+    let merchant_ref = format!("{}-{}", invoice.number, invoice.attempts + 1);
+    let name = if actor.name.trim().is_empty() {
+        &actor.email
+    } else {
+        &actor.name
+    };
+    let item_name = format!("{} ({})", invoice.plan_name, invoice.period);
+    let callback = absolute(&gateway.callback_path());
+    let return_url = absolute(&invoice_path(team.id, invoice.id));
+    let request = PaymentRequest {
+        channel: &channel.gateway_code,
+        merchant_ref: &merchant_ref,
+        amount: invoice.amount,
+        customer_name: name,
+        customer_email: &actor.email,
+        item_sku: &invoice.period,
+        item_name: &item_name,
+        callback_url: &callback,
+        return_url: &return_url,
+        expires_in: channel.expiry_max as i64,
+    };
+    let payment = match gateway.create_payment(request).await? {
+        Ok(payment) => payment,
+        Err(error) => {
+            tracing::error!(?error, invoice = %invoice.number, "create payment");
+            return Ok(Err(Error::Gateway(error)));
+        }
+    };
+    let status = if payment.status.trim().is_empty() {
+        payment_gateways::PENDING.to_string()
+    } else {
+        payment.status
+    };
+    let optional = |text: String| Some(text).filter(|text| !text.is_empty());
+    let expires = (payment.expires_at > 0)
+        .then(|| Timestamp::from_second(payment.expires_at))
+        .transpose()?;
+    db::table("invoices")
+        .filter(col("id").eq(invoice.id) & col("status").eq(UNPAID))
+        .update(values! {
+            gateway: gateway.name(), gateway_reference: &payment.reference, gateway_merchant_ref: &merchant_ref,
+            gateway_status: &status, payment_method: &channel.code, payment_name: &channel.name,
+            pay_code: optional(payment.pay_code), checkout_url: optional(payment.checkout_url),
+            qr_url: optional(payment.qr_url), fee_customer: payment.fee_customer,
+            total_amount: invoice.amount + payment.fee_customer,
+            instructions: serde_json::to_string(&payment.instructions)?,
+            transaction_expires_at: expires, updated_at: now(),
+        })
+        .await?;
+    Ok(Ok(()))
+}
+
+/// Applies a gateway callback. Errors map to the HTTP answer.
+pub async fn handle_callback(
+    gateway_name: &str,
+    body: &[u8],
+    header: impl Fn(&str) -> Option<String>,
+) -> laravel::Result<Result<(), CallbackError>> {
+    let Some(gateway) = Gateway::find(gateway_name) else {
+        return Ok(Err(CallbackError::Unknown));
+    };
+    let event = match gateway.parse_callback(body, header).await? {
+        Ok(Some(event)) => event,
+        Ok(None) => return Ok(Ok(())),
+        Err(payment_gateways::Error::Signature) => return Ok(Err(CallbackError::Signature)),
+        Err(error) => {
+            tracing::error!(?error, gateway = gateway_name, "callback");
+            return Ok(Err(CallbackError::Invalid));
+        }
+    };
+    let Some(invoice) = invoice_for_event(gateway_name, &event).await? else {
+        return Ok(Err(CallbackError::Unknown));
+    };
+    match event.status.as_str() {
+        payment_gateways::PAID => {
+            if event.total_amount < event.fee_customer || event.total_amount - event.fee_customer != invoice.amount {
+                tracing::error!(
+                    gateway = gateway_name, reference = %event.reference, paid = event.total_amount,
+                    fee = event.fee_customer, invoice = %invoice.number, amount = invoice.amount,
+                    "callback amount does not match the invoice"
+                );
+                return Ok(Err(CallbackError::Amount));
+            }
+            mark_paid(invoice, gateway_name, &event).await?;
+        }
+        payment_gateways::EXPIRED | payment_gateways::FAILED | payment_gateways::REFUND
+            if invoice.gateway_reference.as_deref() == Some(event.reference.as_str()) =>
+        {
+            db::table("invoices")
+                .filter(col("id").eq(invoice.id))
+                .update(values! { gateway_status: &event.status, updated_at: now() })
+                .await?;
+            if event.status == payment_gateways::REFUND {
+                tracing::warn!(gateway = gateway_name, reference = %event.reference, invoice = %invoice.number, "refund: adjust the subscription by hand");
+            }
+        }
+        _ => {}
+    }
+    Ok(Ok(()))
+}
+
+async fn invoice_for_event(gateway: &str, event: &PaymentEvent) -> laravel::Result<Option<Invoice>> {
+    if let Some((number, _)) = event.merchant_ref.rsplit_once('-')
+        && !number.is_empty()
+        && let Some(row) = Invoice::first_where(Invoice::number.eq(number)).await?
+    {
+        return Ok(Some(row));
+    }
+    Invoice::first_where(Invoice::gateway.eq(gateway) & Invoice::gateway_reference.eq(&event.reference)).await
+}
+
+async fn mark_paid(invoice: Invoice, gateway: &str, event: &PaymentEvent) -> laravel::Result<()> {
+    let paid_at = if event.paid_at > 0 {
+        Timestamp::from_second(event.paid_at)?
+    } else {
+        now()
+    };
+    let grace = setting_days("grace_days").await?;
+    let (id, reference, fee, total) = (
+        invoice.id,
+        event.reference.clone(),
+        event.fee_customer,
+        event.total_amount,
+    );
+    let applied = db::transaction(async |_| {
+        let updated = db::table("invoices")
+            .filter(col("id").eq(id) & col("status").ne(PAID))
+            .update(values! {
+                status: PAID, paid_at: paid_at, gateway: gateway, gateway_status: payment_gateways::PAID,
+                gateway_reference: &reference, fee_customer: fee, total_amount: total, updated_at: now(),
+            })
+            .await?;
+        if updated == 0 {
+            return Ok::<_, laravel::Error>(None);
+        }
+        let Some(invoice) = Invoice::find(id).await? else {
+            return Ok(None);
+        };
+        apply(&invoice, grace).await?;
+        Ok(Some(invoice))
+    })
+    .await?;
+    match applied {
+        Some(paid) => {
+            cancel_open_invoices(paid.team_id, paid.id).await?;
+            notify_paid(&paid).await?;
+        }
+        None if invoice.gateway_reference.as_deref() != Some(event.reference.as_str()) => {
+            tracing::error!(
+                gateway, reference = %event.reference, invoice = %invoice.number,
+                "invoice was already paid by another payment; refund the duplicate"
+            );
+        }
+        None => {}
+    }
+    Ok(())
+}
+
+/// Extends (same plan, still paid) or starts the paid period.
+async fn apply(invoice: &Invoice, grace: i64) -> laravel::Result<()> {
+    let sub = locked_subscription(invoice.team_id).await?;
+    let current = state(sub.as_ref(), grace);
+    let continuing = matches!(current, ACTIVE | GRACE)
+        && sub
+            .as_ref()
+            .is_some_and(|sub| invoice.kind == RENEWAL || sub.plan_id == invoice.plan_id);
+    let mut start = now();
+    let mut starts_at = Some(start);
+    if continuing && let Some(sub) = &sub {
+        if let Some(ends) = sub.ends_at {
+            start = ends;
+        }
+        starts_at = sub.starts_at;
+    }
+    let anchor = starts_at.unwrap_or(start).in_tz("UTC")?.day();
+    let ends_at = period_end(start, &invoice.period, anchor)?;
+    let period = Period {
+        plan_id: invoice.plan_id,
+        period: invoice.period.clone(),
+        starts_at: if continuing { starts_at } else { Some(start) },
+        ends_at: Some(ends_at),
+        trial_used_at: None,
+    };
+    write_period(invoice.team_id, sub.as_ref(), period).await
+}
+
+/// An admin gives a team a plan for some days (extends the same plan).
+pub async fn grant(team: &Team, plan_id: u64, days_granted: i64) -> laravel::Result<Result<(), Error>> {
+    let plan = match Plan::find(plan_id).await? {
+        Some(plan) if !plan.is_default && (1..=3660).contains(&days_granted) => plan,
+        _ => return Ok(Err(Error::Plan)),
+    };
+    let grace = setting_days("grace_days").await?;
+    let team_id = team.id;
+    db::transaction(async |_| {
+        let sub = locked_subscription(team_id).await?;
+        let mut start = now();
+        let mut starts_at = Some(start);
+        if let Some(sub) = &sub
+            && state(Some(sub), grace) != FREE
+            && sub.plan_id == plan.id
+            && let Some(ends) = sub.ends_at.filter(|ends| *ends > start)
+        {
+            start = ends;
+            starts_at = sub.starts_at;
+        }
+        let period = match sub.as_ref().map(|sub| sub.period.as_str()) {
+            None | Some("") | Some(TRIAL) => MONTHLY.to_string(),
+            Some(period) => period.to_string(),
+        };
+        let period = Period {
+            plan_id: plan.id,
+            period,
+            starts_at,
+            ends_at: Some(start + days(days_granted)),
+            trial_used_at: None,
+        };
+        write_period(team_id, sub.as_ref(), period).await
+    })
+    .await?;
+    Ok(Ok(()))
+}
+
+/// An admin ends a team's plan now.
+pub async fn end(team: &Team) -> laravel::Result<Result<(), Error>> {
+    let grace = setting_days("grace_days").await?;
+    let team_id = team.id;
+    let ended = db::transaction(async |_| {
+        let Some(sub) = locked_subscription(team_id)
+            .await?
+            .filter(|sub| state(Some(sub), grace) != FREE)
+        else {
+            return Ok::<_, laravel::Error>(false);
+        };
+        db::table("subscriptions")
+            .filter(col("id").eq(sub.id))
+            .update(values! { canceled_at: now(), ended_notified_at: now(), updated_at: now() })
+            .await?;
+        Ok(true)
+    })
+    .await?;
+    if !ended {
+        return Ok(Err(Error::NotSubscribed));
+    }
+    cancel_open_invoices(team.id, 0).await?;
+    Ok(Ok(()))
+}
+
+async fn open_invoice(team_id: u64, kind: Option<&str>) -> laravel::Result<Option<Invoice>> {
+    Invoice::query()
+        .filter(Invoice::team_id.eq(team_id) & Invoice::status.eq(UNPAID))
+        .filter(kind.map(|kind| Invoice::kind.eq(kind)))
+        .order_by(Invoice::id.desc())
+        .first()
+        .await
+}
+
+async fn cancel_open_invoices(team_id: u64, keep: u64) -> laravel::Result<()> {
+    db::table("invoices")
+        .filter(col("team_id").eq(team_id) & col("status").eq(UNPAID) & col("id").ne(keep))
+        .update(values! { status: CANCELED, updated_at: now() })
+        .await?;
+    Ok(())
+}
+
+async fn issue(
+    team_id: u64,
+    plan: &Plan,
+    period: &str,
+    kind: &str,
+    due: Timestamp,
+    by: Option<u64>,
+) -> laravel::Result<Invoice> {
+    let mut random = [0u8; 3];
+    rand::thread_rng().fill_bytes(&mut random);
+    let number = format!(
+        "INV-{}-{}",
+        laravel::now().in_tz("UTC")?.strftime("%Y%m%d"),
+        hex::encode(random).to_uppercase()
+    );
+    create!(Invoice {
+        number: number,
+        team_id: team_id,
+        plan_id: plan.id,
+        plan_name: &plan.name,
+        period: period,
+        kind: kind,
+        status: UNPAID,
+        amount: plans::price(plan, period),
+        due_at: Some(due),
+        created_by: by
+    })
+    .await
+}
+
+fn date_for(user: &User, at: Option<Timestamp>) -> String {
+    let zone = timezones::display_zone(&user.timezone, "UTC");
+    at.and_then(|at| at.in_tz(&zone).ok())
+        .map(|at| at.strftime("%d-%m-%Y").to_string())
+        .unwrap_or_default()
+}
+
+async fn notify_paid(invoice: &Invoice) -> laravel::Result<()> {
+    let Some(team) = Team::find(invoice.team_id).await? else {
+        return Ok(());
+    };
+    let (Some(owner), Some(sub)) = (User::find(team.owner_id).await?, subscription_of(team.id).await?) else {
+        return Ok(());
+    };
+    let until = date_for(&owner, sub.ends_at);
+    let path = invoice_path(team.id, invoice.id);
+    let replace = [
+        ("plan", invoice.plan_name.clone()),
+        ("team", team.name.clone()),
+        ("date", until.clone()),
+    ];
+    notify(&owner, "billing.paid", &replace, Some(json!({ "url": path }))).await;
+    let data = [
+        ("team", team.name.clone()),
+        ("plan", invoice.plan_name.clone()),
+        ("number", invoice.number.clone()),
+        ("amount", plans::idr(invoice.total_amount)),
+        ("date", until),
+        ("link", absolute(&path)),
+    ];
+    if let Err(error) = mail::send("billing.paid", &owner.locale, &owner.email, &data).await {
+        tracing::error!(%error, "mail billing.paid");
+    }
+    Ok(())
+}
+
+// --------------------------------------------------------------- heartbeat
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct RunResult {
+    pub renewals: u64,
+    pub reminders: u64,
+    pub expired: u64,
+    pub ended: u64,
+}
+
+/// Issues renewal invoices, sends reminders, expires unpaid invoices and
+/// announces lapsed plans (`billing:run`, every five minutes).
+pub async fn run() -> laravel::Result<RunResult> {
+    let mut result = RunResult::default();
+    let settings = Settings::load().await?;
+    if !settings.feature("billing") {
+        return Ok(result);
+    }
+    let grace = settings.int("billing.grace_days");
+    let renewal_days = settings.int("billing.renewal_days");
+    let now = now();
+
+    let open: Vec<u64> = Invoice::query()
+        .filter(Invoice::status.eq(UNPAID))
+        .get()
+        .await?
+        .into_iter()
+        .map(|invoice| invoice.team_id)
+        .collect();
+    let due = Subscription::query()
+        .filter(Subscription::period.is_in([MONTHLY, YEARLY]))
+        .filter(Subscription::canceled_at.is_null() & Subscription::cancel_at_period_end.eq(false))
+        .filter(Subscription::ends_at.le(now + days(renewal_days)) & Subscription::ends_at.gt(now - days(grace)))
+        .filter(Subscription::team_id.is_not_in(&open))
+        .get()
+        .await?;
+    for sub in due {
+        if issue_renewal(&sub, grace).await? {
+            result.renewals += 1;
+        }
+    }
+
+    let ending = Subscription::query()
+        .filter(Subscription::canceled_at.is_null() & Subscription::cancel_at_period_end.eq(false))
+        .filter(Subscription::ends_at.gt(now) & Subscription::ends_at.le(now + days(7)))
+        .get()
+        .await?;
+    for sub in ending {
+        if remind(sub).await? {
+            result.reminders += 1;
+        }
+    }
+
+    result.expired = db::table("invoices")
+        .filter(col("status").eq(UNPAID) & col("due_at").lt(now))
+        .update(values! { status: EXPIRED, updated_at: now })
+        .await?;
+
+    let lapsed = Subscription::query()
+        .filter(Subscription::canceled_at.is_null() & Subscription::ended_notified_at.is_null())
+        .filter(Subscription::ends_at.le(now))
+        .get()
+        .await?;
+    for sub in lapsed {
+        if state(Some(&sub), grace) != FREE {
+            continue; // still in grace
+        }
+        let wait = if sub.period == TRIAL || sub.cancel_at_period_end {
+            0
+        } else {
+            grace
+        };
+        let claimed = db::table("subscriptions")
+            .filter(col("id").eq(sub.id) & col("canceled_at").is_null() & col("ended_notified_at").is_null())
+            .filter(col("ends_at").le(now - days(wait)))
+            .update(values! { ended_notified_at: now })
+            .await?;
+        if claimed == 0 {
+            continue;
+        }
+        result.ended += 1;
+        if let Some(team) = Team::find(sub.team_id).await?
+            && let Some(owner) = User::find(team.owner_id).await?
+        {
+            let plan = Plan::find(sub.plan_id).await?.map(|plan| plan.name).unwrap_or_default();
+            let replace = [("plan", plan), ("team", team.name.clone())];
+            notify(
+                &owner,
+                "billing.ended",
+                &replace,
+                Some(json!({ "url": format!("/teams/{}/billing", team.id) })),
+            )
+            .await;
+        }
+    }
+    Ok(result)
+}
+
+async fn issue_renewal(sub: &Subscription, grace: i64) -> laravel::Result<bool> {
+    let (team_id, sub_id) = (sub.team_id, sub.id);
+    db::transaction(async |_| {
+        let Some(locked) = locked_subscription(team_id).await? else {
+            return Ok::<_, laravel::Error>(false);
+        };
+        if locked.id != sub_id || locked.cancel_at_period_end || locked.canceled_at.is_some() {
+            return Ok(false);
+        }
+        if open_invoice(team_id, None).await?.is_some() {
+            return Ok(false);
+        }
+        let plan_id = locked.next_plan_id.unwrap_or(locked.plan_id);
+        let period = locked.next_period.clone().unwrap_or_else(|| locked.period.clone());
+        let plan = match sellable(plan_id).await? {
+            Ok(plan) if plans::price(&plan, &period) > 0 => plan,
+            _ => {
+                tracing::warn!(team = team_id, plan = plan_id, %period, "renewal skipped: plan is not sold");
+                return Ok(false);
+            }
+        };
+        let Some(ends) = locked.ends_at else { return Ok(false) };
+        let mut due = ends + days(grace);
+        if due < now() {
+            due = now() + days(1);
+        }
+        issue(team_id, &plan, &period, RENEWAL, due, None).await?;
+        Ok(true)
+    })
+    .await
+}
+
+/// The 7-, 3- and 1-day reminders before a period ends, each sent once.
+async fn remind(sub: Subscription) -> laravel::Result<bool> {
+    let Some(ends) = sub.ends_at else { return Ok(false) };
+    let seconds = (ends - now()).as_secs();
+    let left = ((seconds + 86_399) / 86_400).max(1);
+    let Some(stage) = [1, 3, 7].into_iter().find(|stage| left <= *stage) else {
+        return Ok(false);
+    };
+    if sub.reminder_stage != 0 && sub.reminder_stage <= stage as i32 {
+        return Ok(false);
+    }
+    let claimed = db::table("subscriptions")
+        .filter(col("id").eq(sub.id) & col("ends_at").eq(ends))
+        .filter(col("reminder_stage").eq(0) | col("reminder_stage").gt(stage))
+        .update(values! { reminder_stage: stage })
+        .await?;
+    if claimed == 0 {
+        return Ok(false);
+    }
+    let Some(team) = Team::find(sub.team_id).await? else {
+        return Ok(false);
+    };
+    let Some(owner) = User::find(team.owner_id).await? else {
+        return Ok(false);
+    };
+    let plan = Plan::find(sub.plan_id).await?.map(|plan| plan.name).unwrap_or_default();
+    let date = date_for(&owner, Some(ends));
+    let billing = format!("/teams/{}/billing", team.id);
+    let replace = [
+        ("plan", plan.clone()),
+        ("team", team.name.clone()),
+        ("days", left.to_string()),
+        ("date", date.clone()),
+    ];
+    if sub.period == TRIAL {
+        notify(
+            &owner,
+            "billing.trial_ending",
+            &replace,
+            Some(json!({ "url": billing })),
+        )
+        .await;
+        return Ok(true);
+    }
+    let (link, amount) = match open_invoice(team.id, Some(RENEWAL)).await? {
+        Some(invoice) => (invoice_path(team.id, invoice.id), plans::idr(invoice.amount)),
+        None => (billing, String::new()),
+    };
+    notify(&owner, "billing.reminder", &replace, Some(json!({ "url": link }))).await;
+    let data = [
+        ("team", team.name.clone()),
+        ("plan", plan),
+        ("days", left.to_string()),
+        ("date", date),
+        ("amount", amount),
+        ("link", absolute(&link)),
+    ];
+    if let Err(error) = mail::send("billing.reminder", &owner.locale, &owner.email, &data).await {
+        tracing::error!(%error, "mail billing.reminder");
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn periods_keep_their_anchor_day() {
+        let at = |text: &str| text.parse::<Timestamp>().unwrap();
+        assert_eq!(
+            period_end(at("2026-01-31T10:00:00Z"), MONTHLY, 31).unwrap(),
+            at("2026-02-28T10:00:00Z")
+        );
+        assert_eq!(
+            period_end(at("2026-02-28T10:00:00Z"), MONTHLY, 31).unwrap(),
+            at("2026-03-31T10:00:00Z")
+        );
+        assert_eq!(
+            period_end(at("2024-02-29T00:00:00Z"), YEARLY, 29).unwrap(),
+            at("2025-02-28T00:00:00Z")
+        );
+    }
+}

@@ -1,0 +1,213 @@
+use app::models::{Invoice, PaymentChannel, Plan, Subscription, Team, User};
+use app::services::payment_gateways::tripay_signature;
+use app::services::{billing, entitlements, settings, team};
+use laravel::db::{self, col, values};
+use laravel::http::client;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+use laravel::time::{SignedDuration, Timestamp};
+
+async fn setup() -> laravel::Result<(User, Team, Plan)> {
+    settings::update(&[
+        ("features.billing".into(), "true".into()),
+        ("tripay.merchant_code".into(), "T0001".into()),
+        ("tripay.api_key".into(), "api-key".into()),
+        ("tripay.private_key".into(), "private-key".into()),
+    ])
+    .await?
+    .ok();
+    let mut owner = create!(User {
+        name: "Taylor",
+        email: "taylor@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    let team = team::create_team(&mut owner, "Acme").await?.expect("team");
+    let plan = create!(Plan {
+        code: "pro",
+        name: "Pro",
+        price_monthly: 150_000u64,
+        price_yearly: 1_500_000u64,
+        is_active: true,
+        entitlements: Some(r#"{"limits":{"team_invites":25}}"#.to_string())
+    })
+    .await?;
+    create!(PaymentChannel {
+        code: "BRIVA",
+        name: "BRI Virtual Account",
+        group_name: "Virtual Account",
+        gateway: "tripay",
+        gateway_code: "BRIVA",
+        is_active: true
+    })
+    .await?;
+    Ok((owner, team, plan))
+}
+
+fn transaction() -> serde_json::Value {
+    json!({ "success": true, "message": "", "data": {
+        "reference": "T0001REF1", "fee_customer": 4250, "pay_code": "1234567890",
+        "status": "UNPAID", "expired_time": 4102444800i64,
+        "instructions": [{ "title": "ATM", "steps": ["Insert <b>card</b>"] }],
+    }})
+}
+
+async fn callback(app: &Application, body: serde_json::Value) -> laravel::testing::TestResponse {
+    let raw = body.to_string();
+    app.post("/api/webhooks/tripay")
+        .header("X-Callback-Event", "payment_status")
+        .header("X-Callback-Signature", tripay_signature(raw.as_bytes()).await.unwrap())
+        .header("Content-Type", "application/json")
+        .body(raw)
+        .await
+}
+
+#[laravel::test]
+async fn an_owner_subscribes_and_pays_through_tripay(app: Application) -> laravel::Result<()> {
+    let (owner, team, plan) = setup().await?;
+    let http = client::fake().with("tripay.co.id/api-sandbox/transaction/create", transaction());
+    let base = format!("/teams/{}/billing", team.id);
+
+    app.get(&base)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_see(&format!(r#"data-plan="{}""#, plan.id));
+    app.post(format!("{base}/checkout"))
+        .acting_as(&owner)
+        .form([("plan", plan.id.to_string()), ("period", "monthly".into())])
+        .await
+        .assert_redirect();
+    let invoice = Invoice::first_where(Invoice::team_id.eq(team.id)).await?.unwrap();
+    assert_eq!(
+        (invoice.amount, invoice.status.as_str(), invoice.kind.as_str()),
+        (150_000, "unpaid", "new")
+    );
+
+    let page = format!("{base}/invoices/{}", invoice.id);
+    app.get(&page)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_see(r#"data-channel="BRIVA""#);
+    app.post(format!("{page}/pay"))
+        .acting_as(&owner)
+        .form([("method", "BRIVA")])
+        .await
+        .assert_redirect_to(&page);
+    http.assert_sent(|request| {
+        request.data()["merchant_ref"] == format!("{}-1", invoice.number) && request.data()["amount"] == "150000"
+    });
+    app.get(&page)
+        .acting_as(&owner)
+        .await
+        .assert_see("1234567890")
+        .assert_see("Insert card");
+
+    callback(
+        &app,
+        json!({ "reference": "T0001REF1", "merchant_ref": format!("{}-1", invoice.number), "status": "PAID",
+                "total_amount": 1, "fee_customer": 0 }),
+    )
+    .await
+    .assert_status(422);
+    callback(
+        &app,
+        json!({ "reference": "T0001REF1", "merchant_ref": format!("{}-1", invoice.number), "status": "PAID",
+                "total_amount": 154_250, "fee_customer": 4250 }),
+    )
+    .await
+    .assert_ok()
+    .assert_json_path("success", true);
+    let paid = Invoice::find(invoice.id).await?.unwrap();
+    assert_eq!((paid.status.as_str(), paid.total_amount), ("paid", 154_250));
+    let status = billing::status(&team).await?;
+    assert_eq!(status.state, billing::ACTIVE);
+    assert_eq!(entitlements::team_limit(&team, "team_invites").await?, 25);
+    app.assert_database_has("notifications", json!({ "user_id": owner.id, "type": "billing.paid" }))
+        .await;
+
+    app.post("/api/webhooks/tripay")
+        .header("X-Callback-Event", "payment_status")
+        .header("X-Callback-Signature", "bad")
+        .body("{}")
+        .await
+        .assert_status(401);
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_the_owner_manages_billing(app: Application) -> laravel::Result<()> {
+    let (_owner, team, _) = setup().await?;
+    let stranger = create!(User {
+        name: "Sam",
+        email: "sam@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    app.get(format!("/teams/{}/billing", team.id))
+        .acting_as(&stranger)
+        .await
+        .assert_forbidden();
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_trial_is_once_per_owner(app: Application) -> laravel::Result<()> {
+    let (owner, team, plan) = setup().await?;
+    let base = format!("/teams/{}/billing", team.id);
+    app.post(format!("{base}/trial"))
+        .acting_as(&owner)
+        .form([("plan", plan.id.to_string())])
+        .await
+        .assert_session_has("flash.success", "billing.flash.trial_started");
+    assert_eq!(billing::status(&team).await?.state, billing::TRIALING);
+    db::table("subscriptions")
+        .filter(col("team_id").eq(team.id))
+        .update(values! { ends_at: laravel::now().timestamp() - SignedDuration::from_hours(1) })
+        .await?;
+    app.post(format!("{base}/trial"))
+        .acting_as(&owner)
+        .form([("plan", plan.id.to_string())])
+        .await
+        .assert_session_has("flash.error", "billing.errors.trial_used");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_heartbeat_renews_reminds_and_ends(app: Application) -> laravel::Result<()> {
+    let (owner, team, plan) = setup().await?;
+    let now = laravel::now().timestamp();
+    create!(Subscription {
+        team_id: team.id,
+        plan_id: plan.id,
+        period: "monthly",
+        starts_at: Some(now - SignedDuration::from_hours(24 * 28)),
+        ends_at: Some(now + SignedDuration::from_hours(48))
+    })
+    .await?;
+    let result = billing::run().await?;
+    assert_eq!((result.renewals, result.reminders), (1, 1));
+    let renewal = Invoice::first_where(Invoice::team_id.eq(team.id)).await?.unwrap();
+    assert_eq!(renewal.kind, "renewal");
+    app.assert_database_has(
+        "notifications",
+        json!({ "user_id": owner.id, "type": "billing.reminder" }),
+    )
+    .await;
+    assert_eq!(billing::run().await?, billing::RunResult::default());
+
+    let ended: Timestamp = now - SignedDuration::from_hours(24 * 10);
+    db::table("subscriptions")
+        .filter(col("team_id").eq(team.id))
+        .update(values! { ends_at: ended })
+        .await?;
+    let result = billing::run().await?;
+    assert_eq!((result.expired, result.ended), (0, 1));
+    assert_eq!(billing::status(&team).await?.state, billing::FREE);
+    app.assert_database_has("notifications", json!({ "user_id": owner.id, "type": "billing.ended" }))
+        .await;
+    Ok(())
+}

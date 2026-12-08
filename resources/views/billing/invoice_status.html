@@ -1,0 +1,18 @@
+{% from "components.billing" import invoice_status_label %}
+{% set inv = invoice %}
+<ul class="list-group no-margin" id="invoice-status">
+    <li class="list-group-item">{{ t('billing.invoice.status') }} {{ invoice_status_label(inv.status, ' pull-right') }}</li>
+    <li class="list-group-item">{{ t('billing.invoice.plan') }} <span class="pull-right">{{ inv.plan_name }} · {{ t('billing.periods.' ~ inv.period) }}</span></li>
+    <li class="list-group-item">{{ t('billing.invoice.amount') }} <strong class="pull-right text-mono">{{ inv.amount }}</strong></li>
+    {% if inv.total and inv.fee != 'Rp 0' %}
+    <li class="list-group-item">{{ t('billing.invoice.fee') }} <span class="pull-right text-mono">{{ inv.fee }}</span></li>
+    <li class="list-group-item">{{ t('billing.invoice.total') }} <strong class="pull-right text-mono">{{ inv.total }}</strong></li>
+    {% endif %}
+    <li class="list-group-item">{{ t('billing.invoice.created') }} <span class="pull-right text-mono">{{ inv.created_at|date('%d-%m-%Y', tz=tz) }}</span></li>
+    {% if inv.status == 'paid' %}
+    <li class="list-group-item">{{ t('billing.invoice.paid') }} <span class="pull-right text-mono">{{ inv.paid_at|date('%d-%m-%Y %H:%M', tz=tz) }}</span></li>
+    {% if inv.method %}<li class="list-group-item">{{ t('billing.invoice.method') }} <span class="pull-right">{{ inv.method }}</span></li>{% endif %}
+    {% elif inv.due_at %}
+    <li class="list-group-item">{{ t('billing.invoice.due') }} <span class="pull-right text-mono">{{ inv.due_at|date('%d-%m-%Y %H:%M', tz=tz) }}</span></li>
+    {% endif %}
+</ul>

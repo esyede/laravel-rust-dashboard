@@ -10,6 +10,10 @@ pub struct Site {
     /// The login form's timing check; tests and load tests turn it off.
     #[env("BOT_CHECKS", default = true)]
     pub bot_checks: bool,
+
+    /// Points TriPay calls elsewhere (a local mock); empty = by mode.
+    #[env("TRIPAY_BASE_URL", default = "")]
+    pub tripay_base_url: String,
 }
 
 /// Environment fallbacks of settings the admin panel has no value for yet

@@ -1,0 +1,120 @@
+{% extends "layouts.app" %}
+{% from "components.lists" import filter_bar, filter_select, pager as list_pager, empty_state %}
+{% from "components.billing" import state_label, invoice_table %}
+{% block title %}{{ t('billing.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('billing.title') }} <small>{{ t('billing.subtitle') }}</small>{% endblock %}
+{% block content %}
+{% set s = current %}
+{% set base = '/teams/' ~ team.id ~ '/billing' %}
+<div class="box box-primary" data-billing-state="{{ s.state }}">
+    <div class="box-body billing-current">
+        <div>
+            <span class="text-muted">{{ t('billing.current_plan') }}</span>
+            <h3 class="billing-plan-name">{{ s.plan_name or t('billing.free') }} {% if s.state != 'free' %}{{ state_label(s.state) }}{% endif %}</h3>
+            <p class="text-muted no-margin">
+                {% set ends = s.ends_at|date('%d-%m-%Y', tz=tz) if s.ends_at else '' %}
+                {% if s.state == 'trialing' %}{{ t('billing.trial_until', date=ends) }}
+                {% elif s.state == 'active' %}{% if s.cancel_at_period_end %}{{ t('billing.ends_on', date=ends) }}{% else %}{{ t('billing.renews_on', date=ends, period=t('billing.periods.' ~ s.period)) }}{% endif %}
+                {% elif s.state == 'grace' %}{{ t('billing.grace_until', date=s.grace_ends_at|date('%d-%m-%Y', tz=tz)) }}
+                {% else %}{{ t('billing.free_desc') }}{% endif %}
+            </p>
+            {% if s.next_plan %}<p class="text-muted no-margin"><i class="fa fa-info-circle"></i> {{ t('billing.next_plan', plan=s.next_plan, date=ends) }}</p>{% endif %}
+        </div>
+        <div class="billing-current-actions">
+            {% if s.open %}<a href="{{ s.open.url }}" class="btn btn-primary"><i class="fa fa-credit-card"></i> {{ t('billing.pay_open', amount=s.open.amount) }}</a>{% endif %}
+            {% if s.state in ['active', 'grace'] %}
+            {% if s.cancel_at_period_end %}
+            <form method="post" action="{{ base }}/resume" class="inline-form">
+                {{ csrf_field() }}
+                <button type="submit" class="btn btn-default"><i class="fa fa-refresh"></i> {{ t('billing.resume') }}</button>
+            </form>
+            {% else %}
+            <form method="post" action="{{ base }}/cancel" class="inline-form" hx-confirm="{{ t('billing.cancel_confirm') }}" data-confirm-title="{{ t('billing.cancel') }}" data-confirm-label="{{ t('billing.cancel_action') }}" hx-disinherit="*">
+                {{ csrf_field() }}
+                <button type="submit" class="btn btn-default">{{ t('billing.cancel') }}</button>
+            </form>
+            {% endif %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="box">
+    <div class="box-header with-border">
+        <h3 class="box-title">{{ t('billing.plans_title') }}</h3>
+        <p class="text-muted" style="margin:4px 0 0">{{ t('billing.plans_subtitle') }}</p>
+        <div class="box-tools">
+            <div class="btn-group btn-group-sm" role="group" aria-label="{{ t('billing.period') }}">
+                <a href="{{ base }}" class="btn btn-default{% if period == 'monthly' %} active{% endif %}">{{ t('billing.periods.monthly') }}</a>
+                <a href="{{ base }}?period=yearly" class="btn btn-default{% if period == 'yearly' %} active{% endif %}">{{ t('billing.periods.yearly') }}</a>
+            </div>
+        </div>
+    </div>
+    <div class="box-body">
+        {% if not plans %}
+        {{ empty_state('credit-card', t('billing.no_plans')) }}
+        {% else %}
+        <div class="row row-equal plan-cards">
+            {% for plan in plans %}
+            <div class="col-lg-4 col-sm-6">
+                <div class="box plan-card{% if plan.current %} box-primary{% endif %}" data-plan="{{ plan.id }}">
+                    <div class="box-body">
+                        <h4 class="plan-name">{{ plan.name }}</h4>
+                        {% if plan.price_label %}<p class="plan-price"><strong>{{ plan.price_label }}</strong> <span class="text-muted">/ {{ t('billing.per.' ~ plan.period) }}</span></p>
+                        {% else %}<p class="plan-price text-muted">{{ t('billing.not_sold_period') }}</p>{% endif %}
+                        {% if plan.description %}<p class="text-muted">{{ plan.description }}</p>{% endif %}
+                        <ul class="plain-list checklist plan-features">
+                            {% for key, value in plan.limits|items %}<li><i class="fa fa-check text-success"></i> {{ t('billing.limits.' ~ key, n=value) }}</li>{% endfor %}
+                            {% for key, value in plan.allows|items %}
+                            <li>{% if value %}<i class="fa fa-check text-success"></i> {{ t('billing.allows.' ~ key) }}{% else %}<span class="text-muted"><i class="fa fa-times"></i> {{ t('billing.allows.' ~ key) }}</span>{% endif %}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                    <div class="box-footer plan-actions">
+                        {% if plan.current %}
+                        <span class="btn btn-default btn-block disabled">{{ t('billing.current') }}</span>
+                        {% elif plan.price_label %}
+                        <form method="post" action="{{ base }}/checkout">
+                            {{ csrf_field() }}
+                            <input type="hidden" name="plan" value="{{ plan.id }}">
+                            <input type="hidden" name="period" value="{{ plan.period }}">
+                            <button type="submit" class="btn btn-primary btn-block">{{ t('billing.switch_at_renewal') if plan.downgrade else t('billing.choose') }}</button>
+                        </form>
+                        {% endif %}
+                        {% if plan.can_trial %}
+                        <form method="post" action="{{ base }}/trial">
+                            {{ csrf_field() }}
+                            <input type="hidden" name="plan" value="{{ plan.id }}">
+                            <button type="submit" class="btn btn-link btn-block">{{ t('billing.try') }}</button>
+                        </form>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<div id="invoices"></div>
+<div class="box">
+    <div class="box-header with-border">
+        <h3 class="box-title">{{ t('billing.invoices_title') }}</h3>
+        {% call filter_bar(base, active, per_page) %}
+            {% if period == 'yearly' %}<input type="hidden" name="period" value="yearly">{% endif %}
+            {{ filter_select('invoice_status', t('billing.invoice.status'), [
+                ['', t('billing.admin.status_all')],
+                ['unpaid', t('billing.invoice.statuses.unpaid')],
+                ['paid', t('billing.invoice.statuses.paid')],
+                ['expired', t('billing.invoice.statuses.expired')],
+                ['canceled', t('billing.invoice.statuses.canceled')],
+            ], filters.invoice_status or '') }}
+        {% endcall %}
+    </div>
+    <div class="box-body no-padding">
+        {% if not invoices %}{{ empty_state('file-text-o', t('billing.no_invoices')) }}{% else %}{{ invoice_table(invoices) }}{% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager) }}</div>
+</div>
+{% endblock %}

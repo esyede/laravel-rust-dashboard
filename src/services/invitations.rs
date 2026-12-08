@@ -5,6 +5,7 @@ use laravel::model::{create, update};
 
 use crate::models::{Team, TeamInvitation, TeamUser, User};
 use crate::services::auth::{generate_token, hash_token, normalize_email};
+use crate::services::entitlements;
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
 use crate::services::team::{self, Permissions, ROLE_EDITOR};
@@ -47,8 +48,8 @@ async fn ttl() -> laravel::Result<std::time::Duration> {
     Ok(std::time::Duration::from_secs(days * 24 * 60 * 60))
 }
 
-async fn invite_limit() -> laravel::Result<i64> {
-    Ok(Settings::load().await?.int("limits.team_invites"))
+async fn invite_limit(team: &Team) -> laravel::Result<i64> {
+    entitlements::team_limit(team, entitlements::LIMIT_TEAM_INVITES).await
 }
 
 /// Accepted non-owner members plus live pending invitations (I4).
@@ -82,7 +83,7 @@ pub async fn find_by_token(raw: &str) -> laravel::Result<Option<TeamInvitation>>
 
 /// Stores an invitation and returns the raw token for the link.
 pub async fn invite(actor: &User, actor_role: &str, team: &Team, email: &str, role: &str) -> Outcome<String> {
-    if !Permissions::of(actor_role).manage_members || !Settings::load().await?.feature("invitations") {
+    if !Permissions::of(actor_role).manage_members || !entitlements::team_allows(team, "invitations").await? {
         return Ok(Err(InvitationError::Forbidden));
     }
     let Some(role) = team::normalize_role(role) else {
@@ -104,7 +105,7 @@ pub async fn invite(actor: &User, actor_role: &str, team: &Team, email: &str, ro
 
     let (raw, hash) = generate_token();
     let expires_at = laravel::now() + ttl().await?;
-    let limit = invite_limit().await?;
+    let limit = invite_limit(team).await?;
     let created = db::transaction(async |_tx| {
         let duplicate = TeamInvitation::query()
             .filter(
@@ -160,7 +161,7 @@ pub async fn resend(
     if !team::can_assign_role(actor_role, &invitation.role) {
         return Ok(Err(InvitationError::Forbidden));
     }
-    if expired(&invitation) && slots_used(team).await? >= invite_limit().await? {
+    if expired(&invitation) && slots_used(team).await? >= invite_limit(team).await? {
         return Ok(Err(InvitationError::MemberLimit));
     }
     let (raw, hash) = generate_token();
@@ -246,7 +247,7 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
         return Ok(Err(InvitationError::HasTeam));
     }
     let role = team::normalize_role(&invitation.role).unwrap_or(ROLE_EDITOR);
-    let limit = invite_limit().await?;
+    let limit = invite_limit(&team).await?;
 
     let joined = db::transaction(async |_tx| {
         let claimed = update!(TeamInvitation::query().filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null()) {

@@ -1,18 +1,42 @@
-//! What a team may use and how much (PRD D24, Go `entitlements.go`). The
-//! answers are the admin's: `limits.<key>` settings for limits and the
-//! feature switches for capabilities. A feature switched off globally is off
-//! for every team.
+//! What a team may use and how much (PRD D24, Go `entitlements.go`). While
+//! billing is on, the team's plan answers first; keys it leaves out fall
+//! back to the admin's `limits.<key>` settings and feature switches. A
+//! feature switched off globally is off for every team.
 
 use crate::models::Team;
-use crate::services::settings::Settings;
+use crate::services::settings::{self, Settings};
+use crate::services::{billing, plans};
 
 /// Invited seats besides the owner.
 pub const LIMIT_TEAM_INVITES: &str = "team_invites";
 
-pub async fn team_limit(_team: &Team, key: &str) -> laravel::Result<i64> {
+/// Capabilities a plan can grant or withhold.
+pub const TEAM_CAPABILITIES: [&str; 2] = ["invitations", "api"];
+
+async fn plan_entitlements(team: &Team) -> laravel::Result<Option<plans::Entitlements>> {
+    if !Settings::load().await?.feature("billing") {
+        return Ok(None);
+    }
+    Ok(Some(plans::entitlements(billing::status(team).await?.plan.as_ref())))
+}
+
+pub async fn team_limit(team: &Team, key: &str) -> laravel::Result<i64> {
+    if let Some(value) = plan_entitlements(team)
+        .await?
+        .and_then(|plan| plan.limits.get(key).copied())
+    {
+        return Ok(value);
+    }
     Ok(Settings::load().await?.int(&format!("limits.{key}")))
 }
 
-pub async fn team_allows(_team: &Team, key: &str) -> laravel::Result<bool> {
-    Ok(Settings::load().await?.feature(key))
+pub async fn team_allows(team: &Team, key: &str) -> laravel::Result<bool> {
+    let settings = Settings::load().await?;
+    if settings::feature_spec(key).is_some() && !settings.feature(key) {
+        return Ok(false);
+    }
+    Ok(plan_entitlements(team)
+        .await?
+        .and_then(|plan| plan.allows.get(key).copied())
+        .unwrap_or(true))
 }

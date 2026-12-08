@@ -1,0 +1,33 @@
+//! `POST /teams/{team}/billing/invoices/{invoice}/pay`: opens a gateway
+//! payment through the chosen method.
+
+use laravel::auth::Authenticated;
+use laravel::prelude::*;
+use laravel::validation::ValidRequest;
+
+use super::billing::{flash_error, owned_team};
+use super::invoices::find;
+use crate::models::User;
+use crate::services::billing;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Method {
+    method: Option<String>,
+}
+
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Params((team_id, invoice_id)): Params<(u64, u64)>,
+    input: ValidRequest<Method>,
+) -> laravel::Result<Response> {
+    let (method, request) = input.into_parts();
+    let team = owned_team(&user, team_id).await?;
+    let invoice = find(&team, invoice_id).await?;
+    let code = method.method.unwrap_or_default();
+    if let Err(error) = billing::pay(&user, &team, &invoice, &code).await? {
+        tracing::error!(invoice = %invoice.number, ?error, "billing pay");
+        flash_error(&request, error)?;
+    }
+    Ok(Redirect::to(billing::invoice_path(team.id, invoice.id)).into_response())
+}

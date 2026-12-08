@@ -1,0 +1,88 @@
+{% extends "layouts.app" %}
+{% set inv = invoice %}
+{% block title %}{{ inv.number }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ inv.number }}
+<a href="/teams/{{ team.id }}/billing" class="btn btn-default btn-sm pull-right"><i class="fa fa-arrow-left"></i> {{ t('billing.back') }}</a>{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-lg-4 col-lg-push-8">
+        <div class="box">
+            <div class="box-header with-border"><h3 class="box-title">{{ t('billing.invoice.details') }}</h3></div>
+            <div class="box-body no-padding">{% include "billing.invoice_status" %}</div>
+        </div>
+        {% if inv.status == 'unpaid' %}
+        <form method="post" action="{{ inv.url }}/cancel" hx-confirm="{{ t('billing.invoice.cancel_confirm') }}" data-confirm-title="{{ t('billing.invoice.cancel') }}" data-confirm-label="{{ t('billing.invoice.cancel') }}" hx-disinherit="*">
+            {{ csrf_field() }}
+            <button type="submit" class="btn btn-link text-danger">{{ t('billing.invoice.cancel') }}</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="col-lg-8 col-lg-pull-4">
+        {% if inv.status == 'paid' %}
+        <div class="callout callout-success"><h4><i class="fa fa-check-circle"></i> {{ t('billing.invoice.paid_title') }}</h4><p>{{ t('billing.invoice.paid_body') }}</p></div>
+        {% elif inv.status != 'unpaid' %}
+        <div class="callout callout-warning"><p>{{ t('billing.invoice.closed_' ~ inv.status) }}</p></div>
+        {% elif choosing %}
+        <form method="post" action="{{ inv.url }}/pay">
+            {{ csrf_field() }}
+            <div class="box">
+                <div class="box-header with-border">
+                    <h3 class="box-title">{{ t('billing.invoice.choose_title') }}</h3>
+                    <p class="text-muted" style="margin:4px 0 0">{{ t('billing.invoice.choose_subtitle') }}</p>
+                </div>
+                <div class="box-body">
+                    {% if channels_error %}<div class="callout callout-danger"><p>{{ t('billing.errors.gateway') }}</p></div>
+                    {% elif not channels %}<p class="text-muted">{{ t('billing.invoice.no_channels') }}</p>{% endif %}
+                    {% for group in groups %}
+                    <h5 class="channel-group">{{ group }}</h5>
+                    <div class="channel-grid">
+                        {% for channel in channels if channel.group == group %}
+                        <label class="channel-option" data-channel="{{ channel.code }}">
+                            <input type="radio" name="method" value="{{ channel.code }}" required>
+                            {% if channel.icon %}<img src="{{ channel.icon }}" alt="" loading="lazy">{% endif %}
+                            <span><strong>{{ channel.name }}</strong>{% if channel.fee %} <small class="text-muted">{{ t('billing.invoice.channel_fee', fee=channel.fee) }}</small>{% endif %}</span>
+                        </label>
+                        {% endfor %}
+                    </div>
+                    {% endfor %}
+                </div>
+                <div class="box-footer"><button type="submit" class="btn btn-primary"{% if not channels %} disabled{% endif %}><i class="fa fa-credit-card"></i> {{ t('billing.invoice.pay') }}</button></div>
+            </div>
+        </form>
+        {% else %}
+        <div hx-get="{{ inv.url }}?part=status" hx-trigger="every 10s" hx-target="#invoice-status" hx-swap="outerHTML" hx-disinherit="*" data-invoice-poll></div>
+        <div class="box">
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('billing.invoice.pay_with', method=inv.method or '') }}</h3>
+                <p class="text-muted" style="margin:4px 0 0">{{ t('billing.invoice.pay_before', date=inv.tx_expires_at|date('%d-%m-%Y %H:%M', tz=tz) if inv.tx_expires_at else '') }}</p>
+                <div class="box-tools"><a href="{{ inv.url }}?change=1" class="btn btn-default btn-xs">{{ t('billing.invoice.change_method') }}</a></div>
+            </div>
+            <div class="box-body">
+                <div class="pay-summary">
+                    <div>
+                        <span class="text-muted">{{ t('billing.invoice.total') }}</span>
+                        <p class="pay-amount text-mono">{{ inv.total or inv.amount }}</p>
+                    </div>
+                    {% if inv.pay_code %}
+                    <div>
+                        <span class="text-muted">{{ t('billing.invoice.pay_code') }}</span>
+                        <p class="pay-code text-mono" x-data>{{ inv.pay_code }}
+                            <button type="button" class="btn btn-default btn-xs" x-on:click='navigator.clipboard.writeText({{ inv.pay_code|tojson }})' title="{{ t('billing.invoice.copy') }}" aria-label="{{ t('billing.invoice.copy') }}"><i class="fa fa-copy"></i></button>
+                        </p>
+                    </div>
+                    {% endif %}
+                </div>
+                {% if inv.qr_url %}<div class="pay-qr"><img src="{{ inv.qr_url }}" alt="{{ t('billing.invoice.qr') }}" data-skeleton></div>{% endif %}
+                {% if inv.checkout_url %}<p><a href="{{ inv.checkout_url }}" class="btn btn-primary" target="_blank" rel="noopener" hx-boost="false"><i class="fa fa-external-link"></i> {{ t('billing.invoice.open_checkout') }}</a></p>{% endif %}
+                {% for block in instructions %}
+                <details class="pay-steps"{% if loop.first %} open{% endif %}>
+                    <summary>{{ block.title }}</summary>
+                    <ol>{% for step in block.steps %}<li>{{ step }}</li>{% endfor %}</ol>
+                </details>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

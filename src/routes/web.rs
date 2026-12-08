@@ -7,9 +7,10 @@ use crate::http::middleware::{
 };
 
 use crate::http::handlers::{
-    api_tokens, auth, content_images, dashboard, data_exports, device_revocations, device_sign_outs, devices,
-    email_changes, impersonations, invitation_acceptances, invitation_declines, invitation_links, invitation_resends,
-    invitations, kyc, legal, locale, members, news, notification_bulk_reads, notification_reads, notifications,
+    api_tokens, auth, billing, billing_checkouts, billing_renewals, billing_trials, content_images, dashboard,
+    data_exports, device_revocations, device_sign_outs, devices, email_changes, impersonations, invitation_acceptances,
+    invitation_declines, invitation_links, invitation_resends, invitations, invoice_cancellations, invoice_payments,
+    invoices, kyc, legal, locale, members, news, notification_bulk_reads, notification_reads, notifications,
     onboarding, passkey_challenges, profile, received_invitations, team_activities, teams, two_factor_challenges,
     two_factor_settings,
 };
@@ -99,6 +100,19 @@ pub fn routes(route: &mut Router) {
         route
             .get("/settings/export", data_exports::show)
             .middleware(feature("data_export"));
+        route.middleware(feature("billing")).group(|route| {
+            route.get("/teams/{team}/billing", billing::show);
+            route.post("/teams/{team}/billing/trial", billing_trials::store);
+            route.post("/teams/{team}/billing/checkout", billing_checkouts::store);
+            route.post("/teams/{team}/billing/cancel", billing_renewals::destroy);
+            route.post("/teams/{team}/billing/resume", billing_renewals::store);
+            route.get("/teams/{team}/billing/invoices/{invoice}", invoices::show);
+            route.post("/teams/{team}/billing/invoices/{invoice}/pay", invoice_payments::store);
+            route.post(
+                "/teams/{team}/billing/invoices/{invoice}/cancel",
+                invoice_cancellations::store,
+            );
+        });
         route.middleware(feature("news")).group(|route| {
             route.get("/news", news::index);
             route.get("/news/{news}", news::show);
