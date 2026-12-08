@@ -40,6 +40,14 @@ async fn the_export_holds_only_my_data(app: Application) -> laravel::Result<()> 
     assert_eq!(bundle["profile"]["email"], "me@example.com");
     assert_eq!(bundle["notifications"].as_array().map(Vec::len), Some(1));
     assert!(bundle["consents"]["terms_accepted_at"].is_string());
+    assert!(bundle["passkeys"].is_array());
+    assert_eq!(bundle["profile"]["timezone"], "UTC", "the zone it follows, by name");
+    let created = bundle["profile"]["created_at"].as_str().unwrap_or_default();
+    assert!(created.ends_with('Z') && created.contains('T'), "RFC 3339: {created}");
+    assert!(
+        bundle["notifications"][0].get("user_id").is_none(),
+        "only the export's fields"
+    );
     Ok(())
 }
 

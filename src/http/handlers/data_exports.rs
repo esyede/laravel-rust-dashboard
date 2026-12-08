@@ -7,7 +7,7 @@ use crate::models::User;
 use crate::services::{accounts, activity};
 
 pub async fn show(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Download> {
-    activity::log(&request, user.id, activity::Entry::user("user.exported", user.id)).await;
     let bundle = serde_json::to_vec_pretty(&accounts::export(&user).await?)?;
+    activity::log(&request, user.id, activity::Entry::user("user.exported", user.id)).await;
     Ok(Download::new("user-data.json", bundle))
 }

@@ -4,7 +4,11 @@ use laravel::db;
 use laravel::model::update;
 use serde_json::{Value, json};
 
-use crate::models::{ActivityLog, ApiToken, Notification, Team, TeamInvitation, TeamUser, User};
+use laravel::time::Timestamp;
+
+use crate::models::{ActivityLog, ApiToken, Notification, Passkey, Team, TeamInvitation, TeamUser, User};
+use crate::services::settings::Settings;
+use crate::support::timezones;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AccountError {
@@ -12,8 +16,24 @@ pub enum AccountError {
     OwnsTeams,
 }
 
+/// A stored time in the member's zone as RFC 3339; null when unset (Go
+/// `support.ExportTime`).
+pub fn export_time(zone: &str, at: impl Into<Option<Timestamp>>) -> Value {
+    let Some(at) = at.into() else {
+        return Value::Null;
+    };
+    match at.in_tz(zone) {
+        Ok(local) if local.offset().seconds() == 0 => local.strftime("%Y-%m-%dT%H:%M:%SZ").to_string().into(),
+        Ok(local) => local.strftime("%Y-%m-%dT%H:%M:%S%:z").to_string().into(),
+        Err(_) => at.to_string().into(),
+    }
+}
+
 /// Everything stored about the member, and nothing about anyone else.
+/// Times are written in the member's own display zone.
 pub async fn export(user: &User) -> laravel::Result<Value> {
+    let zone = timezones::display_zone(&user.timezone, &Settings::load().await?.string("app.display_timezone"));
+    let at = |time: Option<Timestamp>| export_time(&zone, time);
     let mut memberships = Vec::new();
     for membership in TeamUser::query()
         .filter(TeamUser::user_id.eq(user.id))
@@ -26,7 +46,7 @@ pub async fn export(user: &User) -> laravel::Result<Value> {
                 "team_id": team.id,
                 "team_name": team.name,
                 "role": membership.role,
-                "joined_at": membership.created_at,
+                "joined_at": at(Some(membership.created_at)),
             }));
         }
     }
@@ -39,15 +59,26 @@ pub async fn export(user: &User) -> laravel::Result<Value> {
         .map(|i| {
             json!({
                 "team_id": i.team_id, "email": i.email, "role": i.role, "invited_by": i.invited_by,
-                "expires_at": i.expires_at, "accepted_at": i.accepted_at, "created_at": i.created_at,
+                "expires_at": at(i.expires_at.into()), "accepted_at": at(i.accepted_at),
+                "created_at": at(i.created_at.into()),
             })
         })
         .collect();
-    let notifications = Notification::query()
+    let notifications: Vec<Value> = Notification::query()
         .filter(Notification::user_id.eq(user.id))
         .order_by(Notification::id.desc())
         .get()
-        .await?;
+        .await?
+        .into_iter()
+        .map(|n| {
+            json!({
+                "id": n.id, "type": n.kind, "title": n.title, "body": n.body, "data": n.data,
+                "read_at": at(n.read_at), "created_at": at(Some(n.created_at)),
+            })
+        })
+        .collect();
+    // Metadata only: token hashes and passkey public keys stay in the
+    // database (I5, I17).
     let api_tokens: Vec<Value> = ApiToken::query()
         .filter(ApiToken::user_id.eq(user.id))
         .order_by(ApiToken::id.desc())
@@ -56,31 +87,55 @@ pub async fn export(user: &User) -> laravel::Result<Value> {
         .into_iter()
         .map(|t| {
             json!({
-                "id": t.id, "team_id": t.team_id, "name": t.name, "last_used_at": t.last_used_at,
-                "expires_at": t.expires_at, "revoked_at": t.revoked_at, "created_at": t.created_at,
+                "id": t.id, "team_id": t.team_id, "name": t.name, "last_used_at": at(t.last_used_at),
+                "expires_at": at(t.expires_at), "revoked_at": at(t.revoked_at),
+                "created_at": at(t.created_at.into()),
             })
         })
         .collect();
-    let activity_logs = ActivityLog::query()
+    let passkeys: Vec<Value> = Passkey::query()
+        .filter(Passkey::user_id.eq(user.id))
+        .order_by(Passkey::id)
+        .get()
+        .await?
+        .into_iter()
+        .map(|p| {
+            json!({
+                "id": p.id, "name": p.name, "last_used_at": at(p.last_used_at),
+                "created_at": at(Some(p.created_at)),
+            })
+        })
+        .collect();
+    let activity_logs: Vec<Value> = ActivityLog::query()
         .filter(ActivityLog::actor_type.eq("user") & ActivityLog::actor_id.eq(user.id))
         .order_by(ActivityLog::id.desc())
         .get()
-        .await?;
+        .await?
+        .into_iter()
+        .map(|row| {
+            json!({
+                "id": row.id, "action": row.action, "subject_type": row.subject_type,
+                "subject_id": row.subject_id, "team_id": row.team_id, "properties": row.properties,
+                "ip": row.ip, "user_agent": row.user_agent, "created_at": at(Some(row.created_at)),
+            })
+        })
+        .collect();
 
     Ok(json!({
         "profile": {
             "id": user.id, "name": user.name, "email": user.email, "locale": user.locale,
-            "timezone": user.timezone, "current_team_id": user.current_team_id,
-            "email_verified_at": user.email_verified_at, "last_login_at": user.last_login_at,
-            "created_at": user.created_at, "updated_at": user.updated_at,
+            "timezone": zone, "current_team_id": user.current_team_id,
+            "email_verified_at": at(user.email_verified_at), "last_login_at": at(user.last_login_at),
+            "created_at": at(user.created_at.into()), "updated_at": at(user.updated_at.into()),
         },
-        "consents": { "terms_accepted_at": user.terms_accepted_at },
+        "consents": { "terms_accepted_at": at(user.terms_accepted_at) },
+        "kyc": crate::services::kyc::export_rows(user, &zone).await?,
         "memberships": memberships,
         "invitations": invitations,
         "notifications": notifications,
         "api_tokens": api_tokens,
+        "passkeys": passkeys,
         "activity_logs": activity_logs,
-        "kyc": crate::services::kyc::export_rows(user).await?,
     }))
 }
 

@@ -197,7 +197,8 @@ pub async fn delete_for_user(user: &User) -> laravel::Result<()> {
 }
 
 /// The member's KYC history for the data export (no images).
-pub async fn export_rows(user: &User) -> laravel::Result<Vec<Value>> {
+pub async fn export_rows(user: &User, zone: &str) -> laravel::Result<Vec<Value>> {
+    let at = |time| crate::services::accounts::export_time(zone, time);
     Ok(KycSubmission::query()
         .filter(KycSubmission::user_id.eq(user.id))
         .order_by(KycSubmission::id.desc())
@@ -207,7 +208,7 @@ pub async fn export_rows(user: &User) -> laravel::Result<Vec<Value>> {
         .map(|row| {
             json!({
                 "status": row.status, "rejection_reason": row.rejection_reason,
-                "submitted_at": row.created_at, "reviewed_at": row.reviewed_at,
+                "submitted_at": at(Some(row.created_at)), "reviewed_at": at(row.reviewed_at),
             })
         })
         .collect())
