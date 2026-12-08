@@ -18,6 +18,10 @@ pub struct Site {
     /// When the scheduler backs up (a cron line, the app's timezone).
     #[env("BACKUP_SCHEDULE", default = "30 2 * * *")]
     pub backup_schedule: String,
+
+    /// When the scheduler prunes old rows (a cron line).
+    #[env("PRUNE_SCHEDULE", default = "0 3 * * *")]
+    pub prune_schedule: String,
 }
 
 /// Environment fallbacks of settings the admin panel has no value for yet

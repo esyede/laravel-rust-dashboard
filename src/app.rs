@@ -16,6 +16,7 @@ pub fn configure() -> ApplicationBuilder {
         })
         .with_config(|config, _| {
             config.mail.add_mailer("dev", MailerConfig::custom("dev"));
+            config.mail.add_mailer("smtp", MailerConfig::custom("smtp"));
         })
         .with_services(|app| {
             app.mail().extend("dev", async |_app, _mailer| {
@@ -23,6 +24,8 @@ pub fn configure() -> ApplicationBuilder {
                     dir: laravel::config().app.storage_path("mail"),
                 })
             });
+            app.mail()
+                .extend("smtp", async |_app, _mailer| Ok(crate::mail::SmtpTransport));
         })
         .with_views(|views, _| {
             views.minijinja(crate::support::view::register);

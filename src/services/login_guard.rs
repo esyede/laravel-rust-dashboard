@@ -6,7 +6,6 @@ use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit, TooManyAttempts};
 
 use crate::config::site::Site;
-use crate::models::MailSuppression;
 use crate::services::settings::Settings;
 
 /// The hidden trap field: people never fill it, form-filling bots do.
@@ -87,8 +86,5 @@ pub async fn take_login_mail(settings: &Settings) -> bool {
 
 /// Addresses that bounced before get no mail (and spend no budget).
 pub async fn suppressed(email: &str) -> laravel::Result<bool> {
-    MailSuppression::query()
-        .filter(MailSuppression::email.eq(email))
-        .exists()
-        .await
+    crate::services::mail_suppressions::suppressed(email).await
 }

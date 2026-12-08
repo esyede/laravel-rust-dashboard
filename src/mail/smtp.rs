@@ -1,0 +1,121 @@
+//! The "smtp" mailer (Go `jobs/smtp.go`): the connection comes from the
+//! panel's Mail settings at each send, so a change saved there applies to
+//! the next mail in the web process and the queue worker alike. Port 465
+//! speaks TLS from the start; others upgrade with STARTTLS when offered. A
+//! final refusal of an address suppresses it.
+
+use std::time::Duration;
+
+use laravel::mail::{Email, SentMessage, Transport};
+use lettre::message::{Mailbox, header::ContentType};
+use lettre::transport::smtp::authentication::{Credentials, Mechanism};
+use lettre::transport::smtp::client::{Tls, TlsParameters};
+use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+
+use crate::services::mail_suppressions;
+use crate::services::settings::Settings;
+
+const SEND_TIMEOUT: Duration = Duration::from_secs(60);
+
+pub struct SmtpTransport;
+
+impl Transport for SmtpTransport {
+    async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
+        let settings = Settings::load().await?;
+        let host = settings.string("mail.host");
+        let port = u16::try_from(settings.int("mail.port")).unwrap_or(25);
+        let from = Mailbox::new(
+            Some(settings.string("mail.from_name")).filter(|name| !name.is_empty()),
+            settings
+                .string("mail.from_address")
+                .parse()
+                .map_err(|error| laravel::Error::msg(format!("mail.from_address: {error}")))?,
+        );
+        let mut transport = if port == 465 {
+            AsyncSmtpTransport::<Tokio1Executor>::relay(&host).map_err(smtp_error)?
+        } else {
+            let tls = TlsParameters::new(host.clone()).map_err(smtp_error)?;
+            AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host).tls(Tls::Opportunistic(tls))
+        }
+        .port(port)
+        .timeout(Some(SEND_TIMEOUT))
+        .hello_name(lettre::transport::smtp::extension::ClientId::Domain("localhost".into()));
+        let username = settings.string("mail.username");
+        if !username.is_empty() {
+            transport = transport
+                .credentials(Credentials::new(username, settings.string("mail.password")))
+                .authentication(vec![Mechanism::Plain, Mechanism::Login]);
+        }
+        let transport = transport.build();
+
+        // A retry after a final refusal finds the address suppressed and
+        // stops there instead of bouncing again.
+        let mut recipients = Vec::new();
+        for to in email.to() {
+            if !mail_suppressions::suppressed(to.email()).await? {
+                recipients.push(to.email());
+            }
+        }
+        if recipients.is_empty() {
+            tracing::info!("mail not sent: every recipient is suppressed");
+            return Ok(SentMessage::default());
+        }
+        let mut message = Message::builder().from(from).subject(email.subject());
+        for to in &recipients {
+            message = message.to(to
+                .parse()
+                .map_err(|error| laravel::Error::msg(format!("recipient {to}: {error}")))?);
+        }
+        let message = message
+            .header(ContentType::TEXT_HTML)
+            .body(email.html().unwrap_or_default().to_string())
+            .map_err(|error| laravel::Error::msg(format!("mail: {error}")))?;
+
+        match transport.send(message).await {
+            Ok(response) => Ok(SentMessage::new(response.message().collect::<Vec<_>>().join(" "))),
+            Err(error) => {
+                if let Some(reason) = rejection(&error) {
+                    for to in &recipients {
+                        if let Err(error) = mail_suppressions::add(to, &reason).await {
+                            tracing::error!("mail suppression: {error}");
+                        }
+                    }
+                    return Err(laravel::Error::msg(format!(
+                        "smtp: {} rejected: {reason}",
+                        recipients.join(", ")
+                    )));
+                }
+                Err(smtp_error(error))
+            }
+        }
+    }
+}
+
+fn smtp_error(error: lettre::transport::smtp::Error) -> laravel::Error {
+    laravel::Error::msg(format!("smtp: {error}"))
+}
+
+/// A mail server's final "no" to an address: 550, 551 or 553 say the
+/// mailbox is unknown or unusable, unless the enhanced status puts the blame
+/// elsewhere (5.7.x is policy: the sender is blocked, the address is fine).
+/// Temporary (4xx) and other errors are retried.
+fn rejection(error: &lettre::transport::smtp::Error) -> Option<String> {
+    if !error.is_permanent() {
+        return None;
+    }
+    let code = error.status()?;
+    let code = u16::from(code);
+    if ![550, 551, 553].contains(&code) {
+        return None;
+    }
+    let text = error.to_string();
+    let message = text
+        .rsplit_once(": ")
+        .map_or(text.as_str(), |(_, message)| message)
+        .trim()
+        .to_string();
+    if message.starts_with("5.") && !message.starts_with("5.1.") {
+        return None;
+    }
+    Some(format!("{code} {message}"))
+}

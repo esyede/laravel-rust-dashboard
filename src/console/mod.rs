@@ -2,6 +2,8 @@ mod admin_create;
 mod backups;
 mod billing_run;
 mod news_notify;
+mod prune;
+mod rotate_key;
 
 use laravel::config::Config;
 use laravel::schedule::{self, Schedule};
@@ -17,6 +19,13 @@ fn schedule(schedule: &mut Schedule, config: &Config) {
         .command("billing:run")
         .every_five_minutes()
         .without_overlapping();
-    let backup_at = &config.section::<Site>().backup_schedule;
-    schedule.command("app:backup").cron(backup_at).without_overlapping();
+    let site = config.section::<Site>();
+    schedule
+        .command("app:prune")
+        .cron(&site.prune_schedule)
+        .without_overlapping();
+    schedule
+        .command("app:backup")
+        .cron(&site.backup_schedule)
+        .without_overlapping();
 }

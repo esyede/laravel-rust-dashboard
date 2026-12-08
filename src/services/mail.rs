@@ -99,6 +99,12 @@ pub fn render(key: &str, locale: &str, app_name: &str, data: &[(&str, String)]) 
 
 /// Renders now (template errors fail fast) and queues the delivery.
 pub async fn send(key: &str, locale: &str, to: &str, data: &[(&str, String)]) -> laravel::Result<()> {
+    // The mail server refused this address for good: sending again only
+    // bounces.
+    if crate::services::mail_suppressions::suppressed(to).await? {
+        tracing::info!("mail {key} not sent: {to} is suppressed");
+        return Ok(());
+    }
     let app_name = Settings::load().await?.string("app.name");
     let (subject, html) = render(key, locale, &app_name, data)?;
     mail::to(to).queue(Message::new().subject(subject).html(html)).await?;
