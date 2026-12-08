@@ -1,0 +1,7 @@
+# tokio::spawn drops the application context: laravel::now(), the
+# database and the cache then panic inside the task (the instance
+# heartbeat and the panel backup both did). Spawn with laravel::task.
+disallowed-methods = [
+    { path = "tokio::spawn", reason = "loses the app context; use laravel::task::spawn" },
+    { path = "tokio::task::spawn", reason = "loses the app context; use laravel::task::spawn" },
+]

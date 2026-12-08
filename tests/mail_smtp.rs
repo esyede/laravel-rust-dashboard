@@ -8,6 +8,8 @@ use tokio::net::TcpListener;
 async fn server(rcpt: &'static str) -> laravel::Result<u16> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
+    // A plain socket server: it needs no app context.
+    #[allow(clippy::disallowed_methods)]
     tokio::spawn(async move {
         while let Ok((stream, _)) = listener.accept().await {
             let (read, mut write) = stream.into_split();
