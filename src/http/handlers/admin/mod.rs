@@ -12,6 +12,7 @@ pub mod mail_tests;
 pub mod settings;
 pub mod teams;
 pub mod user_data_exports;
+pub mod user_device_sign_outs;
 pub mod user_exports;
 pub mod user_suspensions;
 pub mod users;

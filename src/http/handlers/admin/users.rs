@@ -168,9 +168,19 @@ pub async fn show(
     let activity = activity::feed(recent).await?;
     let locales = lang::LOCALES;
     let timezones = timezones::TIMEZONES;
+    let devices: Vec<serde_json::Value> = crate::services::devices::active(&user)
+        .await?
+        .iter()
+        .map(|row| {
+            serde_json::json!({
+                "id": row.id, "name": crate::services::devices::name(row), "os": row.os, "ip": row.ip,
+                "created_at": row.created_at, "last_seen_at": row.last_seen_at, "current": false,
+            })
+        })
+        .collect();
     Ok(view(
         "admin.users.show",
-        data! { user, memberships, activity, locales, timezones },
+        data! { user, memberships, activity, locales, timezones, devices },
     )
     .into_response())
 }

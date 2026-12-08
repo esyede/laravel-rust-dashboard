@@ -12,7 +12,7 @@ use laravel::validation::ValidRequest;
 
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
-use crate::services::{activity, admin_auth, auth, login_guard, mail};
+use crate::services::{activity, admin_auth, auth, devices, login_guard, mail};
 use crate::support::lang;
 
 #[laravel::input]
@@ -144,6 +144,11 @@ pub async fn sign_in(auth_guard: &Auth<User>, request: &Request, user: &User) ->
     let session = request.session()?;
     auth_guard.login(user).await?;
     session.put("locale", &user.locale);
+    if Settings::load().await?.feature("devices")
+        && let Err(error) = devices::register(request, user, true).await
+    {
+        tracing::error!(%error, "register device");
+    }
     let entry = activity::Entry {
         action: "auth.login",
         subject_type: "user",

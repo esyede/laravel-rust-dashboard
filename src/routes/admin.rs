@@ -3,10 +3,13 @@ use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
     activity_logs, auth, dashboard, feature_settings, features, impersonations, log_downloads, log_selections, logs,
-    mail_suppressions, mail_tests, settings, teams, user_data_exports, user_exports, user_suspensions, users,
+    mail_suppressions, mail_tests, settings, teams, user_data_exports, user_device_sign_outs, user_exports,
+    user_suspensions, users,
 };
 use crate::http::handlers::two_factor_settings;
-use crate::http::middleware::{AdminSession, feature, redirect_if_admin, require_admin, require_admin_two_factor};
+use crate::http::middleware::{
+    AdminSession, feature, redirect_if_admin, require_admin, require_admin_two_factor, throttle_two_factor,
+};
 
 /// The platform panel (PRD §6 admin block). Its guard is the session's
 /// `admin_id`, independent of the member's (§4.3).
@@ -39,6 +42,9 @@ pub fn routes(route: &mut Router) {
                 .post("/admin/users/{user}/impersonate", impersonations::store)
                 .middleware(feature("impersonation"));
             route.post("/admin/users/{user}/export", user_data_exports::store);
+            route
+                .post("/admin/users/{user}/devices/sign-out", user_device_sign_outs::store)
+                .middleware(feature("devices"));
             route.get("/admin/teams", teams::index);
             route.get("/admin/teams/{team}", teams::show);
             route.get("/admin/settings", settings::show);
@@ -47,24 +53,26 @@ pub fn routes(route: &mut Router) {
             route.get("/admin/mail-suppressions", mail_suppressions::index);
             route.delete("/admin/mail-suppressions/{suppression}", mail_suppressions::destroy);
             route.get("/admin/settings/two-factor", two_factor_settings::admin_show);
-            route.post("/admin/settings/two-factor/enable", two_factor_settings::admin_enable);
-            route.post("/admin/settings/two-factor/disable", two_factor_settings::admin_disable);
-            route.post(
-                "/admin/settings/two-factor/recovery-codes",
-                two_factor_settings::admin_recovery_codes,
-            );
-            route.post(
-                "/admin/settings/two-factor/passkeys/options",
-                two_factor_settings::admin_passkey_options,
-            );
-            route.post(
-                "/admin/settings/two-factor/passkeys",
-                two_factor_settings::admin_passkey_store,
-            );
-            route.post(
-                "/admin/settings/two-factor/passkeys/{id}/delete",
-                two_factor_settings::admin_passkey_destroy,
-            );
+            route.middleware(throttle_two_factor).group(|route| {
+                route.post("/admin/settings/two-factor/enable", two_factor_settings::admin_enable);
+                route.post("/admin/settings/two-factor/disable", two_factor_settings::admin_disable);
+                route.post(
+                    "/admin/settings/two-factor/recovery-codes",
+                    two_factor_settings::admin_recovery_codes,
+                );
+                route.post(
+                    "/admin/settings/two-factor/passkeys/options",
+                    two_factor_settings::admin_passkey_options,
+                );
+                route.post(
+                    "/admin/settings/two-factor/passkeys",
+                    two_factor_settings::admin_passkey_store,
+                );
+                route.post(
+                    "/admin/settings/two-factor/passkeys/{id}/delete",
+                    two_factor_settings::admin_passkey_destroy,
+                );
+            });
             route.get("/admin/features", features::index);
             route.patch("/admin/features/{feature}", features::update);
             route.get("/admin/features/{feature}/settings", feature_settings::show);

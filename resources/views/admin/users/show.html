@@ -1,4 +1,5 @@
 {% extends "layouts.app" %}
+{% from "components.devices" import device_list %}
 {% from "components.activity" import activity_table %}
 {% block title %}{{ user.name or user.email }} · {{ app_name }}{% endblock %}
 {% block heading %}{{ user.name or user.email }} <small>{{ user.email }}</small>
@@ -81,6 +82,22 @@
     </div>
 
     <div class="col-md-5">
+        {% if features.devices %}
+        <div class="box" data-devices>
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('admin.users.devices_title') }}</h3>
+                <p class="text-muted" style="margin:4px 0 0">{{ tc('devices.count', devices|length, count=devices|length) }}</p>
+                {% if devices %}
+                <div class="box-tools">
+                    <button type="button" class="btn btn-danger btn-xs" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'POST', 'url': '/admin/users/' ~ user.id ~ '/devices/sign-out', 'title': t('admin.users.devices_revoke_title'), 'body': t('admin.users.devices_revoke_body'), 'label': t('admin.users.devices_revoke')}|tojson }})'>
+                        <i class="fa fa-sign-out"></i> {{ t('admin.users.devices_revoke') }}
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+            <div class="box-body no-padding">{{ device_list(devices) }}</div>
+        </div>
+        {% endif %}
         <div class="box">
             <div class="box-header with-border"><h3 class="box-title">{{ t('admin.users.tab_impersonate') }}</h3></div>
             <div class="box-body">

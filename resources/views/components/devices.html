@@ -1,0 +1,33 @@
+{# Devices; with revoke_base ("/settings/devices/") each other device gets
+   a sign-out button. The admin page passes '' and signs out everywhere. #}
+{% macro device_list(devices, revoke_base='') %}
+{% if not devices %}
+<div class="empty-state"><span class="empty-state-icon"><i class="fa fa-desktop"></i></span><h4>{{ t('devices.empty') }}</h4></div>
+{% else %}
+<ul class="products-list product-list-in-box device-list">
+    {% for device in devices %}
+    <li class="item" data-device="{{ device.id }}" data-current="{{ 'true' if device.current else 'false' }}">
+        <div class="product-img">
+            <span class="avatar {{ 'bg-success' if device.current else 'bg-gray' }}"><i class="fa fa-{% if device.os in ['iPhone', 'Android'] %}mobile{% elif device.os == 'iPad' %}tablet{% else %}desktop{% endif %}"></i></span>
+        </div>
+        <div class="product-info">
+            <span class="product-title">
+                {{ device.name }}
+                {% if device.current %}<span class="label label-success">{{ t('devices.this_device') }}</span>{% endif %}
+                {% if revoke_base and not device.current %}
+                <button type="button" class="btn btn-danger btn-xs pull-right" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'DELETE', 'url': revoke_base ~ device.id, 'title': t('devices.revoke_title', device=device.name), 'body': t('devices.revoke_body'), 'label': t('devices.revoke_action')}|tojson }})'>
+                    <i class="fa fa-sign-out"></i> {{ t('devices.revoke_action') }}
+                </button>
+                {% endif %}
+            </span>
+            <span class="product-description">
+                <span class="text-mono">{{ device.ip }}</span>
+                · {{ t('devices.last_active', time=(device.last_seen_at or device.created_at)|date('%Y-%m-%d %H:%M', tz=tz)) }}
+            </span>
+            <span class="product-description">{{ t('devices.signed_in', time=device.created_at|date('%Y-%m-%d %H:%M', tz=tz)) }}</span>
+        </div>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}

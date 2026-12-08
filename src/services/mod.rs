@@ -4,6 +4,7 @@ pub mod admin_auth;
 pub mod admin_users;
 pub mod api_tokens;
 pub mod auth;
+pub mod devices;
 pub mod entitlements;
 pub mod invitations;
 pub mod log_files;

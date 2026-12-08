@@ -2,13 +2,15 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::middleware::{feature, not_impersonating};
+use crate::http::middleware::{
+    check_device, feature, not_impersonating, throttle_device_revoke, throttle_two_factor, throttle_two_factor_login,
+};
 
 use crate::http::handlers::{
-    api_tokens, auth, dashboard, data_exports, email_changes, impersonations, invitation_acceptances,
-    invitation_declines, invitation_links, invitation_resends, invitations, legal, locale, members,
-    notification_bulk_reads, notification_reads, notifications, onboarding, passkey_challenges, profile,
-    received_invitations, team_activities, teams, two_factor_challenges, two_factor_settings,
+    api_tokens, auth, dashboard, data_exports, device_revocations, device_sign_outs, devices, email_changes,
+    impersonations, invitation_acceptances, invitation_declines, invitation_links, invitation_resends, invitations,
+    legal, locale, members, notification_bulk_reads, notification_reads, notifications, onboarding, passkey_challenges,
+    profile, received_invitations, team_activities, teams, two_factor_challenges, two_factor_settings,
 };
 
 pub fn routes(route: &mut Router) {
@@ -24,16 +26,24 @@ pub fn routes(route: &mut Router) {
     route.get("/login/magic/{token}", auth::confirm);
     route.post("/login/magic/{token}", auth::consume);
     route.get("/login/2fa", two_factor_challenges::show);
-    route.post("/login/2fa", two_factor_challenges::store);
-    route.post("/login/2fa/passkey/options", passkey_challenges::options);
-    route.post("/login/2fa/passkey", passkey_challenges::store);
+    route.middleware(throttle_two_factor_login).group(|route| {
+        route.post("/login/2fa", two_factor_challenges::store);
+        route.post("/login/2fa/passkey/options", passkey_challenges::options);
+        route.post("/login/2fa/passkey", passkey_challenges::store);
+    });
+    route
+        .middleware((feature("devices"), throttle_device_revoke))
+        .group(|route| {
+            route.get("/devices/revoke/{token}", device_revocations::show);
+            route.post("/devices/revoke/{token}", device_revocations::store);
+        });
     route.post("/impersonation/exit", impersonations::destroy);
     route.middleware(feature("invitations")).group(|route| {
         route.get("/invitations/{token}", invitation_links::show);
         route.post("/invitations/{token}/decline", invitation_declines::store);
     });
 
-    route.middleware(Authenticate).group(|route| {
+    route.middleware((Authenticate, check_device)).group(|route| {
         route.post("/logout", auth::logout);
         route.get("/onboarding", onboarding::show);
         route.post("/onboarding", onboarding::store);
@@ -85,11 +95,16 @@ pub fn routes(route: &mut Router) {
         route
             .get("/settings/export", data_exports::show)
             .middleware(feature("data_export"));
+        route.middleware(feature("devices")).group(|route| {
+            route.get("/settings/devices", devices::index);
+            route.delete("/settings/devices/{device}", devices::destroy);
+            route.post("/settings/devices/sign-out-others", device_sign_outs::store);
+        });
         route.get("/settings/two-factor", two_factor_settings::member_show);
         route
-            .middleware(not_impersonating(
-                "/settings/two-factor",
-                "settings.two_factor.impersonating",
+            .middleware((
+                not_impersonating("/settings/two-factor", "settings.two_factor.impersonating"),
+                throttle_two_factor,
             ))
             .group(|route| {
                 route.post("/settings/two-factor/enable", two_factor_settings::member_enable);

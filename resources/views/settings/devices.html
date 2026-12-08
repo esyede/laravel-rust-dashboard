@@ -1,0 +1,30 @@
+{% extends "layouts.app" %}
+{% from "components.devices" import device_list %}
+{% block title %}{{ t('devices.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('devices.title') }} <small>{{ t('devices.subtitle') }}</small>
+{% if rows|length > 1 %}<button type="button" class="btn btn-danger btn-sm pull-right" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'POST', 'url': '/settings/devices/sign-out-others', 'title': t('devices.others_title'), 'body': t('devices.others_body'), 'label': t('devices.others_action')}|tojson }})'><i class="fa fa-sign-out"></i> {{ t('devices.others_action') }}</button>{% endif %}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        <div class="box">
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('devices.list_title') }}</h3>
+                <p class="text-muted" style="margin:4px 0 0">{{ tc('devices.count', rows|length, count=rows|length) }}</p>
+            </div>
+            <div class="box-body no-padding">{{ device_list(rows, '/settings/devices/') }}</div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="box">
+            <div class="box-header with-border"><h3 class="box-title">{{ t('devices.info_title') }}</h3></div>
+            <div class="box-body">
+                <ul class="checklist plain-list">
+                    <li><i class="fa fa-desktop text-success"></i> {{ t('devices.info_list') }}</li>
+                    <li><i class="fa fa-envelope text-success"></i> {{ t('devices.info_alert') }}</li>
+                    <li><i class="fa fa-sign-out text-success"></i> {{ t('devices.info_revoke') }}</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
