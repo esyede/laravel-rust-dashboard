@@ -1,5 +1,23 @@
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
+## Running the app
+
+Locally, `laravel dev` starts the server and a queue worker together. Run
+the scheduler beside it with `laravel schedule:work`.
+
+In production, keep three things running, and restart the first two on
+every deploy:
+
+- the server: `./saas-starter serve`
+- a queue worker: `./saas-starter queue:work` (mail is queued and retried;
+  `QUEUE_CONNECTION=database` keeps jobs in the `jobs` table)
+- the scheduler, from cron every minute:
+  `* * * * * cd /path/to/app && ./saas-starter schedule:run >> /dev/null 2>&1`
+  (news notices, billing renewals, pruning and backups)
+
+Unlike the Go version, these are separate processes: the server does not
+start a worker or the scheduler itself.
+
 ## About Laravel
 
 Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:

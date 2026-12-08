@@ -149,3 +149,18 @@ async fn reaching_the_daily_cap_is_logged_once(app: Application) -> laravel::Res
     assert_eq!(logged, 1);
     Ok(())
 }
+
+fn app_with_database_queue() -> Application {
+    app::testing::configure().with_env("QUEUE_CONNECTION", "database").create()
+}
+
+#[laravel::test(app = app_with_database_queue)]
+async fn login_mail_waits_in_the_jobs_table_for_a_worker(app: Application) -> laravel::Result<()> {
+    app.post("/login/magic-link")
+        .form([("email", "queued@example.com")])
+        .await
+        .assert_session_has("login.sent", "auth.magic_link_sent");
+    let waiting = laravel::db::table("jobs").count().await?;
+    assert_eq!(waiting, 1, "the mail is queued, not sent inline");
+    Ok(())
+}
