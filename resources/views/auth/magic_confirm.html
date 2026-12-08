@@ -1,0 +1,9 @@
+{% extends "layouts.guest" %}
+{% block content %}
+<p class="login-box-msg"><strong>{{ title }}</strong></p>
+<p class="text-muted text-center" data-magic-confirm>{{ body }}</p>
+<form method="post" action="{{ action }}" hx-boost="false">
+    {{ csrf_field() }}
+    <button type="submit" class="btn btn-primary btn-block" autofocus>{{ submit }}</button>
+</form>
+{% endblock %}

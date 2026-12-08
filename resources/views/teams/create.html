@@ -1,0 +1,25 @@
+{% extends "layouts.app" %}
+{% block title %}{{ t('team.create.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('team.create.title') }}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-md-6">
+        <div class="box">
+            <form method="post" action="/teams" novalidate>
+                {{ csrf_field() }}
+                <div class="box-body">
+                    <p class="text-muted">{{ t('team.create.subtitle') }}</p>
+                    <div class="form-group{% if error('name') %} has-error{% endif %}">
+                        <label for="name">{{ t('team.create.name') }}</label>
+                        <input id="name" name="name" class="form-control" maxlength="100" value="{{ old('name', '') }}" required autofocus>
+                        {% if error('name') %}<p class="help-block">{{ t(error('name')) }}</p>{% endif %}
+                    </div>
+                </div>
+                <div class="box-footer">
+                    <button type="submit" class="btn btn-primary">{{ t('team.create.submit') }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

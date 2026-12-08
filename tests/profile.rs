@@ -1,0 +1,57 @@
+use app::models::User;
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+async fn member() -> laravel::Result<User> {
+    create!(User {
+        name: "Taylor",
+        email: "t@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await
+}
+
+#[laravel::test]
+async fn members_update_their_profile(app: Application) -> laravel::Result<()> {
+    let user = member().await?;
+
+    app.get("/settings/profile")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_see("Asia/Jakarta");
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .form([("name", " Budi "), ("locale", "id"), ("timezone", "Asia/Jakarta")])
+        .await
+        .assert_redirect_to("/settings/profile")
+        .assert_session_has("flash.success", "settings.profile.updated");
+
+    let user = User::find_or_fail(user.id).await?;
+    assert_eq!(
+        (user.name.as_str(), user.locale.as_str(), user.timezone.as_str()),
+        ("Budi", "id", "Asia/Jakarta")
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn unknown_timezones_and_locales_are_refused(app: Application) -> laravel::Result<()> {
+    let user = member().await?;
+
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .from("/settings/profile")
+        .form([("name", "Taylor"), ("locale", "fr"), ("timezone", "Mars/Olympus")])
+        .await
+        .assert_redirect_back_with_errors(&["locale"]);
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .from("/settings/profile")
+        .form([("name", "Taylor"), ("locale", "en"), ("timezone", "Mars/Olympus")])
+        .await
+        .assert_redirect_back_with_errors(&["timezone"]);
+    assert_eq!(User::find_or_fail(user.id).await?.timezone, "");
+    Ok(())
+}

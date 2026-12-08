@@ -1,0 +1,24 @@
+{
+  "title": "Notifications",
+  "bell": "Notifications",
+  "subtitle": "Updates from your teams and account.",
+  "mark_all": "Mark all read",
+  "empty": "No notifications yet.",
+  "view_all": "View all",
+  "filter_state": "Read state",
+  "filter_type": "Type",
+  "state_any": "Read and unread",
+  "state_read": "Read",
+  "state_unread": "Unread",
+  "type_any": "All types",
+  "types": {
+    "invite": "Invitation",
+    "member": "Members",
+    "permissions": "Permissions",
+    "team": "Team",
+    "security": "Security",
+    "kyc": "KYC",
+    "news": "News",
+    "billing": "Billing"
+  }
+}

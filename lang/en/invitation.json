@@ -1,0 +1,25 @@
+{
+  "not_found": "This invitation link is invalid.",
+  "expired": "This invitation has expired.",
+  "used": "This invitation has already been used.",
+  "email_mismatch": "This invitation is for a different email address.",
+  "pending": "An invitation for this email is already pending.",
+  "already_member": "That person is already a team member.",
+  "sent": "Invitation sent.",
+  "resent": "Invitation sent again.",
+  "revoked": "Invitation revoked.",
+  "accepted": "Invitation accepted.",
+  "declined": "Invitation declined.",
+  "in_other_team": "That person already belongs to another team.",
+  "has_team": "You already belong to a team. Leave or delete it before accepting this invitation.",
+  "show": {
+    "permissions_title": "Your role",
+    "has_team": "You already belong to a team. Each account can belong to one team only — leave or delete your current team first.",
+    "title": "You're invited to join :team",
+    "subtitle": "This invitation was sent to :email.",
+    "login_cta": "Log in to accept",
+    "accept_cta": "Accept invitation",
+    "decline_cta": "Decline invitation",
+    "mismatch": "You are signed in as :email, but this invitation is for another address. Sign out first to accept it."
+  }
+}

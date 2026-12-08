@@ -1,0 +1,37 @@
+{# One audit row's label: its translation, else the raw action code (Go `NewActivityEntry`). #}
+{% macro action_label(action) %}{% set label = t('activity.' ~ action) %}{{ action if label == 'activity.' ~ action else label }}{% endmacro %}
+
+{# Who did it (Go `teamActor`). #}
+{% macro actor(entry) %}
+{%- if entry.actor_type == 'admin' -%}
+{{ t('team.activity.admin_actor', name=entry.actor_name or t('team.activity.actor_admin')) }}
+{%- elif entry.actor_type == 'system' -%}
+{{ t('team.activity.actor_system') }}
+{%- else -%}
+{{ entry.actor_name or t('team.dashboard.someone') }}
+{%- endif -%}
+{% endmacro %}
+
+{# The audit trail as a table: when, who, what (Go `ActivityLog` / `ActivityTable`). #}
+{% macro activity_table(entries, tz, headings=true) %}
+<table class="table table-hover activity-table" data-activity>
+    {% if headings %}
+    <thead>
+        <tr>
+            <th>{{ t('ui.activity.when') }}</th>
+            <th>{{ t('ui.activity.who') }}</th>
+            <th>{{ t('ui.activity.what') }}</th>
+        </tr>
+    </thead>
+    {% endif %}
+    <tbody>
+        {% for entry in entries %}
+        <tr data-action="{{ entry.action }}">
+            <td class="text-muted activity-when"><time datetime="{{ entry.created_at }}">{{ entry.created_at|date("%Y-%m-%d %H:%M", tz=tz) }}</time></td>
+            <td class="activity-who">{{ actor(entry) }}</td>
+            <td class="activity-what">{{ action_label(entry.action) }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% endmacro %}

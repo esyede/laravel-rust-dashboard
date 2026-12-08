@@ -1,0 +1,559 @@
+{
+  "nav": {
+    "dashboard": "Dashboard",
+    "teams": "Team",
+    "teams_empty": "No teams yet",
+    "create_team": "Create team",
+    "members": "Members",
+    "settings": "Team settings",
+    "api": "API tokens",
+    "workspace": "Workspace",
+    "open_menu": "Navigation menu",
+    "team_group": "Team",
+    "account": "Account",
+    "toggle": "Toggle navigation",
+    "search": "Search menu…",
+    "news": "News",
+    "billing": "Billing"
+  },
+  "account": {
+    "label": "Account",
+    "profile": "Profile",
+    "security": "Security",
+    "logout": "Sign out",
+    "notifications": "Notifications",
+    "kyc": "Identity (KYC)",
+    "devices": "Devices"
+  },
+  "theme": {
+    "toggle": "Toggle theme"
+  },
+  "roles": {
+    "owner": "Owner",
+    "admin": "Admin",
+    "editor": "Editor",
+    "viewer": "Viewer"
+  },
+  "errors": {
+    "server": "Something went wrong. Please try again.",
+    "not_found_title": "Page not found",
+    "not_found_body": "This page doesn't exist or was moved.",
+    "back_dashboard": "Back to dashboard",
+    "expired": "Your session expired. Reload the page and try again.",
+    "forbidden": "You don't have permission to do that.",
+    "offline": "Could not reach the server. Check your connection.",
+    "forbidden_title": "Access denied",
+    "forbidden_body": "You don't have permission to view this page."
+  },
+  "skip": "Skip to content",
+  "footer": {
+    "terms": "Terms",
+    "privacy": "Privacy",
+    "timezone_admin": "Dates are shown in this timezone. Change it in Settings › System.",
+    "timezone_member": "Dates are shown in this timezone. Change it in your account settings."
+  },
+  "prefs": {
+    "title": "Preferences",
+    "theme": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "Auto",
+    "accent": "Accent color",
+    "density": "Density",
+    "comfortable": "Comfortable",
+    "compact": "Compact",
+    "language": "Language"
+  },
+  "notifications": {
+    "unread": "{0} No unread notifications|{1} :count unread notification|[2,*] :count unread notifications",
+    "view_all": "View all notifications"
+  },
+  "admin": {
+    "badge": "Admin",
+    "overview": "Overview",
+    "manage": "Manage",
+    "system": "System",
+    "dashboard": "Dashboard",
+    "users": "Users",
+    "teams": "Teams",
+    "activity_logs": "Activity log",
+    "logs": "Server logs",
+    "settings": "Settings",
+    "settings_system": "System",
+    "features": "Features",
+    "kyc": "KYC",
+    "content": "Content",
+    "banners": "Banners",
+    "news": "News",
+    "billing": "Billing",
+    "billing_plans": "Plans",
+    "billing_subscriptions": "Subscriptions",
+    "billing_invoices": "Invoices",
+    "billing_channels": "Payment channels",
+    "logs_group": "Logs",
+    "backups": "Backups"
+  },
+  "features": {
+    "subtitle": "Switch optional modules on or off",
+    "intro": "Switching a feature off hides it everywhere and closes its pages and API endpoints. Its data is kept and comes back when you switch it on again. Changes apply immediately.",
+    "on": "On",
+    "off": "Off",
+    "enabled": "Feature switched on.",
+    "disabled": "Feature switched off.",
+    "compliance": "May be legally required (GDPR right of access / erasure).",
+    "confirm_compliance": "This feature may be legally required for your users (GDPR). Switch it off anyway?",
+    "switch_off": "Switch off",
+    "groups": {
+      "team": "Team modules",
+      "integrations": "Integrations",
+      "account": "Account self-service",
+      "security": "Security",
+      "admin": "Admin tools",
+      "content": "Content"
+    },
+    "items": {
+      "invitations": {
+        "name": "Invitations",
+        "description": "Invite people to a team by email or share link."
+      },
+      "api": {
+        "name": "Public API",
+        "description": "API tokens page and every /api/v1 endpoint."
+      },
+      "notifications": {
+        "name": "Notifications",
+        "description": "In-app inbox and header bell. While off, no new notifications are stored."
+      },
+      "email_change": {
+        "name": "Email change",
+        "description": "Members can change their own sign-in email."
+      },
+      "data_export": {
+        "name": "Data export",
+        "description": "Members can download their own data as JSON."
+      },
+      "account_deletion": {
+        "name": "Account deletion",
+        "description": "Members can delete their own account."
+      },
+      "impersonation": {
+        "name": "Impersonation",
+        "description": "Admins can sign in as a user for support."
+      },
+      "log_viewer": {
+        "name": "Server log viewer",
+        "description": "Browse, download and delete server log files in the admin panel."
+      },
+      "kyc": {
+        "name": "Identity verification (KYC)",
+        "description": "Members upload a photo of their ID and a selfie holding it; admins approve or reject by hand."
+      },
+      "devices": {
+        "name": "Devices",
+        "description": "Members see where they are signed in, sign devices out and get an email on a sign-in from a new kind of device."
+      },
+      "turnstile": {
+        "name": "Bot protection (Cloudflare Turnstile)",
+        "description": "A Turnstile check on the member login form stops bots from mailing sign-in links. Enter both keys in its settings first. The admin login is never challenged."
+      },
+      "banners": {
+        "name": "Banners",
+        "description": "Image carousel on the member dashboard, managed in the admin panel."
+      },
+      "news": {
+        "name": "News",
+        "description": "Announcements for members: latest news on the dashboard plus a news page."
+      },
+      "billing": {
+        "name": "Billing",
+        "description": "Paid plans with invoices paid through the payment gateways (VA, QRIS, e-wallet, retail). Set a gateway up in Billing settings first."
+      },
+      "backup": {
+        "name": "Backups",
+        "description": "Archives the database and the uploads on a schedule (BACKUP_SCHEDULE) to the disk chosen in its settings, keeping the newest ones. APP_KEY is never included: keep it somewhere else."
+      }
+    },
+    "settings": "Settings",
+    "settings_title": ":feature settings",
+    "save_settings": "Save settings",
+    "close": "Close",
+    "settings_saved": "Settings saved.",
+    "test_connection": "Test connection",
+    "test_connection_help": "Uses the saved credentials: save first after changing them.",
+    "test_ok": "Connected to :gateway with the saved credentials.",
+    "test_failed": ":gateway refused the request. Check the saved credentials and mode.",
+    "test_not_configured": "Fill in and save the credentials first.",
+    "gateways_title": "Payment gateways",
+    "gateways_help": "Every registered gateway brings its own settings; members pay through the gateways that are configured.",
+    "gateway_title": ":gateway settings",
+    "callback_help": "Register this URL in the provider's dashboard.",
+    "back": "Back",
+    "callback_label": "Callback URL",
+    "backup_local_help": "Archives are kept on this server in storage/app/backups; nothing else to set. They are lost with the server, so copy them elsewhere or pick s3 or gdrive.",
+    "backup_local_title": "This server",
+    "backup_s3_title": "S3 bucket",
+    "backup_s3_ready": "Set",
+    "backup_s3_not_ready": "Not set",
+    "backup_step_disk": "Disk",
+    "backup_step_config": "Settings",
+    "backup_step_test": "Test",
+    "backup_step_save": "Save",
+    "backup_disk_intro": "Where should the backup archives go?",
+    "backup_disk_local_title": "This server",
+    "backup_disk_local_desc": "storage/app/backups. Nothing to set, but lost with the server.",
+    "backup_disk_s3_title": "S3 bucket",
+    "backup_disk_s3_desc": "AWS S3, Cloudflare R2, MinIO, Wasabi or any S3-compatible storage.",
+    "backup_disk_gdrive_title": "Google Drive",
+    "backup_disk_gdrive_desc": "A folder in your Google Drive, through your own OAuth client.",
+    "backup_summary": "Backups will go to:",
+    "backup_back": "Back",
+    "backup_next": "Next",
+    "backup_test_help_local": "Writes, finds and deletes a small file in storage/app/backups.",
+    "backup_test_ok_local": "It works: this server can keep the backups.",
+    "backup_test_help_s3": "Writes, finds and deletes a small file in the bucket's backups/ folder with the values from the Settings step, saved or not.",
+    "backup_test_help_gdrive": "Writes, finds and deletes a small file in the backup folder of the connected Google Drive.",
+    "backup_test_ok_s3": "It works: the bucket takes, lists and deletes the backups. Save the settings to keep these values.",
+    "backup_test_ok_gdrive": "It works: the connected Google Drive takes and deletes the backups.",
+    "backup_test_not_set_s3": "Fill in the access key, secret and bucket first.",
+    "backup_test_not_set_gdrive": "Connect Google Drive first.",
+    "backup_test_failed": "Failed: :reason",
+    "backup_s3_help": "Any S3-compatible storage: AWS S3, Cloudflare R2, MinIO, Wasabi… Best a bucket of its own, private, apart from the uploads. Empty fields use the uploads' AWS_* values from .env.",
+    "gdrive_title": "Google Drive",
+    "gdrive_help": "Connect once: the app makes its own backup folder in the Google Drive you pick and backups switch on right away.",
+    "gdrive_step_open": "Open Google's sign-in, choose the Google account for the backups and allow access.",
+    "gdrive_connect": "Connect Google Drive",
+    "gdrive_step_copy": "Google then opens a page at http://127.0.0.1 that does not load. That is expected: copy the whole address from the browser's address bar.",
+    "gdrive_step_paste": "Paste that address here",
+    "gdrive_url_placeholder": "http://127.0.0.1/?state=…&code=…&scope=…",
+    "gdrive_confirm": "Confirm",
+    "gdrive_connected": "Connected",
+    "gdrive_not_connected": "Not connected",
+    "gdrive_folder": "Backups go to the folder \":folder\" in My Drive (only new or changed uploads are sent each time).",
+    "gdrive_done": "Google Drive connected: backups are on and go to the app's folder in My Drive.",
+    "gdrive_client_title": "Google OAuth client",
+    "gdrive_client_help": "Google requires every app that reaches Drive to have its own OAuth client; its name is what Google's sign-in page shows. The app's developer makes it once, free, in about 5 minutes.",
+    "gdrive_client_set": "Set",
+    "gdrive_client_not_set": "Not set",
+    "gdrive_client_save": "Save client",
+    "gdrive_client_saved": "Client saved. Connect Google Drive below.",
+    "gdrive_guide_show": "How to make the OAuth client",
+    "gdrive_guide_hide": "Hide the guide",
+    "gdrive_connect_title": "Connect a Google account",
+    "gdrive_guide_project": "Create a new project in the Google Cloud Console. Any name, e.g. this app's, then Create, and make sure that project is the one selected at the top.",
+    "gdrive_guide_api": "Enable the Google Drive API: on the Google Drive API page click Enable.",
+    "gdrive_guide_branding": "Fill in Branding (Google Auth Platform): click Get started, enter the App name (what users see on Google's sign-in page) and User support email, choose Audience External, enter a contact email, agree to the policy, then Create. Leave App domain and Authorized domains empty (localhost is refused there and none is needed).",
+    "gdrive_guide_publish": "Under Audience click Publish app, then Confirm, until the status is In production. Do not leave it in Testing: there the connection drops every 7 days. The scope used (drive.file, only the files this app makes) needs no Google verification.",
+    "gdrive_guide_client": "Create the client: Application type Desktop app, any Name, then Create. No redirect URI is needed.",
+    "gdrive_guide_paste": "Copy the Client ID (ends in .apps.googleusercontent.com) and Client secret (starts with GOCSPX-) into the fields below, click Save settings, then open these settings again. Or put them in .env as GDRIVE_CLIENT_ID and GDRIVE_CLIENT_SECRET so every installation of this app can Connect right away.",
+    "gdrive_guide_open": "Open page",
+    "gdrive_client_missing": "Set up the OAuth client above and press Save client first (this button takes you there).",
+    "gdrive_url_invalid": "That is not the address Google opened. Copy the whole address from the address bar (it starts with http://127.0.0.1/?state=).",
+    "gdrive_denied": "Access was not allowed on Google's page. Open Google's sign-in again and allow access.",
+    "gdrive_state_invalid": "That address belongs to another sign-in attempt. Open Google's sign-in again and paste the new address.",
+    "gdrive_connect_failed": "Google did not accept the connection (the address may be used already or expired). Open Google's sign-in again.",
+    "gdrive_disconnect": "Disconnect",
+    "gdrive_disconnected": "Google Drive disconnected. Backups to Google Drive stop until you connect again."
+  },
+  "chart": {
+    "show_table": "Show data table",
+    "total": ":total total",
+    "date": "Date",
+    "value": "Value",
+    "empty": "No data in this period yet.",
+    "keyboard_hint": "Use the left and right arrow keys to read each day.",
+    "this_week": "This week",
+    "today": "Today"
+  },
+  "list": {
+    "total": "{0} No results|{1} 1 result|[2,*] :count results",
+    "range": ":from–:to of :results",
+    "pagination": "Pagination",
+    "previous": "Previous page",
+    "next": "Next page",
+    "search": "Search",
+    "filter": "Filter",
+    "actions": "Actions",
+    "per_page": "Rows per page",
+    "per_page_option": ":count / page",
+    "reset": "Reset"
+  },
+  "activity": {
+    "when": "Time",
+    "who": "By",
+    "what": "Activity",
+    "code": "Code"
+  },
+  "daterange": {
+    "label": "Date range",
+    "placeholder": "Pick a date range",
+    "clear": "Clear date range",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "last_30": "Last 30 days",
+    "last_90": "Last 90 days",
+    "this_month": "This month",
+    "this_year": "This year",
+    "last_year": "Last year",
+    "prev_year": "Previous year",
+    "prev_month": "Previous month",
+    "next_month": "Next month",
+    "next_year": "Next year",
+    "cancel": "Cancel",
+    "apply": "Apply",
+    "filter_note": ":field: :range",
+    "fields": {
+      "joined": "Joined",
+      "created": "Created",
+      "activity": "Activity date",
+      "log": "Log date",
+      "received": "Received",
+      "submitted": "Submitted",
+      "suppressed": "Suppressed"
+    },
+    "any": ":field: any date"
+  },
+  "confirm": {
+    "title": "Are you sure?",
+    "ok": "Continue",
+    "cancel": "Cancel"
+  },
+  "loading": "Loading…",
+  "editor": {
+    "toolbar": "Formatting",
+    "content": "Article",
+    "undo": "Undo",
+    "redo": "Redo",
+    "heading": "Heading",
+    "bold": "Bold",
+    "italic": "Italic",
+    "underline": "Underline",
+    "strikethrough": "Strikethrough",
+    "list-ul": "Bulleted list",
+    "list-ol": "Numbered list",
+    "align-left": "Align left",
+    "align-center": "Center",
+    "indent": "Indent",
+    "outdent": "Outdent",
+    "minus": "Horizontal line",
+    "link": "Link",
+    "image": "Insert image",
+    "image_failed": "The image could not be uploaded.",
+    "link_address": "Link address",
+    "link_invalid": "Enter a web address (https://…) or mailto:…",
+    "link_apply": "Apply",
+    "link_remove": "Remove link",
+    "link_cancel": "Cancel"
+  },
+  "datepicker": {
+    "choose": "Pick a date",
+    "today": "Today",
+    "clear": "Clear",
+    "done": "Done",
+    "hour": "Hour",
+    "minute": "Minute",
+    "month": "Month",
+    "year": "Year"
+  },
+  "settings_fields": {
+    "from_env": "Using :env from the environment until a value is saved here.",
+    "env_badge": "From env",
+    "secret_empty": "Not set",
+    "secret_clear": "Remove the stored value",
+    "limits_team_invites": {
+      "label": "Invited seats per team",
+      "help": "Members besides the owner plus open invitations (1–1000). A plan may override it."
+    },
+    "invitations_expiry_days": {
+      "label": "Invitation expiry (days)",
+      "help": "How long an invitation link stays valid (1–90)."
+    },
+    "billing_trial_days": {
+      "label": "Trial length (days)",
+      "help": "Free trial of a paid plan, once per owner; 0 turns trials off."
+    },
+    "billing_grace_days": {
+      "label": "Grace period (days)",
+      "help": "How long a paid plan keeps working after a missed renewal (0–30)."
+    },
+    "billing_renewal_days": {
+      "label": "Renewal invoice (days before)",
+      "help": "When the renewal invoice is issued before the period ends (1–30)."
+    },
+    "tripay_mode": {
+      "label": "TriPay mode",
+      "help": "Sandbox uses the Simulator credentials.",
+      "options": {
+        "sandbox": "Sandbox",
+        "production": "Production"
+      }
+    },
+    "tripay_merchant_code": {
+      "label": "Merchant code",
+      "help": "From Merchant › API & Integration in the TriPay dashboard."
+    },
+    "tripay_api_key": {
+      "label": "API key",
+      "help": "Stored encrypted; leave empty to keep the current key."
+    },
+    "tripay_private_key": {
+      "label": "Private key",
+      "help": "Signs payments and verifies callbacks. Stored encrypted; leave empty to keep it."
+    },
+    "banners_dashboard_count": {
+      "label": "Slides on the dashboard",
+      "help": "Active banners shown in the member dashboard carousel, in order (1–10)."
+    },
+    "news_dashboard_count": {
+      "label": "Articles on the dashboard",
+      "help": "Latest articles listed on the member dashboard (1–8); the rest are under View all."
+    },
+    "api_max_token_days": {
+      "label": "Longest token lifetime (days)",
+      "help": "New tokens expire within this many days; 0 = no limit."
+    },
+    "prune_notifications_days": {
+      "label": "Keep read notifications (days)",
+      "help": "Older read notifications are deleted daily; 0 = keep forever."
+    },
+    "kyc_max_upload_mb": {
+      "label": "Max photo size (MB)",
+      "help": "Per photo (1–5); both photos must fit one 12 MB upload."
+    },
+    "limits_devices": {
+      "label": "Devices per account",
+      "help": "Signed-in devices per member (0 = unlimited); the least recently used one is signed out."
+    },
+    "turnstile_site_key": {
+      "label": "Site key",
+      "help": "From Cloudflare dashboard › Turnstile › your widget. The widget's hostnames must include this app's domain."
+    },
+    "turnstile_secret_key": {
+      "label": "Secret key",
+      "help": "Checks each token with Cloudflare. Stored encrypted; leave empty to keep the current key."
+    },
+    "mail_host": {
+      "label": "SMTP host",
+      "help": "Server that delivers the app's email."
+    },
+    "mail_port": {
+      "label": "SMTP port",
+      "help": "465 uses TLS, 587 STARTTLS."
+    },
+    "mail_username": {
+      "label": "SMTP username",
+      "help": "Leave empty when the server needs no login."
+    },
+    "mail_password": {
+      "label": "SMTP password",
+      "help": "Stored encrypted; leave empty to keep the current password."
+    },
+    "mail_from_address": {
+      "label": "From address",
+      "help": "Sender address of every email."
+    },
+    "mail_from_name": {
+      "label": "From name",
+      "help": "Sender name of every email."
+    },
+    "prune_token_grace_hours": {
+      "label": "Keep expired sign-in links (hours)",
+      "help": "Used or expired sign-in and email-change links are deleted this long after they expire (a sign-in link works for 15 minutes). 0 = at the next cleanup."
+    },
+    "prune_failed_jobs_days": {
+      "label": "Failed jobs (days)",
+      "help": "Failed queue jobs older than this are deleted; 0 = keep forever."
+    },
+    "prune_activity_logs_days": {
+      "label": "Activity log (days)",
+      "help": "Audit entries older than this are deleted; 0 = keep forever. The default, a year, keeps the log and its pages fast."
+    },
+    "backup_disk": {
+      "label": "Backup disk",
+      "help": "Where the archives go. Use s3 (a bucket apart from the server) or gdrive (Google Drive) so a lost server does not take its backups with it; local keeps them in storage/app/backups.",
+      "options": {
+        "local": "local (storage/app/backups)",
+        "s3": "s3 (AWS S3, R2, MinIO…)",
+        "gdrive": "gdrive (Google Drive)"
+      }
+    },
+    "backup_keep": {
+      "label": "Backups to keep",
+      "help": "The newest archives kept; older ones are deleted after each successful backup."
+    },
+    "backup_s3_key": {
+      "label": "Access key ID",
+      "help": "A key allowed to read, write and delete in this bucket only."
+    },
+    "backup_s3_secret": {
+      "label": "Secret access key",
+      "help": "Stored encrypted; leave empty to keep the current secret."
+    },
+    "backup_s3_region": {
+      "label": "Region",
+      "help": "E.g. ap-southeast-1. Cloudflare R2: auto."
+    },
+    "backup_s3_bucket": {
+      "label": "Bucket",
+      "help": "An existing bucket. Archives go to its backups/ folder."
+    },
+    "backup_s3_endpoint": {
+      "label": "Endpoint",
+      "help": "Empty for AWS S3. R2: https://<account-id>.r2.cloudflarestorage.com, MinIO: http://minio:9000."
+    },
+    "backup_s3_path_style": {
+      "label": "Path-style URLs",
+      "help": "On for MinIO and most S3-compatible services; AWS S3 and R2 work either way."
+    },
+    "gdrive_oauth_client_id": {
+      "label": "Google OAuth client ID",
+      "help": "The Client ID of a \"Desktop app\" OAuth client (steps above). Empty: GDRIVE_CLIENT_ID in .env, if set."
+    },
+    "gdrive_oauth_client_secret": {
+      "label": "Google OAuth client secret",
+      "help": "Stored encrypted; leave empty to keep the current secret."
+    },
+    "login_limit_email_10m": {
+      "label": "Per address, every 10 minutes",
+      "help": "Login links one email address can request in 10 minutes."
+    },
+    "login_limit_email_hour": {
+      "label": "Per address, per hour",
+      "help": "Stops a flood of links to one person's inbox."
+    },
+    "login_limit_email_day": {
+      "label": "Per address, per day",
+      "help": "The most links one inbox gets in a day."
+    },
+    "login_limit_ip_10m": {
+      "label": "Per IP, every 10 minutes",
+      "help": "Requests from one IP address in 10 minutes, whatever the email."
+    },
+    "login_limit_ip_day": {
+      "label": "Per IP, per day",
+      "help": "Requests from one IP address in a day."
+    },
+    "login_daily_cap": {
+      "label": "Daily cap, whole app",
+      "help": "Login emails the app sends per day (UTC) in total: the worst case of a flood from many IPs. When reached, login links stop until midnight UTC and the dashboard warns. 0 = no cap."
+    },
+    "login_min_fill_seconds": {
+      "label": "Minimum fill time (seconds)",
+      "help": "A form sent sooner than this after the page opened is treated as a bot and asked to try again. 0 = off."
+    },
+    "login_check_mx": {
+      "label": "Check the email domain",
+      "help": "Before sending, look up whether the domain can receive mail (MX record). Typos and made-up domains get an error instead of a bouncing email."
+    }
+  },
+  "timezone": {
+    "now": "Now:",
+    "detect": "Use this device's zone (:zone)",
+    "detect_hint": "Pick the timezone your browser reports"
+  },
+  "trend": {
+    "week": "Last 7 days vs the 7 days before",
+    "month": "Last 30 days vs the 30 days before",
+    "month_new": "New in the last 30 days (none in the 30 days before)",
+    "added": "Added in the last :count days"
+  }
+}

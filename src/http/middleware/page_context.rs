@@ -1,0 +1,115 @@
+use laravel::http::{Next, middleware};
+use laravel::prelude::*;
+
+use crate::config::site::Site;
+use crate::models::{Notification, User};
+use crate::services::settings::Settings;
+use crate::services::team::{self, Permissions};
+use crate::support::{lang, nav, timezones};
+
+/// Shares what every page needs (PRD §4.4): locale, app name, the signed-in
+/// member with the sidebar, and the one-shot flash messages translated in
+/// the page's locale.
+#[middleware]
+pub async fn share_page(request: Request, next: Next) -> Response {
+    let user = request.user::<User>().await.ok().flatten();
+    let locale = match &user {
+        Some(user) => lang::normalize(&user.locale).to_string(),
+        None => resolve_locale(&request),
+    };
+    let path = request.path().to_string();
+    let settings = Settings::load().await.unwrap_or_else(|error| {
+        tracing::error!(%error, "settings could not be loaded; using defaults");
+        Settings::default()
+    });
+    let features = settings.features();
+
+    laravel::view::share("locale", &locale);
+    laravel::view::share("app_name", laravel::config().app.name.clone());
+    laravel::view::share("path", &path);
+    laravel::view::share("features", &features);
+
+    if let Some(user) = &user {
+        let unread = if settings.feature("notifications") {
+            unread_count(user.id).await
+        } else {
+            0
+        };
+        let display_name = if user.name.is_empty() {
+            user.email.clone()
+        } else {
+            user.name.clone()
+        };
+        laravel::view::share("user_name", &user.name);
+        laravel::view::share("user_email", &user.email);
+        laravel::view::share("user_initials", nav::initials(&display_name));
+        laravel::view::share("display_name", &display_name);
+        laravel::view::share("unread", unread);
+        laravel::view::share(
+            "tz",
+            timezones::display_zone(&user.timezone, &settings.string("app.display_timezone")),
+        );
+        if settings.feature("notifications") {
+            laravel::view::share("latest_notifications", latest_notifications(user.id).await);
+        }
+        let membership = team::team_and_role_of(user).await.ok().flatten();
+        let team_nav = membership.as_ref().map(|(team, role)| nav::TeamNav {
+            id: team.id,
+            is_owner: role == team::ROLE_OWNER,
+            can_manage_settings: Permissions::of(role).manage_settings,
+        });
+        if let Some((team, role)) = &membership {
+            laravel::view::share("current_team", team);
+            laravel::view::share("current_role", role);
+        }
+        laravel::view::share("nav", nav::member(&path, unread, &features, team_nav.as_ref()));
+    }
+
+    if let Ok(session) = request.session() {
+        for (key, shared) in [("flash.success", "flash_success"), ("flash.error", "flash_error")] {
+            if let Some(message) = session.get::<String>(key) {
+                laravel::view::share(shared, lang::get(&locale, &message));
+            }
+        }
+    }
+
+    next.run(request).await
+}
+
+async fn unread_count(user_id: u64) -> i64 {
+    Notification::query()
+        .filter(Notification::user_id.eq(user_id) & Notification::read_at.is_null())
+        .count()
+        .await
+        .map(|n| n as i64)
+        .unwrap_or(0)
+}
+
+async fn latest_notifications(user_id: u64) -> Vec<Notification> {
+    Notification::query()
+        .filter(Notification::user_id.eq(user_id))
+        .order_by(Notification::id.desc())
+        .limit(5)
+        .get()
+        .await
+        .unwrap_or_default()
+}
+
+/// Session choice (set by `/locale/{locale}` or at login), else `APP_LOCALE`.
+pub fn resolve_locale(request: &Request) -> String {
+    match request.session() {
+        Ok(session) => session_locale(session),
+        Err(_) => default_locale(),
+    }
+}
+
+pub fn session_locale(session: &Session) -> String {
+    match session.get::<String>("locale") {
+        Some(chosen) => lang::normalize(&chosen).to_string(),
+        None => default_locale(),
+    }
+}
+
+fn default_locale() -> String {
+    lang::normalize(&laravel::config().section::<Site>().locale).to_string()
+}

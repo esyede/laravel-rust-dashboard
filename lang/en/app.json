@@ -1,0 +1,68 @@
+{
+  "name": "SaaS Starter",
+  "footer": {
+    "terms": "Terms",
+    "privacy": "Privacy"
+  },
+  "errors": {
+    "server": "Something went wrong. Please try again.",
+    "forbidden_title": "Access denied",
+    "forbidden_body": "You don't have permission to view this page.",
+    "not_found_title": "Page not found",
+    "not_found_body": "This page doesn't exist or was moved.",
+    "server_title": "Server error",
+    "server_body": "Something went wrong on our side. Please try again.",
+    "back_dashboard": "Back to dashboard",
+    "back_home": "Back to home",
+    "maintenance_title": "Under maintenance",
+    "maintenance_body": "We'll be back shortly. Please try again in a few minutes."
+  },
+  "brand": "SaaS Starter",
+  "nav": {
+    "dashboard": "Dashboard",
+    "teams": "Team",
+    "teams_empty": "No teams yet",
+    "create_team": "Create team",
+    "members": "Members",
+    "settings": "Team settings",
+    "api": "API tokens",
+    "workspace": "Workspace",
+    "open_menu": "Navigation menu",
+    "team_group": "Team"
+  },
+  "account": {
+    "label": "Account",
+    "profile": "Profile",
+    "security": "Security",
+    "logout": "Logout",
+    "notifications": "Notifications"
+  },
+  "locale": {
+    "label": "Language",
+    "en": "English",
+    "id": "Indonesian"
+  },
+  "theme": {
+    "toggle": "Toggle theme"
+  },
+  "dashboard": {
+    "title": "Dashboard",
+    "subtitle": "Member dashboard placeholder."
+  },
+  "chart": {
+    "show_table": "Show data table",
+    "total": ":total total",
+    "date": "Date",
+    "value": "Value",
+    "empty": "No data in this period yet.",
+    "keyboard_hint": "Use the left and right arrow keys to read each day.",
+    "this_week": "This week",
+    "today": "Today"
+  },
+  "more": "More actions",
+  "pagination": {
+    "label": "Pagination",
+    "previous": "Previous page",
+    "next": "Next page"
+  }
+}

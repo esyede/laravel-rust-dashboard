@@ -1,0 +1,319 @@
+use app::models::{Team, TeamInvitation, TeamUser, User};
+use app::services::{auth, invitations, team};
+use laravel::mail::{self, Message};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+async fn onboarded(email: &str) -> laravel::Result<User> {
+    create!(User {
+        name: "Taylor",
+        email: email,
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await
+}
+
+async fn owned_team(email: &str) -> laravel::Result<(Team, User)> {
+    let mut owner = onboarded(email).await?;
+    let team = team::create_team(&mut owner, "Acme").await?.expect("team");
+    Ok((team, owner))
+}
+
+fn token_in(html: &str) -> String {
+    let start = html.find("/invitations/").expect("invitation link") + "/invitations/".len();
+    html[start..start + 64].to_string()
+}
+
+#[laravel::test]
+async fn an_invitee_logs_in_from_the_mail_and_joins_with_the_given_role(app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let mail = mail::fake();
+
+    app.post(format!("/teams/{}/invitations", team.id))
+        .acting_as(&owner)
+        .form([("email", "New@Example.com"), ("role", "viewer")])
+        .await
+        .assert_session_has("flash.success", "invitation.sent")
+        .assert_session_present("invite.link");
+
+    let queued = mail.queued::<Message>();
+    let invite = queued
+        .iter()
+        .find(|m| m.has_to("new@example.com"))
+        .expect("invite mailed");
+    let raw = token_in(invite.html().expect("html"));
+
+    let landing = app.get(format!("/invitations/{raw}")).await;
+    landing.assert_ok().assert_see("Acme").assert_see("Log in to accept");
+
+    let link = auth::request_magic_link("new@example.com").await?;
+    let login = app
+        .post(format!("/login/magic/{link}"))
+        .with_cookies_from(&landing)
+        .await;
+    login.assert_redirect_to("/onboarding");
+    let onboarding = app
+        .post("/onboarding")
+        .with_cookies_from(&login)
+        .form([("name", "Newbie"), ("locale", "en"), ("terms", "1")])
+        .await;
+    onboarding.assert_redirect_to(format!("/invitations/{raw}"));
+
+    app.post(format!("/invitations/{raw}/accept"))
+        .with_cookies_from(&onboarding)
+        .await
+        .assert_redirect_to(format!("/teams/{}/dashboard", team.id))
+        .assert_session_has("flash.success", "invitation.accepted");
+
+    let invitee = User::first_where(User::email.eq("new@example.com"))
+        .await?
+        .expect("registered");
+    app.assert_database_has(
+        "team_user",
+        json!({ "team_id": team.id, "user_id": invitee.id, "role": "viewer" }),
+    )
+    .await;
+    app.assert_database_has(
+        "notifications",
+        json!({ "user_id": owner.id, "type": "invite.accepted" }),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_invitation_is_for_one_address_and_one_use(_app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let raw = invitations::invite(&owner, "owner", &team, "a@example.com", "editor")
+        .await?
+        .expect("invited");
+    let mut other = onboarded("b@example.com").await?;
+    let mut invitee = onboarded("a@example.com").await?;
+
+    assert!(matches!(
+        invitations::accept(&mut other, &raw).await?,
+        Err(invitations::InvitationError::EmailMismatch)
+    ));
+    invitations::accept(&mut invitee, &raw).await?.expect("accepted");
+    assert!(matches!(
+        invitations::accept(&mut invitee, &raw).await?,
+        Err(invitations::InvitationError::Used)
+    ));
+    assert_eq!(User::find_or_fail(invitee.id).await?.current_team_id, Some(team.id));
+    Ok(())
+}
+
+#[laravel::test]
+async fn expired_invitations_cannot_be_accepted(app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let raw = invitations::invite(&owner, "owner", &team, "late@example.com", "editor")
+        .await?
+        .expect("invited");
+    TeamInvitation::query()
+        .update()
+        .expires_at(laravel::now() - std::time::Duration::from_secs(60))
+        .await?;
+    let mut invitee = onboarded("late@example.com").await?;
+
+    assert!(matches!(
+        invitations::accept(&mut invitee, &raw).await?,
+        Err(invitations::InvitationError::Expired)
+    ));
+    app.get(format!("/invitations/{raw}"))
+        .await
+        .assert_redirect_to("/")
+        .assert_session_has("flash.error", "invitation.expired");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_seat_cap_counts_members_and_pending_invitations(app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    for n in 0..4 {
+        invitations::invite(&owner, "owner", &team, &format!("p{n}@example.com"), "editor")
+            .await?
+            .expect("invited");
+    }
+    let member = onboarded("m@example.com").await?;
+    create!(TeamUser {
+        team_id: team.id,
+        user_id: member.id,
+        role: "editor"
+    })
+    .await?;
+
+    app.post(format!("/teams/{}/invitations", team.id))
+        .acting_as(&owner)
+        .form([("email", "sixth@example.com")])
+        .await
+        .assert_session_has("flash.error", "team.member_limit");
+    app.assert_database_count("team_invitations", 4).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn duplicates_and_people_in_other_teams_are_refused(_app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    owned_team("busy@example.com").await?;
+    invitations::invite(&owner, "owner", &team, "twice@example.com", "editor")
+        .await?
+        .expect("invited");
+
+    assert!(matches!(
+        invitations::invite(&owner, "owner", &team, "TWICE@example.com", "editor").await?,
+        Err(invitations::InvitationError::Pending)
+    ));
+    assert!(matches!(
+        invitations::invite(&owner, "owner", &team, "busy@example.com", "editor").await?,
+        Err(invitations::InvitationError::InOtherTeam)
+    ));
+    Ok(())
+}
+
+#[laravel::test]
+async fn admins_invite_editors_but_not_admins_and_viewers_cannot_invite(app: Application) -> laravel::Result<()> {
+    let (team, _) = owned_team("owner@example.com").await?;
+    let admin = onboarded("admin@example.com").await?;
+    create!(TeamUser {
+        team_id: team.id,
+        user_id: admin.id,
+        role: "admin"
+    })
+    .await?;
+    let viewer = onboarded("viewer@example.com").await?;
+    create!(TeamUser {
+        team_id: team.id,
+        user_id: viewer.id,
+        role: "viewer"
+    })
+    .await?;
+    let url = format!("/teams/{}/invitations", team.id);
+
+    app.post(&url)
+        .acting_as(&admin)
+        .form([("email", "x@example.com"), ("role", "admin")])
+        .await
+        .assert_session_has("flash.error", "team.forbidden");
+    app.post(&url)
+        .acting_as(&admin)
+        .form([("email", "x@example.com"), ("role", "editor")])
+        .await
+        .assert_session_has("flash.success", "invitation.sent");
+    app.post(&url)
+        .acting_as(&viewer)
+        .form([("email", "y@example.com")])
+        .await
+        .assert_session_has("flash.error", "team.forbidden");
+    app.get(format!("/teams/{}/settings/members", team.id))
+        .acting_as(&viewer)
+        .await
+        .assert_ok()
+        .assert_dont_see("data-invite");
+    Ok(())
+}
+
+#[laravel::test]
+async fn invitations_can_be_revoked_and_resent(app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let old = invitations::invite(&owner, "owner", &team, "r@example.com", "editor")
+        .await?
+        .expect("invited");
+    let invitation = TeamInvitation::first_where(TeamInvitation::email.eq("r@example.com"))
+        .await?
+        .expect("stored");
+    let _mail = mail::fake();
+
+    app.post(format!("/teams/{}/invitations/{}/resend", team.id, invitation.id))
+        .acting_as(&owner)
+        .await
+        .assert_session_has("flash.success", "invitation.resent");
+    assert!(
+        invitations::find_by_token(&old).await?.is_none(),
+        "the old link stops working"
+    );
+
+    app.delete(format!("/teams/{}/invitations/{}", team.id, invitation.id))
+        .acting_as(&owner)
+        .await
+        .assert_session_has("flash.success", "invitation.revoked");
+    app.assert_database_empty("team_invitations").await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_signed_in_stranger_sees_the_mismatch(app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let raw = invitations::invite(&owner, "owner", &team, "a@example.com", "editor")
+        .await?
+        .expect("invited");
+    let stranger = onboarded("z@example.com").await?;
+
+    app.get(format!("/invitations/{raw}"))
+        .acting_as(&stranger)
+        .await
+        .assert_ok()
+        .assert_dont_see("data-accept");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_guest_can_decline_and_the_seat_is_freed(app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let raw = invitations::invite(&owner, "owner", &team, "no@example.com", "editor")
+        .await?
+        .expect("invite");
+
+    let page = app.get(format!("/invitations/{raw}")).await;
+    page.assert_ok().assert_see("data-decline");
+    app.post(format!("/invitations/{raw}/decline"))
+        .with_cookies_from(&page)
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_has("flash.success", "invitation.declined")
+        .assert_session_missing("login.intent");
+
+    app.assert_database_missing("team_invitations", json!({ "email": "no@example.com" }))
+        .await;
+    app.post(format!("/invitations/{raw}/decline"))
+        .await
+        .assert_session_has("flash.error", "invitation.not_found");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_invitee_answers_from_the_in_app_notification_link(app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let invitee = onboarded("in@example.com").await?;
+    let stranger = onboarded("x@example.com").await?;
+    invitations::invite(&owner, "owner", &team, "in@example.com", "editor")
+        .await?
+        .expect("invite");
+    let invitation = app::models::TeamInvitation::first_where(app::models::TeamInvitation::email.eq("in@example.com"))
+        .await?
+        .expect("row");
+    let path = format!("/invitations/received/{}", invitation.id);
+
+    app.get(&path).acting_as(&stranger).await.assert_not_found();
+    app.get(&path)
+        .acting_as(&invitee)
+        .await
+        .assert_ok()
+        .assert_see("data-accept")
+        .assert_see("data-decline");
+    app.post(format!("{path}/accept"))
+        .acting_as(&invitee)
+        .await
+        .assert_redirect_to(format!("/teams/{}/dashboard", team.id));
+    app.assert_database_has(
+        "team_user",
+        json!({ "team_id": team.id, "user_id": invitee.id, "role": "editor" }),
+    )
+    .await;
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "invite.accept", "actor_id": invitee.id, "team_id": team.id }),
+    )
+    .await;
+    Ok(())
+}

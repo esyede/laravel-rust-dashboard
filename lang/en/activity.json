@@ -1,0 +1,94 @@
+{
+  "team": {
+    "create": "created the team",
+    "rename": "renamed the team",
+    "delete": "deleted the team"
+  },
+  "project": {
+    "create": "created a project",
+    "update": "updated a project",
+    "delete": "deleted a project"
+  },
+  "invite": {
+    "create": "sent an invitation",
+    "accept": "joined the team",
+    "decline": "declined an invitation",
+    "revoke": "revoked an invitation"
+  },
+  "member": {
+    "permissions_changed": "changed a member's role",
+    "remove": "removed a member",
+    "left": "left the team"
+  },
+  "api_token": {
+    "created": "created an API token",
+    "revoked": "revoked an API token"
+  },
+  "admin": {
+    "login": "signed in to the admin panel",
+    "log_file_deleted": "deleted a log file",
+    "settings_changed": "changed system settings",
+    "user_edited": "edited a user",
+    "user_suspended": "suspended a user",
+    "user_unsuspended": "reactivated a user",
+    "feature_toggled": "switched a feature on or off",
+    "banner_created": "added a banner",
+    "banner_updated": "edited a banner",
+    "banner_deleted": "deleted a banner",
+    "news_created": "wrote a news article",
+    "news_updated": "edited a news article",
+    "news_deleted": "deleted a news article",
+    "plan_created": "created a plan",
+    "plan_updated": "edited a plan",
+    "billing_rules_changed": "changed the billing rules",
+    "billing_granted": "gave a team a plan",
+    "billing_ended": "ended a team's subscription",
+    "channel_created": "added a payment channel",
+    "channel_updated": "edited a payment channel",
+    "channel_rerouted": "moved a payment channel to another provider",
+    "channel_enabled": "switched a payment channel on",
+    "channel_disabled": "switched a payment channel off",
+    "channel_deleted": "deleted a payment channel",
+    "channels_imported": "imported payment channels",
+    "feature_settings_changed": "changed a feature's settings",
+    "mail_tested": "sent a test email",
+    "backup_started": "started a backup",
+    "backup_downloaded": "downloaded a backup",
+    "backup_deleted": "deleted a backup",
+    "mail_suppression_removed": "took an address off the suppression list"
+  },
+  "auth": {
+    "login": "signed in",
+    "logout": "signed out",
+    "magic_link": "requested a login link",
+    "login_mail_cap_reached": "reached the daily login email cap"
+  },
+  "impersonation": {
+    "start": "started impersonating a user",
+    "stop": "stopped impersonating",
+    "write": "made a change while impersonating"
+  },
+  "user": {
+    "deleted": "deleted their account",
+    "email_change_requested": "requested an email change",
+    "exported": "exported account data",
+    "onboarding_completed": "completed onboarding"
+  },
+  "kyc": {
+    "submitted": "submitted identity verification",
+    "approved": "approved an identity verification",
+    "rejected": "rejected an identity verification"
+  },
+  "device": {
+    "revoked": "signed out a device",
+    "revoked_others": "signed out all other devices",
+    "revoked_by_email": "signed out a device from the new-device email",
+    "revoked_by_admin": "signed a user out of every device"
+  },
+  "billing": {
+    "trial_started": "started a free trial",
+    "downgrade_scheduled": "scheduled a plan change",
+    "renewal_canceled": "cancelled the plan renewal",
+    "renewal_resumed": "resumed the plan renewal"
+  }
+}

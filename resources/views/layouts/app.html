@@ -1,0 +1,134 @@
+{% extends "layouts.document" %}
+{% block body_class %}sidebar-mini{% endblock %}
+{% block body %}
+<div class="wrapper">
+    <header class="main-header">
+        <a href="/dashboard" class="logo"><span><b>{% if current_team %}{{ current_team.name }}{% else %}{{ app_name }}{% endif %}</b></span></a>
+        <nav class="navbar">
+            <a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button" aria-label="{{ t('ui.nav.toggle') }}"></a>
+            <div class="navbar-custom-menu">
+                <ul class="nav navbar-nav">
+                    <li class="dropdown notifications-menu" data-unread="{{ unread }}">
+                        <a href="#" class="dropdown-toggle" data-toggle="dropdown" aria-label="{{ t('ui.account.notifications') }}">
+                            <i class="fa fa-bell"></i>
+                            {% if unread > 0 %}<span class="label label-warning">{{ unread }}</span>{% endif %}
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li class="header">{{ tc('ui.notifications.unread', unread) }}</li>
+                            {% if latest_notifications %}
+                            <li>
+                                <ul class="menu">
+                                    {% for n in latest_notifications %}
+                                    <li>
+                                        <form method="post" action="/notifications/{{ n.id }}/read" style="margin:0">
+                                            {{ csrf_field() }}
+                                            <button type="submit" class="btn btn-link btn-block text-left" style="white-space:normal">
+                                                <i class="fa {% if n.read_at %}fa-circle-o text-muted{% else %}fa-circle text-primary{% endif %}"></i> {{ n.title }}
+                                                {% if n.body %}<br><small class="text-muted">{{ n.body }}</small>{% endif %}
+                                            </button>
+                                        </form>
+                                    </li>
+                                    {% endfor %}
+                                </ul>
+                            </li>
+                            {% endif %}
+                            <li class="footer"><a href="/notifications">{{ t('ui.notifications.view_all') }}</a></li>
+                        </ul>
+                    </li>
+                    <li>
+                        <a href="#" data-toggle="theme" aria-label="{{ t('ui.theme.toggle') }}">
+                            <i class="fa fa-moon theme-light-only"></i><i class="fa fa-sun theme-dark-only"></i>
+                        </a>
+                    </li>
+                    <li><a href="#" data-toggle="control-sidebar" aria-label="{{ t('ui.prefs.title') }}"><i class="fa fa-sliders"></i></a></li>
+                    <li class="dropdown user user-menu">
+                        <a href="#" class="dropdown-toggle" data-toggle="dropdown">
+                            <span class="avatar avatar-sm bg-primary">{{ user_initials }}</span>
+                            <span class="hidden-xs">{{ display_name }}</span>
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li class="user-header">
+                                <span class="avatar avatar-lg bg-primary">{{ user_initials }}</span>
+                                <p>{{ display_name }}<small>{{ user_email }}{% if current_role %} · {{ t('team.roles.' ~ current_role) }}{% endif %}</small></p>
+                            </li>
+                            <li class="user-footer">
+                                <div class="pull-left">
+                                    <a href="/settings/profile" class="btn btn-default btn-sm"><i class="fa fa-user"></i> {{ t('ui.account.profile') }}</a>
+                                </div>
+                                <div class="pull-right">
+                                    <form method="post" action="/logout" hx-boost="false">
+                                        {{ csrf_field() }}
+                                        <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-sign-out"></i> {{ t('ui.account.logout') }}</button>
+                                    </form>
+                                </div>
+                            </li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+        </nav>
+    </header>
+    <aside class="main-sidebar">
+        <section class="sidebar">
+            <form action="#" class="sidebar-form" role="search" hx-boost="false">
+                <div class="input-group">
+                    <span class="input-group-addon"><i class="fa fa-search"></i></span>
+                    <input type="search" class="form-control" placeholder="{{ t('ui.nav.search') }}" aria-label="{{ t('ui.nav.search') }}" autocomplete="off">
+                    <kbd>/</kbd>
+                </div>
+            </form>
+            <ul class="sidebar-menu" data-widget="tree">
+                {% for group in nav %}{% if group.items %}
+                <li class="header">{{ t(group.label) }}</li>
+                {% for item in group.items %}
+                <li{% if item.active %} class="active"{% endif %}>
+                    <a href="{{ item.href }}"{% if item.active %} aria-current="page"{% endif %}>
+                        <i class="fa fa-{{ item.icon }}"></i> <span>{{ t(item.label) }}</span>
+                        {% if item.badge > 0 %}<span class="pull-right-container"><span class="label label-primary pull-right">{{ item.badge }}</span></span>{% endif %}
+                    </a>
+                </li>
+                {% endfor %}
+                {% endif %}{% endfor %}
+            </ul>
+        </section>
+    </aside>
+    <main class="content-wrapper" id="main" tabindex="-1">
+        <section class="content-header"><h1>{% block heading %}{% endblock %}</h1></section>
+        <section class="content">{% block content %}{% endblock %}</section>
+    </main>
+    <footer class="main-footer">
+        <div class="pull-right hidden-xs">
+            <a href="/terms">{{ t('ui.footer.terms') }}</a> · <a href="/privacy">{{ t('ui.footer.privacy') }}</a>
+        </div>
+        <strong>{{ app_name }}</strong>
+    </footer>
+    <aside class="control-sidebar" aria-label="{{ t('ui.prefs.title') }}">
+        <div class="tab-content">
+            <div class="tab-pane active">
+                <h3 class="control-sidebar-heading">{{ t('ui.prefs.theme') }}</h3>
+                <div class="theme-switch" role="group" aria-label="{{ t('ui.prefs.theme') }}">
+                    <button type="button" data-set-theme="light"><i class="fa fa-sun"></i> {{ t('ui.prefs.light') }}</button>
+                    <button type="button" data-set-theme="dark"><i class="fa fa-moon"></i> {{ t('ui.prefs.dark') }}</button>
+                    <button type="button" data-set-theme="system"><i class="fa fa-desktop"></i> {{ t('ui.prefs.system') }}</button>
+                </div>
+                <h3 class="control-sidebar-heading">{{ t('ui.prefs.accent') }}</h3>
+                <div class="accent-swatches" role="group" aria-label="{{ t('ui.prefs.accent') }}">
+                    {% for name, color in [("default", "#2563eb"), ("indigo", "#4f46e5"), ("violet", "#7c3aed"), ("teal", "#0d9488"), ("rose", "#e11d48"), ("slate", "#334155")] %}
+                    <button type="button" data-set-pref="accent:{{ name }}" style="--sw: {{ color }}" aria-label="{{ name|title }}" title="{{ name|title }}"></button>
+                    {% endfor %}
+                </div>
+                <h3 class="control-sidebar-heading">{{ t('ui.prefs.density') }}</h3>
+                <div class="theme-switch cols-2" role="group" aria-label="{{ t('ui.prefs.density') }}">
+                    <button type="button" data-set-pref="density:default">{{ t('ui.prefs.comfortable') }}</button>
+                    <button type="button" data-set-pref="density:compact">{{ t('ui.prefs.compact') }}</button>
+                </div>
+                <h3 class="control-sidebar-heading">{{ t('ui.prefs.language') }}</h3>
+                <div class="btn-group btn-group-justified" role="group" aria-label="{{ t('ui.prefs.language') }}">
+                    <a href="/locale/en" class="btn btn-default btn-sm{% if locale == 'en' %} active{% endif %}" hx-boost="false">English</a>
+                    <a href="/locale/id" class="btn btn-default btn-sm{% if locale == 'id' %} active{% endif %}" hx-boost="false">Indonesia</a>
+                </div>
+            </div>
+        </div>
+    </aside>
+</div>
+{% endblock %}

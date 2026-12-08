@@ -1,0 +1,559 @@
+{
+  "nav": {
+    "dashboard": "Dasbor",
+    "teams": "Tim",
+    "teams_empty": "Belum ada tim",
+    "create_team": "Buat tim",
+    "members": "Anggota",
+    "settings": "Pengaturan tim",
+    "api": "Token API",
+    "workspace": "Ruang kerja",
+    "open_menu": "Menu navigasi",
+    "team_group": "Tim",
+    "account": "Akun",
+    "toggle": "Buka/tutup navigasi",
+    "search": "Cari menu…",
+    "news": "Berita",
+    "billing": "Tagihan"
+  },
+  "account": {
+    "label": "Akun",
+    "profile": "Profil",
+    "security": "Keamanan",
+    "logout": "Keluar",
+    "notifications": "Notifikasi",
+    "kyc": "Identitas (KYC)",
+    "devices": "Perangkat"
+  },
+  "theme": {
+    "toggle": "Ganti tema"
+  },
+  "roles": {
+    "owner": "Pemilik",
+    "admin": "Admin",
+    "editor": "Editor",
+    "viewer": "Pengamat"
+  },
+  "errors": {
+    "server": "Terjadi kesalahan. Silakan coba lagi.",
+    "not_found_title": "Halaman tidak ditemukan",
+    "not_found_body": "Halaman ini tidak ada atau telah dipindahkan.",
+    "back_dashboard": "Kembali ke dasbor",
+    "expired": "Sesi Anda berakhir. Muat ulang halaman lalu coba lagi.",
+    "forbidden": "Anda tidak memiliki izin untuk melakukan itu.",
+    "offline": "Tidak dapat menghubungi server. Periksa koneksi Anda.",
+    "forbidden_title": "Akses ditolak",
+    "forbidden_body": "Anda tidak memiliki izin untuk melihat halaman ini."
+  },
+  "skip": "Lewati ke konten",
+  "footer": {
+    "terms": "Ketentuan",
+    "privacy": "Privasi",
+    "timezone_admin": "Tanggal ditampilkan dalam zona waktu ini. Ubah di Settings › System.",
+    "timezone_member": "Tanggal ditampilkan dalam zona waktu ini. Ubah di pengaturan akun."
+  },
+  "prefs": {
+    "title": "Preferensi",
+    "theme": "Tema",
+    "light": "Terang",
+    "dark": "Gelap",
+    "system": "Otomatis",
+    "accent": "Warna aksen",
+    "density": "Kepadatan",
+    "comfortable": "Lega",
+    "compact": "Ringkas",
+    "language": "Bahasa"
+  },
+  "notifications": {
+    "unread": "{0} Tidak ada notifikasi belum dibaca|[1,*] :count notifikasi belum dibaca",
+    "view_all": "Lihat semua notifikasi"
+  },
+  "admin": {
+    "badge": "Admin",
+    "overview": "Ringkasan",
+    "manage": "Kelola",
+    "system": "Sistem",
+    "dashboard": "Dasbor",
+    "users": "Pengguna",
+    "teams": "Tim",
+    "activity_logs": "Log aktivitas",
+    "logs": "Log server",
+    "settings": "Pengaturan",
+    "settings_system": "Sistem",
+    "features": "Fitur",
+    "kyc": "KYC",
+    "content": "Konten",
+    "banners": "Banner",
+    "news": "Berita",
+    "billing": "Tagihan",
+    "billing_plans": "Paket",
+    "billing_subscriptions": "Langganan",
+    "billing_invoices": "Tagihan",
+    "billing_channels": "Channel pembayaran",
+    "logs_group": "Log",
+    "backups": "Backup"
+  },
+  "features": {
+    "subtitle": "Nyalakan atau matikan modul opsional",
+    "intro": "Fitur yang dimatikan disembunyikan di semua tempat, halaman dan endpoint API-nya ditutup. Datanya tetap tersimpan dan kembali saat fitur dinyalakan lagi. Perubahan langsung berlaku.",
+    "on": "Aktif",
+    "off": "Nonaktif",
+    "enabled": "Fitur dinyalakan.",
+    "disabled": "Fitur dimatikan.",
+    "compliance": "Mungkin diwajibkan hukum (GDPR: hak akses / penghapusan data).",
+    "confirm_compliance": "Fitur ini mungkin diwajibkan hukum untuk pengguna Anda (GDPR). Tetap matikan?",
+    "switch_off": "Matikan",
+    "groups": {
+      "team": "Modul tim",
+      "integrations": "Integrasi",
+      "account": "Layanan mandiri akun",
+      "security": "Keamanan",
+      "admin": "Alat admin",
+      "content": "Konten"
+    },
+    "items": {
+      "invitations": {
+        "name": "Undangan",
+        "description": "Undang orang ke tim lewat email atau tautan."
+      },
+      "api": {
+        "name": "API publik",
+        "description": "Halaman token API dan semua endpoint /api/v1."
+      },
+      "notifications": {
+        "name": "Notifikasi",
+        "description": "Kotak masuk dan lonceng di header. Saat mati, notifikasi baru tidak disimpan."
+      },
+      "email_change": {
+        "name": "Ganti email",
+        "description": "Anggota bisa mengganti email masuknya sendiri."
+      },
+      "data_export": {
+        "name": "Ekspor data",
+        "description": "Anggota bisa mengunduh datanya sendiri sebagai JSON."
+      },
+      "account_deletion": {
+        "name": "Hapus akun",
+        "description": "Anggota bisa menghapus akunnya sendiri."
+      },
+      "impersonation": {
+        "name": "Impersonasi",
+        "description": "Admin bisa masuk sebagai pengguna untuk bantuan."
+      },
+      "log_viewer": {
+        "name": "Penampil log server",
+        "description": "Lihat, unduh, dan hapus file log server di panel admin."
+      },
+      "kyc": {
+        "name": "Verifikasi identitas (KYC)",
+        "description": "Member mengunggah foto kartu identitas dan selfie memegangnya; admin menyetujui atau menolak secara manual."
+      },
+      "devices": {
+        "name": "Perangkat",
+        "description": "Member melihat di mana akunnya login, bisa mengeluarkan perangkat, dan mendapat email saat ada login dari jenis perangkat baru."
+      },
+      "turnstile": {
+        "name": "Perlindungan bot (Cloudflare Turnstile)",
+        "description": "Pemeriksaan Turnstile di form login member mencegah bot mengirim tautan masuk. Isi kedua kunci di pengaturannya dulu. Login admin tidak pernah diperiksa."
+      },
+      "banners": {
+        "name": "Banner",
+        "description": "Carousel gambar di dasbor member, dikelola dari panel admin."
+      },
+      "news": {
+        "name": "Berita",
+        "description": "Pengumuman untuk member: berita terbaru di dasbor dan halaman berita."
+      },
+      "billing": {
+        "name": "Tagihan",
+        "description": "Paket berbayar dengan tagihan yang dibayar lewat payment gateway (VA, QRIS, e-wallet, retail). Atur gateway dulu di pengaturan Tagihan."
+      },
+      "backup": {
+        "name": "Backup",
+        "description": "Mengarsipkan database dan file upload sesuai jadwal (BACKUP_SCHEDULE) ke disk yang dipilih di pengaturannya, dan menyimpan arsip terbaru. APP_KEY tidak pernah ikut: simpan di tempat lain."
+      }
+    },
+    "settings": "Pengaturan",
+    "settings_title": "Pengaturan :feature",
+    "save_settings": "Simpan pengaturan",
+    "close": "Tutup",
+    "settings_saved": "Pengaturan disimpan.",
+    "test_connection": "Uji koneksi",
+    "test_connection_help": "Memakai kredensial yang tersimpan: simpan dulu setelah mengubahnya.",
+    "test_ok": "Terhubung ke :gateway dengan kredensial yang tersimpan.",
+    "test_failed": ":gateway menolak permintaan. Periksa kredensial dan mode yang tersimpan.",
+    "test_not_configured": "Isi dan simpan kredensialnya terlebih dahulu.",
+    "gateways_title": "Payment gateway",
+    "gateways_help": "Setiap gateway yang terdaftar membawa pengaturannya sendiri; member membayar lewat gateway yang sudah dikonfigurasi.",
+    "gateway_title": "Pengaturan :gateway",
+    "callback_help": "Daftarkan URL ini di dashboard penyedia.",
+    "back": "Kembali",
+    "callback_label": "URL callback",
+    "backup_local_help": "Arsip disimpan di server ini di storage/app/backups; tidak ada yang perlu diatur. Arsip ikut hilang bila servernya hilang, jadi salin ke tempat lain atau pilih s3 atau gdrive.",
+    "backup_local_title": "Server ini",
+    "backup_s3_title": "Bucket S3",
+    "backup_s3_ready": "Sudah diatur",
+    "backup_s3_not_ready": "Belum diatur",
+    "backup_step_disk": "Disk",
+    "backup_step_config": "Pengaturan",
+    "backup_step_test": "Tes",
+    "backup_step_save": "Simpan",
+    "backup_disk_intro": "Arsip backup mau disimpan di mana?",
+    "backup_disk_local_title": "Server ini",
+    "backup_disk_local_desc": "storage/app/backups. Tanpa pengaturan, tapi ikut hilang bila servernya hilang.",
+    "backup_disk_s3_title": "Bucket S3",
+    "backup_disk_s3_desc": "AWS S3, Cloudflare R2, MinIO, Wasabi atau penyimpanan lain yang kompatibel S3.",
+    "backup_disk_gdrive_title": "Google Drive",
+    "backup_disk_gdrive_desc": "Sebuah folder di Google Drive Anda, lewat OAuth client milik Anda sendiri.",
+    "backup_summary": "Backup akan disimpan ke:",
+    "backup_back": "Kembali",
+    "backup_next": "Lanjut",
+    "backup_test_help_local": "Menulis, mencari lalu menghapus satu file kecil di storage/app/backups.",
+    "backup_test_ok_local": "Berhasil: server ini bisa menyimpan backup.",
+    "backup_test_help_s3": "Menulis, mencari lalu menghapus satu file kecil di folder backups/ bucket ini dengan isian dari langkah Pengaturan, sudah disimpan atau belum.",
+    "backup_test_help_gdrive": "Menulis, mencari lalu menghapus satu file kecil di folder backup Google Drive yang terhubung.",
+    "backup_test_ok_s3": "Berhasil: bucket bisa menerima, menemukan dan menghapus backup. Simpan pengaturan agar isian ini dipakai.",
+    "backup_test_ok_gdrive": "Berhasil: Google Drive yang terhubung bisa menerima dan menghapus backup.",
+    "backup_test_not_set_s3": "Isi dulu access key, secret dan bucket.",
+    "backup_test_not_set_gdrive": "Hubungkan Google Drive dulu.",
+    "backup_test_failed": "Gagal: :reason",
+    "backup_s3_help": "Penyimpanan apa pun yang kompatibel S3: AWS S3, Cloudflare R2, MinIO, Wasabi… Sebaiknya bucket tersendiri yang privat, terpisah dari upload. Kolom yang kosong memakai nilai AWS_* milik upload di .env.",
+    "gdrive_title": "Google Drive",
+    "gdrive_help": "Cukup sekali hubungkan: aplikasi membuat folder backup-nya sendiri di Google Drive yang kamu pilih dan backup langsung aktif.",
+    "gdrive_step_open": "Buka halaman login Google, pilih akun Google untuk backup, lalu izinkan aksesnya.",
+    "gdrive_connect": "Hubungkan Google Drive",
+    "gdrive_step_copy": "Google lalu membuka halaman http://127.0.0.1 yang tidak bisa dimuat. Itu memang begitu: salin seluruh alamat dari address bar browser.",
+    "gdrive_step_paste": "Tempel alamat itu di sini",
+    "gdrive_url_placeholder": "http://127.0.0.1/?state=…&code=…&scope=…",
+    "gdrive_confirm": "Konfirmasi",
+    "gdrive_connected": "Terhubung",
+    "gdrive_not_connected": "Belum terhubung",
+    "gdrive_folder": "Backup disimpan di folder \":folder\" di My Drive (setiap kali hanya upload yang baru atau berubah yang dikirim).",
+    "gdrive_done": "Google Drive terhubung: backup aktif dan disimpan di folder aplikasi di My Drive.",
+    "gdrive_client_title": "Google OAuth client",
+    "gdrive_client_help": "Google mewajibkan setiap aplikasi yang mengakses Drive punya OAuth client sendiri; namanya yang tampil di halaman login Google. Dibuat sekali oleh developer aplikasi, gratis, sekitar 5 menit.",
+    "gdrive_client_set": "Sudah diatur",
+    "gdrive_client_not_set": "Belum diatur",
+    "gdrive_client_save": "Simpan client",
+    "gdrive_client_saved": "Client tersimpan. Hubungkan Google Drive di bawah.",
+    "gdrive_guide_show": "Cara membuat OAuth client",
+    "gdrive_guide_hide": "Sembunyikan panduan",
+    "gdrive_connect_title": "Hubungkan akun Google",
+    "gdrive_guide_project": "Buat project baru di Google Cloud Console. Namanya bebas, misalnya nama aplikasi ini, lalu klik Create dan pastikan project itu yang terpilih di bagian atas.",
+    "gdrive_guide_api": "Aktifkan Google Drive API: di halaman Google Drive API klik Enable.",
+    "gdrive_guide_branding": "Isi Branding (Google Auth Platform): klik Get started, isi App name (nama yang dilihat pengguna di halaman login Google) dan User support email, pilih Audience External, isi email kontak, setujui kebijakannya, lalu Create. Kosongkan App domain dan Authorized domains (localhost memang tidak diterima dan tidak diperlukan).",
+    "gdrive_guide_publish": "Di Audience klik Publish app lalu Confirm sampai statusnya In production. Jangan biarkan Testing: dalam mode itu koneksinya putus setiap 7 hari. Scope yang dipakai (drive.file, hanya file buatan aplikasi ini) tidak perlu verifikasi Google.",
+    "gdrive_guide_client": "Buat client: Application type Desktop app, Name bebas, lalu Create. Tidak perlu mengisi redirect URI.",
+    "gdrive_guide_paste": "Salin Client ID (berakhiran .apps.googleusercontent.com) dan Client secret (diawali GOCSPX-) ke kolom di bawah, klik Simpan pengaturan, lalu buka pengaturan ini lagi. Atau taruh di .env sebagai GDRIVE_CLIENT_ID dan GDRIVE_CLIENT_SECRET agar setiap instalasi aplikasi ini langsung bisa Connect.",
+    "gdrive_guide_open": "Buka halaman",
+    "gdrive_client_missing": "Isi dulu OAuth client di atas lalu tekan Simpan client (tombol ini membawa ke sana).",
+    "gdrive_url_invalid": "Itu bukan alamat yang dibuka Google. Salin seluruh alamat dari address bar (diawali http://127.0.0.1/?state=).",
+    "gdrive_denied": "Akses tidak diizinkan di halaman Google. Buka login Google lagi dan izinkan aksesnya.",
+    "gdrive_state_invalid": "Alamat itu milik percobaan login lain. Buka login Google lagi dan tempel alamat yang baru.",
+    "gdrive_connect_failed": "Google tidak menerima koneksinya (alamatnya mungkin sudah dipakai atau kedaluwarsa). Buka login Google lagi.",
+    "gdrive_disconnect": "Putuskan",
+    "gdrive_disconnected": "Google Drive diputuskan. Backup ke Google Drive berhenti sampai disambungkan lagi."
+  },
+  "chart": {
+    "show_table": "Tampilkan tabel data",
+    "total": "total :total",
+    "date": "Tanggal",
+    "value": "Nilai",
+    "empty": "Belum ada data pada periode ini.",
+    "keyboard_hint": "Gunakan tombol panah kiri dan kanan untuk membaca tiap hari.",
+    "this_week": "Minggu ini",
+    "today": "Hari ini"
+  },
+  "list": {
+    "total": "{0} Tidak ada hasil|[1,*] :count hasil",
+    "range": ":from–:to dari :results",
+    "pagination": "Halaman",
+    "previous": "Halaman sebelumnya",
+    "next": "Halaman berikutnya",
+    "search": "Cari",
+    "filter": "Saring",
+    "actions": "Aksi",
+    "per_page": "Baris per halaman",
+    "per_page_option": ":count / halaman",
+    "reset": "Reset"
+  },
+  "activity": {
+    "when": "Waktu",
+    "who": "Oleh",
+    "what": "Aktivitas",
+    "code": "Kode"
+  },
+  "daterange": {
+    "label": "Rentang tanggal",
+    "placeholder": "Pilih tanggal",
+    "clear": "Hapus rentang tanggal",
+    "today": "Hari Ini",
+    "yesterday": "Kemarin",
+    "last_30": "30 Hari Terakhir",
+    "last_90": "90 Hari Terakhir",
+    "this_month": "Bulan Ini",
+    "this_year": "Tahun Ini",
+    "last_year": "Tahun Lalu",
+    "prev_year": "Tahun sebelumnya",
+    "prev_month": "Bulan sebelumnya",
+    "next_month": "Bulan berikutnya",
+    "next_year": "Tahun berikutnya",
+    "cancel": "Batal",
+    "apply": "Terapkan",
+    "filter_note": ":field: :range",
+    "fields": {
+      "joined": "Tanggal daftar",
+      "created": "Tanggal dibuat",
+      "activity": "Tanggal aktivitas",
+      "log": "Tanggal log",
+      "received": "Tanggal diterima",
+      "submitted": "Tanggal dikirim",
+      "suppressed": "Tanggal diblokir"
+    },
+    "any": ":field: semua"
+  },
+  "confirm": {
+    "title": "Anda yakin?",
+    "ok": "Lanjutkan",
+    "cancel": "Batal"
+  },
+  "loading": "Memuat…",
+  "editor": {
+    "toolbar": "Format",
+    "content": "Isi berita",
+    "undo": "Urungkan",
+    "redo": "Ulangi",
+    "heading": "Judul",
+    "bold": "Tebal",
+    "italic": "Miring",
+    "underline": "Garis bawah",
+    "strikethrough": "Coret",
+    "list-ul": "Daftar berpoin",
+    "list-ol": "Daftar bernomor",
+    "align-left": "Rata kiri",
+    "align-center": "Rata tengah",
+    "indent": "Tambah indentasi",
+    "outdent": "Kurangi indentasi",
+    "minus": "Garis pemisah",
+    "link": "Tautan",
+    "image": "Sisipkan gambar",
+    "image_failed": "Gambar gagal diunggah.",
+    "link_address": "Alamat tautan",
+    "link_invalid": "Isi alamat web (https://…) atau mailto:…",
+    "link_apply": "Terapkan",
+    "link_remove": "Hapus tautan",
+    "link_cancel": "Batal"
+  },
+  "datepicker": {
+    "choose": "Pilih tanggal",
+    "today": "Hari ini",
+    "clear": "Hapus",
+    "done": "Selesai",
+    "hour": "Jam",
+    "minute": "Menit",
+    "month": "Bulan",
+    "year": "Tahun"
+  },
+  "settings_fields": {
+    "from_env": "Memakai :env dari environment sampai nilai disimpan di sini.",
+    "env_badge": "Dari env",
+    "secret_empty": "Belum diisi",
+    "secret_clear": "Hapus nilai yang tersimpan",
+    "limits_team_invites": {
+      "label": "Kursi undangan per team",
+      "help": "Anggota selain pemilik ditambah undangan terbuka (1–1000). Paket dapat menggantinya."
+    },
+    "invitations_expiry_days": {
+      "label": "Masa berlaku undangan (hari)",
+      "help": "Berapa lama tautan undangan berlaku (1–90)."
+    },
+    "billing_trial_days": {
+      "label": "Lama trial (hari)",
+      "help": "Trial gratis paket berbayar, sekali per pemilik; 0 mematikan trial."
+    },
+    "billing_grace_days": {
+      "label": "Masa tenggang (hari)",
+      "help": "Berapa lama paket berbayar tetap jalan setelah perpanjangan terlewat (0–30)."
+    },
+    "billing_renewal_days": {
+      "label": "Invoice perpanjangan (hari sebelum)",
+      "help": "Kapan invoice perpanjangan terbit sebelum periode berakhir (1–30)."
+    },
+    "tripay_mode": {
+      "label": "Mode TriPay",
+      "help": "Sandbox memakai kredensial Simulator.",
+      "options": {
+        "sandbox": "Sandbox",
+        "production": "Produksi"
+      }
+    },
+    "tripay_merchant_code": {
+      "label": "Kode merchant",
+      "help": "Dari Merchant › API & Integrasi di dashboard TriPay."
+    },
+    "tripay_api_key": {
+      "label": "API key",
+      "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan key saat ini."
+    },
+    "tripay_private_key": {
+      "label": "Private key",
+      "help": "Menandatangani pembayaran dan memverifikasi callback. Disimpan terenkripsi; kosongkan untuk mempertahankannya."
+    },
+    "banners_dashboard_count": {
+      "label": "Slide di dashboard",
+      "help": "Banner aktif yang tampil di carousel dashboard member, berurutan (1–10)."
+    },
+    "news_dashboard_count": {
+      "label": "Artikel di dashboard",
+      "help": "Berita terbaru yang tampil di dashboard member (1–8); sisanya ada di Lihat semua."
+    },
+    "api_max_token_days": {
+      "label": "Masa berlaku token terlama (hari)",
+      "help": "Token baru kedaluwarsa paling lama dalam jumlah hari ini; 0 = tanpa batas."
+    },
+    "prune_notifications_days": {
+      "label": "Simpan notifikasi terbaca (hari)",
+      "help": "Notifikasi terbaca yang lebih lama dihapus setiap hari; 0 = simpan selamanya."
+    },
+    "kyc_max_upload_mb": {
+      "label": "Ukuran foto maksimal (MB)",
+      "help": "Per foto (1–5); kedua foto harus muat dalam satu unggahan 12 MB."
+    },
+    "limits_devices": {
+      "label": "Perangkat per akun",
+      "help": "Perangkat yang login per member (0 = tanpa batas); yang paling lama tidak dipakai akan dikeluarkan."
+    },
+    "turnstile_site_key": {
+      "label": "Site key",
+      "help": "Dari dashboard Cloudflare › Turnstile › widget Anda. Hostname widget harus memuat domain aplikasi ini."
+    },
+    "turnstile_secret_key": {
+      "label": "Secret key",
+      "help": "Memeriksa setiap token ke Cloudflare. Disimpan terenkripsi; kosongkan untuk mempertahankan kunci yang ada."
+    },
+    "mail_host": {
+      "label": "Host SMTP",
+      "help": "Server yang mengirim email aplikasi."
+    },
+    "mail_port": {
+      "label": "Port SMTP",
+      "help": "465 memakai TLS, 587 STARTTLS."
+    },
+    "mail_username": {
+      "label": "Username SMTP",
+      "help": "Kosongkan bila server tidak memerlukan login."
+    },
+    "mail_password": {
+      "label": "Password SMTP",
+      "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan password saat ini."
+    },
+    "mail_from_address": {
+      "label": "Alamat pengirim",
+      "help": "Alamat pengirim setiap email."
+    },
+    "mail_from_name": {
+      "label": "Nama pengirim",
+      "help": "Nama pengirim setiap email."
+    },
+    "prune_token_grace_hours": {
+      "label": "Simpan tautan masuk kedaluwarsa (jam)",
+      "help": "Tautan masuk dan ganti email yang sudah dipakai atau kedaluwarsa dihapus selama ini setelah kedaluwarsa (tautan masuk berlaku 15 menit). 0 = saat pembersihan berikutnya."
+    },
+    "prune_failed_jobs_days": {
+      "label": "Job gagal (hari)",
+      "help": "Job antrean gagal yang lebih lama dihapus; 0 = simpan selamanya."
+    },
+    "prune_activity_logs_days": {
+      "label": "Log aktivitas (hari)",
+      "help": "Entri audit yang lebih lama dihapus; 0 = simpan selamanya. Bawaannya satu tahun, agar log dan halamannya tetap cepat."
+    },
+    "backup_disk": {
+      "label": "Disk backup",
+      "help": "Tujuan arsip. Pakai s3 (bucket di luar server) atau gdrive (Google Drive) agar backup tidak ikut hilang bersama servernya; local menyimpannya di storage/app/backups.",
+      "options": {
+        "local": "local (storage/app/backups)",
+        "s3": "s3 (AWS S3, R2, MinIO…)",
+        "gdrive": "gdrive (Google Drive)"
+      }
+    },
+    "backup_keep": {
+      "label": "Jumlah backup disimpan",
+      "help": "Arsip terbaru yang disimpan; yang lebih lama dihapus setiap kali backup berhasil."
+    },
+    "backup_s3_key": {
+      "label": "Access key ID",
+      "help": "Kunci akses dengan izin baca, tulis dan hapus pada bucket ini saja."
+    },
+    "backup_s3_secret": {
+      "label": "Secret access key",
+      "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan secret saat ini."
+    },
+    "backup_s3_region": {
+      "label": "Region",
+      "help": "Misalnya ap-southeast-1. Cloudflare R2: auto."
+    },
+    "backup_s3_bucket": {
+      "label": "Bucket",
+      "help": "Nama bucket yang sudah ada. Arsip masuk ke folder backups/ di dalamnya."
+    },
+    "backup_s3_endpoint": {
+      "label": "Endpoint",
+      "help": "Kosongkan untuk AWS S3. R2: https://<account-id>.r2.cloudflarestorage.com, MinIO: http://minio:9000."
+    },
+    "backup_s3_path_style": {
+      "label": "Path-style URL",
+      "help": "Nyalakan untuk MinIO dan sebagian besar layanan kompatibel S3; AWS S3 dan R2 berjalan dengan keduanya."
+    },
+    "gdrive_oauth_client_id": {
+      "label": "Google OAuth client ID",
+      "help": "Client ID dari OAuth client tipe \"Desktop app\" (langkah di atas). Kosong: GDRIVE_CLIENT_ID di .env, bila ada."
+    },
+    "gdrive_oauth_client_secret": {
+      "label": "Google OAuth client secret",
+      "help": "Disimpan terenkripsi; kosongkan untuk mempertahankan secret saat ini."
+    },
+    "login_limit_email_10m": {
+      "label": "Per alamat, tiap 10 menit",
+      "help": "Jumlah tautan login yang bisa diminta untuk satu alamat email dalam 10 menit."
+    },
+    "login_limit_email_hour": {
+      "label": "Per alamat, per jam",
+      "help": "Mencegah banjir tautan ke kotak masuk satu orang."
+    },
+    "login_limit_email_day": {
+      "label": "Per alamat, per hari",
+      "help": "Jumlah tautan terbanyak yang diterima satu kotak masuk dalam sehari."
+    },
+    "login_limit_ip_10m": {
+      "label": "Per IP, tiap 10 menit",
+      "help": "Jumlah request dari satu alamat IP dalam 10 menit, apa pun emailnya."
+    },
+    "login_limit_ip_day": {
+      "label": "Per IP, per hari",
+      "help": "Jumlah request dari satu alamat IP dalam sehari."
+    },
+    "login_daily_cap": {
+      "label": "Batas harian, seluruh aplikasi",
+      "help": "Total email login yang dikirim aplikasi per hari (UTC): kerugian terburuk kalau dibanjiri dari banyak IP. Setelah tercapai, tautan login berhenti sampai tengah malam UTC dan dashboard menampilkan peringatan. 0 = tanpa batas."
+    },
+    "login_min_fill_seconds": {
+      "label": "Waktu isi minimum (detik)",
+      "help": "Form yang terkirim lebih cepat dari ini setelah halaman dibuka dianggap bot dan diminta mengulang. 0 = mati."
+    },
+    "login_check_mx": {
+      "label": "Periksa domain email",
+      "help": "Sebelum mengirim, cek apakah domainnya bisa menerima email (MX record). Salah ketik dan domain asal-asalan mendapat pesan error, bukan email yang mental."
+    }
+  },
+  "timezone": {
+    "now": "Sekarang:",
+    "detect": "Pakai zona perangkat ini (:zone)",
+    "detect_hint": "Pilih zona waktu yang dilaporkan browser Anda"
+  },
+  "trend": {
+    "week": "7 hari terakhir dibanding 7 hari sebelumnya",
+    "month": "30 hari terakhir dibanding 30 hari sebelumnya",
+    "month_new": "Baru dalam 30 hari terakhir (30 hari sebelumnya kosong)",
+    "added": "Ditambahkan dalam :count hari terakhir"
+  }
+}

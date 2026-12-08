@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}],"scrollIntoViewOnBoost":false}'>
+    <title>{% block title %}{{ app_name }}{% endblock %}</title>
+    <script>try{var r=document.documentElement,s=localStorage;r.setAttribute('data-theme',s.getItem('alte-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));['accent','density','skin','transparency','style'].forEach(function(k){var v=s.getItem('alte-'+k);if(v)r.setAttribute('data-'+k,v)})}catch(e){}</script>
+    <link rel="stylesheet" href="{{ asset('/ui/vendor/adminlte-2.0.0/adminlte.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/ui/app.css') }}">
+    <script src="{{ asset('/ui/vendor/adminlte-2.0.0/adminlte.min.js') }}" defer></script>
+    <script src="/ui/vendor/htmx-2.0.11.min.js" defer></script>
+    <script src="{{ asset('/ui/daterange.js') }}" defer></script>
+    <script src="{{ asset('/ui/editor.js') }}" defer></script>
+    <script src="/ui/vendor/alpine-3.17.5.min.js" defer></script>
+    <script src="{{ asset('/ui/app.js') }}" defer></script>
+</head>
+<body class="hold-transition {% block body_class %}{% endblock %}" hx-boost="true"
+      data-msg-error="{{ t('ui.errors.server') }}" data-msg-expired="{{ t('ui.errors.expired') }}"
+      data-msg-forbidden="{{ t('ui.errors.forbidden') }}" data-msg-offline="{{ t('ui.errors.offline') }}"
+      data-msg-loading="{{ t('ui.loading') }}">
+    <a class="skip-link" href="#main">{{ t('ui.skip') }}</a>
+    {% block body %}{% endblock %}
+    {% if flash_success %}<template data-flash="success" data-message="{{ flash_success }}"></template>{% endif %}
+    {% if flash_error %}<template data-flash="danger" data-message="{{ flash_error }}"></template>{% endif %}
+</body>
+</html>

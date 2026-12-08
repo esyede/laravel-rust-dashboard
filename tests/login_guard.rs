@@ -1,0 +1,107 @@
+use app::models::MailSuppression;
+use app::services::auth;
+use laravel::mail::{self, Message};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+fn app_with_bot_checks() -> Application {
+    app::testing::configure().with_env("BOT_CHECKS", "true").create()
+}
+
+#[laravel::test]
+async fn a_filled_honeypot_gets_the_usual_answer_but_no_mail(app: Application) {
+    let mail = mail::fake();
+
+    app.post("/login/magic-link")
+        .form([("email", "bot@example.com"), ("contact_fax", "spam")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_has("login.sent", "auth.magic_link_sent");
+
+    mail.assert_nothing_sent();
+    app.assert_database_empty("auth_tokens").await;
+}
+
+#[laravel::test(app = app_with_bot_checks)]
+async fn an_instant_post_is_refused(app: Application) {
+    let mail = mail::fake();
+    let form = app.get("/login").await;
+
+    app.post("/login/magic-link")
+        .with_cookies_from(&form)
+        .form([("email", "fast@example.com")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_has("flash.error", "auth.login.too_fast");
+
+    mail.assert_nothing_sent();
+}
+
+#[laravel::test(app = app_with_bot_checks)]
+async fn a_post_after_a_human_pause_is_accepted(app: Application) {
+    let mail = mail::fake();
+    let form = app.get("/login").await;
+    app.travel(5.seconds());
+
+    app.post("/login/magic-link")
+        .with_cookies_from(&form)
+        .form([("email", "human@example.com")])
+        .await
+        .assert_session_has("login.sent", "auth.magic_link_sent");
+
+    mail.assert_queued::<Message>();
+}
+
+#[laravel::test]
+async fn an_address_is_throttled_after_five_links_in_ten_minutes(app: Application) {
+    let _mail = mail::fake();
+    for _ in 0..5 {
+        app.post("/login/magic-link")
+            .form([("email", "flood@example.com")])
+            .await
+            .assert_redirect_to("/login");
+    }
+
+    app.post("/login/magic-link")
+        .form([("email", "flood@example.com")])
+        .await
+        .assert_status(429);
+}
+
+#[laravel::test]
+async fn suppressed_addresses_get_no_mail(app: Application) -> laravel::Result<()> {
+    create!(MailSuppression {
+        email: "bounced@example.com",
+        reason: "bounce"
+    })
+    .await?;
+    let mail = mail::fake();
+
+    app.post("/login/magic-link")
+        .form([("email", "bounced@example.com")])
+        .await
+        .assert_session_has("login.sent", "auth.magic_link_sent");
+
+    mail.assert_nothing_sent();
+    Ok(())
+}
+
+#[laravel::test]
+async fn closed_signups_refuse_unknown_addresses(app: Application) -> laravel::Result<()> {
+    create!(app::models::Setting {
+        key: "auth.signup_enabled",
+        value: json!("false"),
+        group: "access"
+    })
+    .await?;
+    let raw = auth::request_magic_link("stranger@example.com").await?;
+
+    app.post(format!("/login/magic/{raw}"))
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_has("flash.error", "auth.signup_disabled")
+        .assert_guest();
+    app.assert_database_missing("users", json!({ "email": "stranger@example.com" }))
+        .await;
+    Ok(())
+}

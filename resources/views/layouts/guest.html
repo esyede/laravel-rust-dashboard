@@ -1,0 +1,21 @@
+{% extends "layouts.document" %}
+{% block body_class %}login-page{% endblock %}
+{% block body %}
+<a href="#" class="btn btn-default auth-theme" data-toggle="theme" aria-label="{{ t('ui.theme.toggle') }}">
+    <i class="fa fa-moon theme-light-only"></i><i class="fa fa-sun theme-dark-only"></i>
+</a>
+<main id="main" class="login-box{% if wide %} login-box-wide{% endif %}">
+    <div class="login-logo"><a href="/"><span><b>{{ app_name }}</b></span></a></div>
+    <div class="login-box-body">
+        {% block content %}{% endblock %}
+    </div>
+    <p class="text-center text-muted" style="margin-top:16px">
+        <small>
+            <a href="/terms">{{ t('ui.footer.terms') }}</a> · <a href="/privacy">{{ t('ui.footer.privacy') }}</a>
+            ·
+            {% if locale == "id" %}<a href="/locale/en" hx-boost="false">English</a>{% else %}<a href="/locale/id" hx-boost="false">Indonesia</a>{% endif %}
+        </small>
+    </p>
+</main>
+{% endblock %}
+{% macro alert(tone, message) %}{% if message %}<div class="alert alert-{{ tone }}" role="alert" data-alert="{{ tone }}">{{ message }}</div>{% endif %}{% endmacro %}

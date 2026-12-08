@@ -1,0 +1,32 @@
+{% extends "layouts.guest" %}
+{% block title %}{{ t('auth.onboarding.title') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<p class="login-box-msg">
+    <strong>{{ t('auth.onboarding.title') }}</strong>
+    <br><small class="text-muted">{{ t('auth.onboarding.subtitle') }}</small>
+</p>
+{% if flash_error %}<div class="alert alert-danger" role="alert" data-alert="danger">{{ flash_error }}</div>{% endif %}
+<form method="post" action="/onboarding" hx-boost="false" novalidate>
+    {{ csrf_field() }}
+    <div class="form-group{% if error('name') %} has-error{% endif %}">
+        <label for="name">{{ t('auth.onboarding.name') }}</label>
+        <input id="name" name="name" class="form-control" maxlength="255" value="{{ old('name', '') }}" required autofocus>
+        {% if error('name') %}<p class="help-block">{{ t(error('name')) }}</p>{% endif %}
+    </div>
+    <div class="form-group">
+        <label for="locale">{{ t('app.locale.label') }}</label>
+        <select id="locale" name="locale" class="form-control">
+            <option value="en"{% if user_locale == 'en' %} selected{% endif %}>English</option>
+            <option value="id"{% if user_locale == 'id' %} selected{% endif %}>Bahasa Indonesia</option>
+        </select>
+    </div>
+    <div class="form-group{% if error('terms') %} has-error{% endif %}">
+        <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400">
+            <input type="checkbox" name="terms" value="1" required>
+            <span>{{ t('auth.onboarding.consent') }} <a href="/terms" target="_blank">{{ t('ui.footer.terms') }}</a> &amp; <a href="/privacy" target="_blank">{{ t('ui.footer.privacy') }}</a></span>
+        </label>
+        {% if error('terms') %}<p class="help-block" id="terms-error">{{ t(error('terms')) }}</p>{% endif %}
+    </div>
+    <button type="submit" class="btn btn-primary btn-block">{{ t('auth.onboarding.submit') }}</button>
+</form>
+{% endblock %}

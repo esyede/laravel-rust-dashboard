@@ -1,0 +1,31 @@
+{% extends "layouts.guest" %}
+{% block title %}{{ t('invitation.show.title', team=team_name) }} · {{ app_name }}{% endblock %}
+{% block content %}
+<p class="login-box-msg">
+    <strong>{{ t('invitation.show.title', team=team_name) }}</strong>
+    <br><small class="text-muted">{{ t('invitation.show.subtitle', email=email) }}</small>
+</p>
+{% if flash_error %}<div class="alert alert-danger" role="alert" data-alert="danger">{{ flash_error }}</div>{% endif %}
+<div class="callout callout-info">
+    <h4>{{ t('invitation.show.permissions_title') }}</h4>
+    <p><span class="label label-primary">{{ t('team.roles.' ~ role) }}</span> {{ t('team.role_help.' ~ role) }}</p>
+</div>
+{% if mismatch %}
+<div class="alert alert-danger" role="alert" data-alert="danger">{{ t('invitation.show.mismatch', email=viewer_email) }}</div>
+{% elif has_team %}
+<div class="alert alert-danger" role="alert" data-alert="danger">{{ t('invitation.show.has_team') }}</div>
+{% elif viewer_email %}
+<form method="post" action="{{ path }}/accept" hx-boost="false">
+    {{ csrf_field() }}
+    <button type="submit" class="btn btn-primary btn-block" data-accept>{{ t('invitation.show.accept_cta') }}</button>
+</form>
+{% else %}
+<a href="/login" class="btn btn-primary btn-block" data-login-cta>{{ t('invitation.show.login_cta') }}</a>
+{% endif %}
+{% if not mismatch %}
+<form method="post" action="{{ path }}/decline" hx-boost="false" style="margin-top:10px">
+    {{ csrf_field() }}
+    <button type="submit" class="btn btn-default btn-block" data-decline>{{ t('invitation.show.decline_cta') }}</button>
+</form>
+{% endif %}
+{% endblock %}

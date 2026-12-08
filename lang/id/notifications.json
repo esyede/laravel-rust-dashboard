@@ -1,0 +1,24 @@
+{
+  "title": "Notifikasi",
+  "bell": "Notifikasi",
+  "subtitle": "Pembaruan dari tim dan akun Anda.",
+  "mark_all": "Tandai semua dibaca",
+  "empty": "Belum ada notifikasi.",
+  "view_all": "Lihat semua",
+  "filter_state": "Status baca",
+  "filter_type": "Jenis",
+  "state_any": "Dibaca & belum",
+  "state_read": "Sudah dibaca",
+  "state_unread": "Belum dibaca",
+  "type_any": "Semua jenis",
+  "types": {
+    "invite": "Undangan",
+    "member": "Anggota",
+    "permissions": "Hak akses",
+    "team": "Tim",
+    "security": "Keamanan",
+    "kyc": "KYC",
+    "news": "Berita",
+    "billing": "Tagihan"
+  }
+}

@@ -1,0 +1,46 @@
+use laravel::Application;
+use laravel::config::mail::MailerConfig;
+use laravel::foundation::ApplicationBuilder;
+
+use crate::http::middleware::share_page;
+use crate::routes;
+
+laravel::db::migrations!(fn migrations = "database/migrations");
+
+pub fn configure() -> ApplicationBuilder {
+    Application::configure()
+        .with_migrations(migrations())
+        .with_schema(laravel::db::schema!("database/schema"))
+        .with_auth(|auth, _| {
+            auth.session::<crate::models::Users>();
+        })
+        .with_config(|config, _| {
+            config.mail.add_mailer("dev", MailerConfig::custom("dev"));
+        })
+        .with_services(|app| {
+            app.mail().extend("dev", async |_app, _mailer| {
+                Ok(crate::mail::DevMailTransport {
+                    dir: laravel::config().app.storage_path("mail"),
+                })
+            });
+        })
+        .with_views(|views, _| {
+            views.minijinja(crate::support::view::register);
+        })
+        .with_routing(|routing, _| {
+            routing
+                .web(routes::web::routes)
+                .api(routes::api::routes)
+                .channels(routes::channels::routes)
+                .health("/up");
+        })
+        .with_middleware(|middleware, _| {
+            middleware.web(|web| {
+                web.append(share_page);
+            });
+        })
+}
+
+pub fn create() -> Application {
+    configure().create()
+}

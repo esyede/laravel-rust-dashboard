@@ -1,0 +1,36 @@
+{% extends "layouts.guest" %}
+{% block title %}{{ t(prefix ~ '.title') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div x-data="{ retry: {{ 'false' if sent else 'true' }} }">
+    {% if sent %}
+    <div x-show="!retry" data-login-sent>
+        <p class="login-box-msg"><strong>{{ t(prefix ~ '.check_email_title') }}</strong></p>
+        <p class="text-muted">{{ t(prefix ~ '.check_email_body') }}</p>
+        <div class="alert alert-success" role="alert" data-alert="success">{{ sent }}</div>
+        <button type="button" class="btn btn-default btn-block" x-on:click="retry = true">
+            <i class="fa fa-arrow-left"></i> {{ t('auth.login.use_other_email') }}
+        </button>
+    </div>
+    {% endif %}
+    <div x-show="retry" {% if sent %}x-cloak{% endif %}>
+        <p class="login-box-msg">
+            <strong>{{ t(prefix ~ '.title') }}</strong>
+            <br><small class="text-muted">{{ t(prefix ~ '.subtitle') }}</small>
+        </p>
+        {% if flash_error %}<div class="alert alert-danger" role="alert" data-alert="danger">{{ flash_error }}</div>{% endif %}
+        <form method="post" action="{{ action }}" hx-boost="false" novalidate>
+            {{ csrf_field() }}
+            <div class="form-group{% if error('email') %} has-error{% endif %}">
+                <label for="email" class="sr-only">{{ t(prefix ~ '.email') }}</label>
+                <input type="email" id="email" name="email" class="form-control" placeholder="you@example.com" value="{{ old('email', '') }}" required autofocus autocomplete="email">
+                {% if error('email') %}<p class="help-block" id="email-error">{{ t(error('email')) }}</p>{% endif %}
+            </div>
+            <div class="login-trap" aria-hidden="true">
+                <label for="{{ honeypot }}">{{ t('auth.login.trap_label') }}</label>
+                <input type="text" id="{{ honeypot }}" name="{{ honeypot }}" tabindex="-1" autocomplete="off">
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">{{ t(prefix ~ '.submit') }}</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends "layouts.guest" %}
+{% if status == 403 %}{% set title_key, body_key = 'app.errors.forbidden_title', 'app.errors.forbidden_body' %}
+{% elif status == 404 %}{% set title_key, body_key = 'app.errors.not_found_title', 'app.errors.not_found_body' %}
+{% elif status == 419 %}{% set title_key, body_key = 'app.errors.forbidden_title', 'ui.errors.expired' %}
+{% elif status == 503 %}{% set title_key, body_key = 'app.errors.maintenance_title', 'app.errors.maintenance_body' %}
+{% else %}{% set title_key, body_key = 'app.errors.server_title', 'app.errors.server_body' %}{% endif %}
+{% block title %}{{ t(title_key) }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div class="text-center" data-error="{{ status }}">
+    <p class="text-mono text-muted" style="font-size:40px;margin:0">{{ status }}</p>
+    <h3>{{ t(title_key) }}</h3>
+    <p class="text-muted">{{ t(body_key) }}</p>
+    {% if user_email %}
+    <a href="/dashboard" class="btn btn-default"><i class="fa fa-arrow-left"></i> {{ t('app.errors.back_dashboard') }}</a>
+    {% else %}
+    <a href="/" class="btn btn-default"><i class="fa fa-arrow-left"></i> {{ t('app.errors.back_home') }}</a>
+    {% endif %}
+</div>
+{% endblock %}

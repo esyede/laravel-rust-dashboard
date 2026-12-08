@@ -1,0 +1,37 @@
+//! In-app notifications (PRD M11; Go `notification_service.go`). Title and
+//! body are translated into the recipient's locale when stored.
+
+use laravel::model::create;
+
+use crate::models::{Notification, User};
+use crate::services::settings::Settings;
+use crate::support::lang;
+
+/// Stores `notification.{kind}.title|body`; failures are logged, never raised.
+pub async fn notify(user: &User, kind: &str, replace: &[(&str, String)], data: Option<serde_json::Value>) {
+    if let Err(error) = try_notify(user, kind, replace, data).await {
+        tracing::error!(%error, kind, "notification failed");
+    }
+}
+
+async fn try_notify(
+    user: &User,
+    kind: &str,
+    replace: &[(&str, String)],
+    data: Option<serde_json::Value>,
+) -> laravel::Result<()> {
+    if !Settings::load().await?.feature("notifications") {
+        return Ok(());
+    }
+    let title = lang::get_with(&user.locale, &format!("notification.{kind}.title"), replace);
+    let body = lang::get_with(&user.locale, &format!("notification.{kind}.body"), replace);
+    create!(Notification {
+        user_id: user.id,
+        kind: kind,
+        title: title,
+        body: body,
+        data: data
+    })
+    .await?;
+    Ok(())
+}

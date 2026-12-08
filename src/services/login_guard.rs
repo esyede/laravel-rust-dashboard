@@ -1,0 +1,94 @@
+//! Bot and abuse protection of the member login form (Go `login_guard.go`,
+//! M1 hardening). Every number is a setting (Settings › Login protection).
+
+use laravel::cache;
+use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit, TooManyAttempts};
+
+use crate::config::site::Site;
+use crate::models::MailSuppression;
+use crate::services::settings::Settings;
+
+/// The hidden trap field: people never fill it, form-filling bots do.
+pub const HONEYPOT_FIELD: &str = "contact_fax";
+const FORM_STAMP_KEY: &str = "login.form_at";
+
+fn bot_checks() -> bool {
+    laravel::config().section::<Site>().bot_checks
+}
+
+/// Remembers when the form was shown, for the timing check.
+pub fn stamp_form(session: &Session) {
+    session.put(FORM_STAMP_KEY, laravel::now().timestamp().as_second());
+}
+
+/// A person needs a moment to type an address; an instant POST is a bot.
+pub fn posted_too_fast(session: &Session, settings: &Settings) -> bool {
+    let least = settings.int("login.min_fill_seconds");
+    if least <= 0 || !bot_checks() {
+        return false;
+    }
+    match session.get::<i64>(FORM_STAMP_KEY) {
+        Some(shown) => laravel::now().timestamp().as_second() - shown < least,
+        None => true,
+    }
+}
+
+/// Per-address and per-IP buckets. The size is part of the key, so a
+/// changed setting starts fresh buckets at once.
+pub async fn throttle(email: &str, ip: &str, settings: &Settings) -> laravel::Result<Result<(), TooManyAttempts>> {
+    let sized = |key: &str| {
+        let n = settings.int(key).clamp(1, u32::MAX as i64) as u32;
+        (n, format!("{key}:{n}:"))
+    };
+    let (email_10m, k1) = sized("login.limit_email_10m");
+    let (email_hour, k2) = sized("login.limit_email_hour");
+    let (email_day, k3) = sized("login.limit_email_day");
+    let (ip_10m, k4) = sized("login.limit_ip_10m");
+    let (ip_day, k5) = sized("login.limit_ip_day");
+
+    for (key, limit) in [
+        (format!("{k1}{email}"), Limit::per(email_10m, 10.minutes())),
+        (format!("{k2}{email}"), Limit::per_hour(email_hour)),
+        (format!("{k3}{email}"), Limit::per_day(email_day)),
+        (format!("{k4}{ip}"), Limit::per(ip_10m, 10.minutes())),
+        (format!("{k5}{ip}"), Limit::per_day(ip_day)),
+    ] {
+        if let Err(throttled) = rate_limit::attempt(&key, limit).await? {
+            return Ok(Err(throttled));
+        }
+    }
+    Ok(Ok(()))
+}
+
+/// Spends one mail of today's sign-in budget; false once it is used up.
+/// A broken cache must not stop every login.
+pub async fn take_login_mail(settings: &Settings) -> bool {
+    let cap = settings.int("login.daily_cap");
+    if cap <= 0 {
+        return true;
+    }
+    let key = format!("login-mail:count:{}", laravel::now().strftime("%Y-%m-%d"));
+    match cache::increment_or_add(&key, 1, 1.day()).await {
+        Ok(count) if count == cap + 1 => {
+            tracing::error!(
+                cap,
+                "login mail: the daily cap is reached; login links are refused until 00:00 UTC"
+            );
+            false
+        }
+        Ok(count) => count <= cap,
+        Err(error) => {
+            tracing::error!(%error, "login mail budget");
+            true
+        }
+    }
+}
+
+/// Addresses that bounced before get no mail (and spend no budget).
+pub async fn suppressed(email: &str) -> laravel::Result<bool> {
+    MailSuppression::query()
+        .filter(MailSuppression::email.eq(email))
+        .exists()
+        .await
+}

@@ -1,0 +1,11 @@
+{% macro pagination(paginator) %}
+{% if paginator.last_page > 1 %}
+<ul class="pagination pagination-sm no-margin pull-right">
+    {% for link in paginator.links %}
+    <li class="{% if link.active %}active{% endif %}{% if not link.url %} disabled{% endif %}">
+        {% if link.url %}<a href="{{ link.url }}"{% if link.active %} aria-current="page"{% endif %}>{{ link.label|safe }}</a>{% else %}<span>{{ link.label|safe }}</span>{% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% endmacro %}

@@ -1,0 +1,125 @@
+{% extends "layouts.app" %}
+{% block title %}{{ t('team.members.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('team.members.title') }} <small>{{ t('team.members.subtitle') }}</small>{% endblock %}
+{% block content %}
+{% if invite_link %}
+<div class="callout callout-success" data-invite-link>
+    <h4>{{ t('team.members.link_title') }}</h4>
+    <p>{{ t('team.members.link_body') }}</p>
+    <input class="form-control" value="{{ invite_link }}" readonly onfocus="this.select()">
+</div>
+{% endif %}
+{% if can_invite %}
+<div class="box" data-invite>
+    <div class="box-header with-border">
+        <h3 class="box-title">{{ t('team.members.invite_title') }}</h3>
+        <div class="box-tools"><span class="label label-{% if slots_used >= slots_limit %}danger{% else %}default{% endif %}" data-slots>{{ t('team.members.cap', used=slots_used, limit=slots_limit) }}</span></div>
+    </div>
+    {% if slots_used >= slots_limit %}
+    <div class="box-body"><p class="text-muted">{{ t('team.members.usage_full') }}</p></div>
+    {% else %}
+    <form method="post" action="/teams/{{ team.id }}/invitations" novalidate>
+        {{ csrf_field() }}
+        <div class="box-body">
+            <p class="text-muted">{{ t('team.members.invite_subtitle') }}</p>
+            <div class="row">
+                <div class="col-sm-7 form-group{% if error('email') %} has-error{% endif %}">
+                    <label for="invite-email">{{ t('team.members.invite_email') }}</label>
+                    <input type="email" id="invite-email" name="email" class="form-control" value="{{ old('email', '') }}" required>
+                    {% if error('email') %}<p class="help-block">{{ t(error('email')) }}</p>{% endif %}
+                </div>
+                <div class="col-sm-5 form-group">
+                    <label for="invite-role">{{ t('team.members.invite_role') }}</label>
+                    <select id="invite-role" name="role" class="form-control">
+                        {% for role in invite_roles %}<option value="{{ role }}"{% if role == 'editor' %} selected{% endif %}>{{ t('team.roles.' ~ role) }}</option>{% endfor %}
+                    </select>
+                </div>
+            </div>
+        </div>
+        <div class="box-footer"><button type="submit" class="btn btn-primary">{{ t('team.members.invite_submit') }}</button></div>
+    </form>
+    {% endif %}
+</div>
+{% endif %}
+<div class="box">
+    <div class="box-body table-responsive no-padding">
+        <table class="table table-hover" data-members>
+            <thead>
+                <tr><th>{{ t('team.members.member') }}</th><th>{{ t('team.members.role') }}</th><th class="text-right">{{ t('team.members.actions') }}</th></tr>
+            </thead>
+            <tbody>
+                {% for member in members %}
+                <tr data-member="{{ member.id }}">
+                    <td>
+                        <strong>{{ member.name or member.email }}</strong>{% if member.is_self %} <span class="text-muted">({{ t('team.members.you') }})</span>{% endif %}
+                        <br><small class="text-muted">{{ member.email }}</small>
+                    </td>
+                    <td>
+                        {% if is_owner and member.role != 'owner' %}
+                        <form method="post" action="/teams/{{ team.id }}/members/{{ member.id }}" class="form-inline">
+                            {{ csrf_field() }}
+                            <input type="hidden" name="_method" value="PATCH">
+                            <select name="role" class="form-control input-sm" onchange="this.form.requestSubmit()" aria-label="{{ t('team.members.role') }}">
+                                {% for role in roles %}<option value="{{ role }}"{% if member.role == role %} selected{% endif %}>{{ t('team.roles.' ~ role) }}</option>{% endfor %}
+                            </select>
+                        </form>
+                        {% else %}
+                        <span class="label label-default">{{ t('team.roles.' ~ member.role) }}</span>
+                        {% endif %}
+                    </td>
+                    <td class="text-right">
+                        {% if member.can_manage %}
+                        <form method="post" action="/teams/{{ team.id }}/members/{{ member.id }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('team.members.confirm_remove_title', name=(member.name or member.email)) }}">
+                            {{ csrf_field() }}
+                            <input type="hidden" name="_method" value="DELETE">
+                            <button type="submit" class="btn btn-default btn-sm">{{ t('team.members.remove') }}</button>
+                        </form>
+                        {% elif member.is_self and member.role != 'owner' %}
+                        <form method="post" action="/teams/{{ team.id }}/members/{{ member.id }}" hx-boost="false" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('team.members.confirm_leave_title') }}">
+                            {{ csrf_field() }}
+                            <input type="hidden" name="_method" value="DELETE">
+                            <button type="submit" class="btn btn-default btn-sm">{{ t('team.members.leave') }}</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% if can_invite %}
+<div class="box" data-pending>
+    <div class="box-header with-border"><h3 class="box-title">{{ t('team.members.pending_title') }}</h3></div>
+    <div class="box-body table-responsive no-padding">
+        {% if pending %}
+        <table class="table table-hover">
+            <tbody>
+                {% for invitation in pending %}
+                <tr data-invitation="{{ invitation.id }}">
+                    <td>{{ invitation.email }}{% if invitation.expired %} <span class="label label-warning">{{ t('team.members.expired') }}</span>{% endif %}</td>
+                    <td><span class="label label-default">{{ t('team.roles.' ~ invitation.role) }}</span></td>
+                    <td class="text-right">
+                        {% if invitation.can_manage %}
+                        <form method="post" action="/teams/{{ team.id }}/invitations/{{ invitation.id }}/resend" style="display:inline">
+                            {{ csrf_field() }}
+                            <button type="submit" class="btn btn-default btn-sm">{{ t('team.members.resend') }}</button>
+                        </form>
+                        <form method="post" action="/teams/{{ team.id }}/invitations/{{ invitation.id }}" style="display:inline" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('team.members.confirm_revoke_title') }}">
+                            {{ csrf_field() }}
+                            <input type="hidden" name="_method" value="DELETE">
+                            <button type="submit" class="btn btn-default btn-sm">{{ t('team.members.revoke') }}</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted" style="padding:10px">{{ t('team.members.pending_empty') }}</p>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+{% endblock %}

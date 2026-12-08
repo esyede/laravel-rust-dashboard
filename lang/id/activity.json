@@ -1,0 +1,94 @@
+{
+  "team": {
+    "create": "membuat tim",
+    "rename": "mengganti nama tim",
+    "delete": "menghapus tim"
+  },
+  "project": {
+    "create": "membuat proyek",
+    "update": "memperbarui proyek",
+    "delete": "menghapus proyek"
+  },
+  "invite": {
+    "create": "mengirim undangan",
+    "accept": "bergabung ke tim",
+    "decline": "menolak undangan",
+    "revoke": "mencabut undangan"
+  },
+  "member": {
+    "permissions_changed": "mengubah peran anggota",
+    "remove": "mengeluarkan anggota",
+    "left": "keluar dari tim"
+  },
+  "api_token": {
+    "created": "membuat token API",
+    "revoked": "mencabut token API"
+  },
+  "admin": {
+    "login": "masuk ke panel admin",
+    "log_file_deleted": "menghapus file log",
+    "settings_changed": "mengubah pengaturan sistem",
+    "user_edited": "mengubah data pengguna",
+    "user_suspended": "menangguhkan pengguna",
+    "user_unsuspended": "mengaktifkan kembali pengguna",
+    "feature_toggled": "menyalakan/mematikan fitur",
+    "banner_created": "menambahkan banner",
+    "banner_updated": "mengubah banner",
+    "banner_deleted": "menghapus banner",
+    "news_created": "menulis berita",
+    "news_updated": "mengubah berita",
+    "news_deleted": "menghapus berita",
+    "plan_created": "membuat paket",
+    "plan_updated": "mengubah paket",
+    "billing_rules_changed": "mengubah aturan tagihan",
+    "billing_granted": "memberi paket ke tim",
+    "billing_ended": "mengakhiri langganan tim",
+    "channel_created": "menambahkan channel pembayaran",
+    "channel_updated": "mengubah channel pembayaran",
+    "channel_rerouted": "memindahkan channel pembayaran ke provider lain",
+    "channel_enabled": "mengaktifkan channel pembayaran",
+    "channel_disabled": "menonaktifkan channel pembayaran",
+    "channel_deleted": "menghapus channel pembayaran",
+    "channels_imported": "mengimpor channel pembayaran",
+    "feature_settings_changed": "mengubah pengaturan fitur",
+    "mail_tested": "mengirim email uji",
+    "backup_started": "menjalankan backup",
+    "backup_downloaded": "mengunduh backup",
+    "backup_deleted": "menghapus backup",
+    "mail_suppression_removed": "menghapus alamat dari daftar blokir email"
+  },
+  "auth": {
+    "login": "masuk",
+    "logout": "keluar",
+    "magic_link": "meminta tautan login",
+    "login_mail_cap_reached": "mencapai batas harian email login"
+  },
+  "impersonation": {
+    "start": "mulai menyamar sebagai pengguna",
+    "stop": "berhenti menyamar",
+    "write": "membuat perubahan saat menyamar"
+  },
+  "user": {
+    "deleted": "menghapus akunnya",
+    "email_change_requested": "meminta perubahan email",
+    "exported": "mengekspor data akun",
+    "onboarding_completed": "menyelesaikan onboarding"
+  },
+  "kyc": {
+    "submitted": "mengirim verifikasi identitas",
+    "approved": "menyetujui verifikasi identitas",
+    "rejected": "menolak verifikasi identitas"
+  },
+  "device": {
+    "revoked": "mengeluarkan perangkat",
+    "revoked_others": "mengeluarkan semua perangkat lain",
+    "revoked_by_email": "mengeluarkan perangkat dari email perangkat baru",
+    "revoked_by_admin": "mengeluarkan user dari semua perangkat"
+  },
+  "billing": {
+    "trial_started": "memulai trial gratis",
+    "downgrade_scheduled": "menjadwalkan pergantian paket",
+    "renewal_canceled": "membatalkan perpanjangan paket",
+    "renewal_resumed": "melanjutkan perpanjangan paket"
+  }
+}

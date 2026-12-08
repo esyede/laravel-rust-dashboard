@@ -1,0 +1,68 @@
+{
+  "name": "SaaS Starter",
+  "footer": {
+    "terms": "Ketentuan",
+    "privacy": "Privasi"
+  },
+  "errors": {
+    "server": "Terjadi kesalahan. Silakan coba lagi.",
+    "forbidden_title": "Akses ditolak",
+    "forbidden_body": "Anda tidak memiliki izin untuk melihat halaman ini.",
+    "not_found_title": "Halaman tidak ditemukan",
+    "not_found_body": "Halaman ini tidak ada atau telah dipindahkan.",
+    "server_title": "Kesalahan server",
+    "server_body": "Terjadi kesalahan di pihak kami. Silakan coba lagi.",
+    "back_dashboard": "Kembali ke dasbor",
+    "back_home": "Kembali ke beranda",
+    "maintenance_title": "Sedang dalam pemeliharaan",
+    "maintenance_body": "Kami akan segera kembali. Silakan coba lagi dalam beberapa menit."
+  },
+  "brand": "SaaS Starter",
+  "nav": {
+    "dashboard": "Dasbor",
+    "teams": "Tim",
+    "teams_empty": "Belum ada tim",
+    "create_team": "Buat tim",
+    "members": "Anggota",
+    "settings": "Pengaturan tim",
+    "api": "Token API",
+    "workspace": "Ruang kerja",
+    "open_menu": "Menu navigasi",
+    "team_group": "Tim"
+  },
+  "account": {
+    "label": "Akun",
+    "profile": "Profil",
+    "security": "Keamanan",
+    "logout": "Keluar",
+    "notifications": "Notifikasi"
+  },
+  "locale": {
+    "label": "Bahasa",
+    "en": "English",
+    "id": "Indonesian"
+  },
+  "theme": {
+    "toggle": "Ganti tema"
+  },
+  "dashboard": {
+    "title": "Dasbor",
+    "subtitle": "Placeholder dasbor anggota."
+  },
+  "chart": {
+    "show_table": "Tampilkan tabel data",
+    "total": "total :total",
+    "date": "Tanggal",
+    "value": "Nilai",
+    "empty": "Belum ada data pada periode ini.",
+    "keyboard_hint": "Gunakan tombol panah kiri dan kanan untuk membaca tiap hari.",
+    "this_week": "Minggu ini",
+    "today": "Hari ini"
+  },
+  "more": "Aksi lainnya",
+  "pagination": {
+    "label": "Navigasi halaman",
+    "previous": "Halaman sebelumnya",
+    "next": "Halaman berikutnya"
+  }
+}

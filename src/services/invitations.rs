@@ -1,0 +1,316 @@
+//! Team invitations (PRD M3, D3, I3, I4, I5; Go `invitation_service.go`).
+
+use laravel::db;
+use laravel::model::{create, update};
+
+use crate::models::{Team, TeamInvitation, TeamUser, User};
+use crate::services::auth::{generate_token, hash_token, normalize_email};
+use crate::services::notifications::notify;
+use crate::services::settings::Settings;
+use crate::services::team::{self, Permissions, ROLE_EDITOR};
+
+/// Refusals; the message is the lang key shown to the member.
+#[derive(Debug, thiserror::Error)]
+pub enum InvitationError {
+    #[error("invitation.not_found")]
+    NotFound,
+    #[error("invitation.expired")]
+    Expired,
+    #[error("invitation.used")]
+    Used,
+    #[error("invitation.email_mismatch")]
+    EmailMismatch,
+    #[error("invitation.pending")]
+    Pending,
+    #[error("invitation.already_member")]
+    AlreadyMember,
+    #[error("invitation.in_other_team")]
+    InOtherTeam,
+    #[error("invitation.has_team")]
+    HasTeam,
+    #[error("team.member_limit")]
+    MemberLimit,
+    #[error("team.forbidden")]
+    Forbidden,
+    #[error("team.invalid_role")]
+    InvalidRole,
+}
+
+type Outcome<T> = laravel::Result<Result<T, InvitationError>>;
+
+pub fn expired(invitation: &TeamInvitation) -> bool {
+    invitation.expires_at < laravel::time::Timestamp::from(laravel::now())
+}
+
+async fn ttl() -> laravel::Result<std::time::Duration> {
+    let days = Settings::load().await?.int("invitations.expiry_days").max(1) as u64;
+    Ok(std::time::Duration::from_secs(days * 24 * 60 * 60))
+}
+
+async fn invite_limit() -> laravel::Result<i64> {
+    Ok(Settings::load().await?.int("limits.team_invites"))
+}
+
+/// Accepted non-owner members plus live pending invitations (I4).
+pub async fn slots_used(team: &Team) -> laravel::Result<i64> {
+    let members = TeamUser::query()
+        .filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.ne(team.owner_id))
+        .count()
+        .await?;
+    let pending = TeamInvitation::query()
+        .filter(
+            TeamInvitation::team_id.eq(team.id)
+                & TeamInvitation::accepted_at.is_null()
+                & TeamInvitation::expires_at.is_future(),
+        )
+        .count()
+        .await?;
+    Ok((members + pending) as i64)
+}
+
+pub async fn pending(team: &Team) -> laravel::Result<Vec<TeamInvitation>> {
+    TeamInvitation::query()
+        .filter(TeamInvitation::team_id.eq(team.id) & TeamInvitation::accepted_at.is_null())
+        .order_by(TeamInvitation::id)
+        .get()
+        .await
+}
+
+pub async fn find_by_token(raw: &str) -> laravel::Result<Option<TeamInvitation>> {
+    TeamInvitation::first_where(TeamInvitation::token_hash.eq(hash_token(raw))).await
+}
+
+/// Stores an invitation and returns the raw token for the link.
+pub async fn invite(actor: &User, actor_role: &str, team: &Team, email: &str, role: &str) -> Outcome<String> {
+    if !Permissions::of(actor_role).manage_members || !Settings::load().await?.feature("invitations") {
+        return Ok(Err(InvitationError::Forbidden));
+    }
+    let Some(role) = team::normalize_role(role) else {
+        return Ok(Err(InvitationError::InvalidRole));
+    };
+    if !team::can_assign_role(actor_role, role) {
+        return Ok(Err(InvitationError::Forbidden));
+    }
+    let email = normalize_email(email);
+    let invitee = User::first_where(User::email.eq(&email)).await?;
+    if let Some(invitee) = &invitee {
+        if team::role_in(team, invitee.id).await?.is_some() {
+            return Ok(Err(InvitationError::AlreadyMember));
+        }
+        if team::has_team(invitee).await? {
+            return Ok(Err(InvitationError::InOtherTeam));
+        }
+    }
+
+    let (raw, hash) = generate_token();
+    let expires_at = laravel::now() + ttl().await?;
+    let limit = invite_limit().await?;
+    let created = db::transaction(async |_tx| {
+        let duplicate = TeamInvitation::query()
+            .filter(
+                TeamInvitation::team_id.eq(team.id)
+                    & TeamInvitation::email.eq(&email)
+                    & TeamInvitation::accepted_at.is_null()
+                    & TeamInvitation::expires_at.is_future(),
+            )
+            .exists()
+            .await?;
+        if duplicate {
+            return Ok(Err(InvitationError::Pending));
+        }
+        if slots_used(team).await? >= limit {
+            return Ok(Err(InvitationError::MemberLimit));
+        }
+        let invitation = create!(TeamInvitation {
+            team_id: team.id,
+            email: &email,
+            role: role,
+            token_hash: &hash,
+            invited_by: actor.id,
+            expires_at: expires_at,
+        })
+        .await?;
+        Ok(Ok(invitation))
+    })
+    .await?;
+    let invitation = match created {
+        Ok(invitation) => invitation,
+        Err(error) => return Ok(Err(error)),
+    };
+
+    if let Some(invitee) = invitee {
+        let url = serde_json::json!({ "url": format!("/invitations/received/{}", invitation.id) });
+        notify(&invitee, "invite.received", &[("team", team.name.clone())], Some(url)).await;
+    }
+    Ok(Ok(raw))
+}
+
+/// A fresh link and expiry; an expired invitation needs a free seat again.
+pub async fn resend(
+    actor_role: &str,
+    team: &Team,
+    mut invitation: TeamInvitation,
+) -> Outcome<(String, TeamInvitation)> {
+    if !Permissions::of(actor_role).manage_members || invitation.team_id != team.id {
+        return Ok(Err(InvitationError::Forbidden));
+    }
+    if invitation.accepted_at.is_some() {
+        return Ok(Err(InvitationError::Used));
+    }
+    if !team::can_assign_role(actor_role, &invitation.role) {
+        return Ok(Err(InvitationError::Forbidden));
+    }
+    if expired(&invitation) && slots_used(team).await? >= invite_limit().await? {
+        return Ok(Err(InvitationError::MemberLimit));
+    }
+    let (raw, hash) = generate_token();
+    let expires_at = laravel::now() + ttl().await?;
+    update!(invitation {
+        token_hash: &hash,
+        expires_at: expires_at
+    })
+    .await?;
+    Ok(Ok((raw, invitation)))
+}
+
+pub async fn revoke(actor_role: &str, team: &Team, invitation: TeamInvitation) -> Outcome<()> {
+    if !Permissions::of(actor_role).manage_members || invitation.team_id != team.id {
+        return Ok(Err(InvitationError::Forbidden));
+    }
+    if !team::can_manage_member(actor_role, &invitation.role) {
+        return Ok(Err(InvitationError::Forbidden));
+    }
+    TeamInvitation::query()
+        .filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null())
+        .delete()
+        .await?;
+    Ok(Ok(()))
+}
+
+/// The invitee says no: the invitation is dropped and its seat freed.
+pub async fn decline(raw: &str) -> Outcome<TeamInvitation> {
+    let Some(invitation) = find_by_token(raw).await? else {
+        return Ok(Err(InvitationError::NotFound));
+    };
+    decline_invitation(invitation).await
+}
+
+/// The in-app copy of an invitation (from the notification): by id, and only
+/// for the invitee, since no token is kept for it.
+pub async fn received(user: &User, id: u64) -> laravel::Result<Option<TeamInvitation>> {
+    Ok(TeamInvitation::find(id)
+        .await?
+        .filter(|invitation| normalize_email(&invitation.email) == normalize_email(&user.email)))
+}
+
+pub async fn decline_invitation(invitation: TeamInvitation) -> Outcome<TeamInvitation> {
+    if invitation.accepted_at.is_some() {
+        return Ok(Err(InvitationError::Used));
+    }
+    if expired(&invitation) {
+        return Ok(Err(InvitationError::Expired));
+    }
+    TeamInvitation::query()
+        .filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null())
+        .delete()
+        .await?;
+    Ok(Ok(invitation))
+}
+
+/// Joins `user` to the invitation's team (I3), claiming it atomically and
+/// re-checking the seat cap inside the transaction (I4).
+pub async fn accept(user: &mut User, raw: &str) -> Outcome<Team> {
+    let Some(invitation) = find_by_token(raw).await? else {
+        return Ok(Err(InvitationError::NotFound));
+    };
+    accept_invitation(user, invitation).await
+}
+
+pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> Outcome<Team> {
+    if invitation.accepted_at.is_some() {
+        return Ok(Err(InvitationError::Used));
+    }
+    if expired(&invitation) {
+        return Ok(Err(InvitationError::Expired));
+    }
+    if normalize_email(&user.email) != normalize_email(&invitation.email) {
+        return Ok(Err(InvitationError::EmailMismatch));
+    }
+    let Some(team) = Team::find(invitation.team_id).await? else {
+        return Ok(Err(InvitationError::NotFound));
+    };
+    if team::role_in(&team, user.id).await?.is_some() {
+        return Ok(Err(InvitationError::AlreadyMember));
+    }
+    if team::has_team(user).await? {
+        return Ok(Err(InvitationError::HasTeam));
+    }
+    let role = team::normalize_role(&invitation.role).unwrap_or(ROLE_EDITOR);
+    let limit = invite_limit().await?;
+
+    let joined = db::transaction(async |_tx| {
+        let claimed = update!(TeamInvitation::query().filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null()) {
+            accepted_at: laravel::now(),
+        })
+        .await?;
+        if claimed == 0 {
+            return Ok(Err(InvitationError::Used));
+        }
+        let seated = TeamUser::query()
+            .filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.ne(team.owner_id))
+            .count()
+            .await? as i64;
+        if seated >= limit {
+            return Err(laravel::Error::msg("team.member_limit"));
+        }
+        create!(TeamUser { team_id: team.id, user_id: user.id, role: role }).await?;
+        update!(user { current_team_id: team.id }).await?;
+        Ok(Ok(()))
+    })
+    .await;
+    match joined {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => return Ok(Err(error)),
+        Err(error) if error.to_string() == "team.member_limit" => return Ok(Err(InvitationError::MemberLimit)),
+        Err(error) => return Err(error),
+    }
+
+    cancel_pending_for(&user.email).await?;
+    let name = if user.name.is_empty() {
+        user.email.clone()
+    } else {
+        user.name.clone()
+    };
+    if let Some(inviter) = User::find(invitation.invited_by).await? {
+        let url = serde_json::json!({ "url": format!("/teams/{}/dashboard", team.id) });
+        notify(
+            &inviter,
+            "invite.accepted",
+            &[("name", name.clone()), ("team", team.name.clone())],
+            Some(url),
+        )
+        .await;
+    }
+    if invitation.invited_by != team.owner_id
+        && let Some(owner) = User::find(team.owner_id).await?
+    {
+        let url = serde_json::json!({ "url": format!("/teams/{}/settings/members", team.id) });
+        notify(
+            &owner,
+            "member.joined",
+            &[("name", name), ("team", team.name.clone())],
+            Some(url),
+        )
+        .await;
+    }
+    Ok(Ok(team))
+}
+
+/// Joining or creating a team ends every other open invitation (D3).
+pub async fn cancel_pending_for(email: &str) -> laravel::Result<()> {
+    TeamInvitation::query()
+        .filter(TeamInvitation::email.eq(normalize_email(email)) & TeamInvitation::accepted_at.is_null())
+        .delete()
+        .await?;
+    Ok(())
+}

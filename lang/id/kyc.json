@@ -1,0 +1,58 @@
+{
+  "title": "Verifikasi identitas",
+  "subtitle": "Verifikasi identitas Anda (KYC).",
+  "status_title": "Status verifikasi",
+  "status": {
+    "none": "Belum terverifikasi",
+    "pending": "Sedang ditinjau",
+    "approved": "Terverifikasi",
+    "rejected": "Ditolak"
+  },
+  "status_help": {
+    "none": "Anda belum mengunggah kartu identitas. Gunakan formulir untuk verifikasi.",
+    "pending": "Terima kasih — dokumen Anda sedang ditinjau. Anda akan mendapat notifikasi setelah selesai.",
+    "approved": "Identitas Anda sudah terverifikasi.",
+    "rejected": "Pengajuan terakhir Anda ditolak. Perbaiki sesuai alasan di bawah lalu kirim ulang."
+  },
+  "rejection_reason": "Alasan",
+  "submitted_at": "Dikirim",
+  "reviewed_at": "Ditinjau",
+  "form_title": "Unggah kartu identitas",
+  "form_help": "Dua foto: kartu identitas resmi (KTP, paspor, atau SIM), dan selfie sambil memegang kartu yang sama.",
+  "document": "Foto kartu identitas",
+  "selfie": "Selfie memegang kartu identitas",
+  "submit": "Kirim untuk ditinjau",
+  "submitted": "Data identitas Anda sudah dikirim untuk ditinjau.",
+  "info_title": "Cara kerjanya",
+  "info_files": "Unggah foto kartu identitas dan selfie sambil memegangnya.",
+  "info_encrypted": "File Anda disimpan terenkripsi dan hanya bisa dilihat peninjau.",
+  "info_review": "Admin memeriksa foto secara manual; Anda akan diberi tahu hasilnya.",
+  "errors": {
+    "file_required": "Pilih file.",
+    "file_too_large": "Ukuran file lebih dari :max MB.",
+    "already_active": "Anda sudah punya pengajuan yang sedang ditinjau atau sudah disetujui.",
+    "file_type": "Gunakan gambar JPG, PNG, atau WebP."
+  },
+  "banner": {
+    "none_title": "Verifikasi identitas Anda.",
+    "none_body": "Unggah kartu identitas dan selfie memegangnya — hanya butuh semenit.",
+    "none_action": "Verifikasi sekarang",
+    "rejected_title": "Verifikasi identitas Anda ditolak.",
+    "rejected_body": "Lihat alasannya lalu unggah foto baru.",
+    "rejected_action": "Perbaiki & kirim ulang"
+  },
+  "see_example": "Lihat contoh",
+  "choose_file": "Pilih File",
+  "change_file": "Ganti file",
+  "file_hint": "Maksimal :max MB dengan format JPG, PNG, atau WebP",
+  "example_title_document": "Contoh: foto kartu identitas",
+  "example_title_selfie": "Contoh: selfie memegang kartu identitas",
+  "example_document_do_1": "Kartu identitas asli yang masih berlaku (KTP, paspor, atau SIM) — bukan fotokopi.",
+  "example_document_do_2": "Keempat sudut kartu masuk ke dalam foto.",
+  "example_document_do_3": "Nama, nomor identitas, dan foto terlihat tajam dan terbaca.",
+  "example_selfie_do_1": "Wajah terlihat utuh menghadap kamera, tanpa kacamata hitam atau masker.",
+  "example_selfie_do_2": "Pegang kartu identitas yang sama di samping wajah, tulisan menghadap kamera.",
+  "example_selfie_do_3": "Pencahayaan cukup, kartu identitas tetap terbaca di foto.",
+  "example_dont_1": "Tidak buram, silau, atau terpotong.",
+  "example_dont_2": "Bukan screenshot, hasil edit, atau foto dari layar."
+}

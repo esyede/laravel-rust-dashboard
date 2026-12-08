@@ -1,0 +1,94 @@
+{
+  "invite": {
+    "received": {
+      "title": "Undangan tim",
+      "body": ":team mengundang Anda untuk bergabung."
+    },
+    "accepted": {
+      "title": "Undangan diterima",
+      "body": ":name menerima undangan Anda ke :team."
+    },
+    "declined": {
+      "title": "Undangan ditolak",
+      "body": "Undangan untuk :email bergabung ke :team ditolak."
+    }
+  },
+  "member": {
+    "joined": {
+      "title": "Anggota baru",
+      "body": ":name bergabung dengan :team."
+    },
+    "removed": {
+      "title": "Dihapus dari tim",
+      "body": "Anda dihapus dari :team."
+    },
+    "left": {
+      "title": "Anggota keluar",
+      "body": ":name keluar dari :team."
+    }
+  },
+  "permissions": {
+    "changed": {
+      "title": "Izin diubah",
+      "body": "Izin Anda untuk :team diperbarui."
+    }
+  },
+  "team": {
+    "deleted": {
+      "title": "Tim dihapus",
+      "body": ":team telah dihapus."
+    }
+  },
+  "security": {
+    "email_changed": {
+      "title": "Email masuk diubah",
+      "body": "Email masuk Anda kini :email."
+    },
+    "2fa_disabled": {
+      "title": "Dua faktor dinonaktifkan",
+      "body": "Autentikasi dua faktor dimatikan untuk akun Anda."
+    },
+    "api_token_created": {
+      "title": "Token API dibuat",
+      "body": "Token API baru ':name' dibuat untuk :team."
+    },
+    "new_device": {
+      "title": "Login baru dari :device",
+      "body": "IP :ip. Bukan Anda? Keluarkan dari halaman Perangkat."
+    }
+  },
+  "kyc": {
+    "approved": {
+      "title": "Identitas terverifikasi",
+      "body": "Verifikasi identitas Anda disetujui."
+    },
+    "rejected": {
+      "title": "Verifikasi identitas ditolak",
+      "body": "Alasan: :reason"
+    }
+  },
+  "news": {
+    "published": {
+      "title": "Berita: :title",
+      "body": ":body"
+    }
+  },
+  "billing": {
+    "reminder": {
+      "title": "Paket :plan berakhir :days hari lagi",
+      "body": "Bayar tagihan perpanjangan agar :team tetap di :plan setelah :date."
+    },
+    "trial_ending": {
+      "title": "Trial :plan berakhir :days hari lagi",
+      "body": "Pilih paket agar :team tetap di :plan setelah :date."
+    },
+    "paid": {
+      "title": "Pembayaran diterima",
+      "body": ":team aktif di paket :plan sampai :date."
+    },
+    "ended": {
+      "title": "Paket :plan sudah berakhir",
+      "body": ":team kembali ke paket gratis. Data Anda tetap tersimpan."
+    }
+  }
+}

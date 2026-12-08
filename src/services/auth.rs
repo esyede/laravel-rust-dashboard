@@ -1,0 +1,189 @@
+//! Magic-link sign-in (PRD §4.3, D1, D2, I5, I6, I9).
+
+use laravel::model::{create, update};
+use laravel::time::Timestamp;
+use rand::RngCore;
+use sha2::{Digest, Sha256};
+
+use crate::models::{AuthToken, User};
+
+pub const MAGIC_LINK_MINUTES: i64 = 15;
+pub const EMAIL_CHANGE_MINUTES: i64 = 30;
+pub const PURPOSE_LOGIN: &str = "login";
+pub const PURPOSE_EMAIL_CHANGE: &str = "email_change";
+
+/// Errors whose message is the lang key shown to the visitor.
+#[derive(Debug, thiserror::Error)]
+pub enum AuthError {
+    #[error("auth.invalid_link")]
+    InvalidLink,
+    #[error("auth.suspended")]
+    Suspended,
+    #[error("auth.signup_disabled")]
+    SignupDisabled,
+    #[error("auth.email_change.wrong_browser")]
+    WrongBrowser,
+    #[error("auth.email_change.taken")]
+    EmailTaken,
+}
+
+impl AuthError {
+    pub fn lang_key(&self) -> String {
+        self.to_string()
+    }
+}
+
+pub fn normalize_email(email: &str) -> String {
+    email.trim().to_lowercase()
+}
+
+/// (raw, sha256 hex): only the hash is stored, the raw value is mailed once.
+pub fn generate_token() -> (String, String) {
+    let mut bytes = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    let raw = hex::encode(bytes);
+    let hash = hash_token(&raw);
+    (raw, hash)
+}
+
+pub fn hash_token(raw: &str) -> String {
+    hex::encode(Sha256::digest(raw.as_bytes()))
+}
+
+fn expired(expires_at: Option<Timestamp>) -> bool {
+    expires_at.is_none_or(|t| t < Timestamp::from(laravel::now()))
+}
+
+/// Stores a login token for `email` and returns the raw token.
+pub async fn request_magic_link(email: &str) -> laravel::Result<String> {
+    let email = normalize_email(email);
+    let (raw, hash) = generate_token();
+    let user = User::first_where(User::email.eq(&email)).await?;
+    let expires_at = laravel::now() + std::time::Duration::from_secs(MAGIC_LINK_MINUTES as u64 * 60);
+    create!(AuthToken {
+        user_id: user.map(|u| u.id),
+        email: &email,
+        purpose: PURPOSE_LOGIN,
+        token_hash: &hash,
+        expires_at: expires_at,
+        created_at: laravel::now(),
+    })
+    .await?;
+    Ok(raw)
+}
+
+/// The still-usable token behind a raw link (for the confirm page).
+pub async fn preview(raw: &str) -> laravel::Result<Option<AuthToken>> {
+    let token = AuthToken::first_where(AuthToken::token_hash.eq(hash_token(raw))).await?;
+    Ok(token.filter(|t| t.used_at.is_none() && !expired(t.expires_at)))
+}
+
+/// Uses a login link: returns the account (created on first use, D2) and
+/// whether it is new.
+pub async fn consume_magic_link(raw: &str, signup_enabled: bool) -> laravel::Result<Result<(User, bool), AuthError>> {
+    let Some(token) = preview(raw).await? else {
+        return Ok(Err(AuthError::InvalidLink));
+    };
+    if token.purpose != PURPOSE_LOGIN {
+        return Ok(Err(AuthError::InvalidLink));
+    }
+    let email = normalize_email(&token.email);
+    let existing = User::first_where(User::email.eq(&email)).await?;
+
+    match &existing {
+        None if !signup_enabled => return Ok(Err(AuthError::SignupDisabled)),
+        Some(user) if user.suspended_at.is_some() => return Ok(Err(AuthError::Suspended)),
+        _ => {}
+    }
+
+    // Atomic single-use claim: of two concurrent clicks only one wins (I5).
+    let claimed = update!(AuthToken::query().filter(AuthToken::id.eq(token.id) & AuthToken::used_at.is_null()) {
+        used_at: laravel::now(),
+    })
+    .await?;
+    if claimed == 0 {
+        return Ok(Err(AuthError::InvalidLink));
+    }
+
+    let now = laravel::now();
+    match existing {
+        Some(mut user) => {
+            update!(user {
+                email_verified_at: now.clone(),
+                last_login_at: now
+            })
+            .await?;
+            Ok(Ok((user, false)))
+        }
+        None => {
+            let user = create!(User {
+                email: &email,
+                locale: "en",
+                email_verified_at: now.clone(),
+                last_login_at: now,
+            })
+            .await?;
+            Ok(Ok((user, true)))
+        }
+    }
+}
+
+/// Stores a link that moves `user` to `new_email`, mailed to the new
+/// address (I6); returns the raw token.
+pub async fn request_email_change(user: &User, new_email: &str) -> laravel::Result<String> {
+    let (raw, hash) = generate_token();
+    let expires_at = laravel::now() + std::time::Duration::from_secs(EMAIL_CHANGE_MINUTES as u64 * 60);
+    create!(AuthToken {
+        user_id: user.id,
+        email: normalize_email(new_email),
+        purpose: PURPOSE_EMAIL_CHANGE,
+        token_hash: &hash,
+        expires_at: expires_at,
+        created_at: laravel::now(),
+    })
+    .await?;
+    Ok(raw)
+}
+
+/// Applies an email change; only the browser signed in as the requesting
+/// account may use the link. Returns the account and its previous address.
+pub async fn consume_email_change(
+    raw: &str,
+    actor_id: Option<u64>,
+) -> laravel::Result<Result<(User, String), AuthError>> {
+    let Some(token) = preview(raw).await?.filter(|t| t.purpose == PURPOSE_EMAIL_CHANGE) else {
+        return Ok(Err(AuthError::InvalidLink));
+    };
+    if actor_id.is_none() || token.user_id != actor_id {
+        return Ok(Err(AuthError::WrongBrowser));
+    }
+    let Some(mut user) = User::find(token.user_id.unwrap_or_default()).await? else {
+        return Ok(Err(AuthError::InvalidLink));
+    };
+    let email = normalize_email(&token.email);
+    if User::first_where(User::email.eq(&email))
+        .await?
+        .is_some_and(|taken| taken.id != user.id)
+    {
+        return Ok(Err(AuthError::EmailTaken));
+    }
+    let claimed = update!(AuthToken::query().filter(AuthToken::id.eq(token.id) & AuthToken::used_at.is_null()) {
+        used_at: laravel::now(),
+    })
+    .await?;
+    if claimed == 0 {
+        return Ok(Err(AuthError::InvalidLink));
+    }
+    let previous = std::mem::take(&mut user.email);
+    update!(user {
+        email: &email,
+        email_verified_at: laravel::now()
+    })
+    .await?;
+    Ok(Ok((user, previous)))
+}
+
+/// Onboarding is done once the account has a name and accepted the terms.
+pub fn needs_onboarding(user: &User) -> bool {
+    user.name.trim().is_empty() || user.terms_accepted_at.is_none()
+}

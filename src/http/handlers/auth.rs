@@ -1,0 +1,191 @@
+//! Member magic-link login (PRD §6 guest block, M1).
+
+use laravel::auth::Auth;
+use laravel::prelude::*;
+use laravel::view::View;
+
+use crate::http::handlers::invitation_links::LOGIN_INTENT;
+use crate::http::middleware::{resolve_locale, session_locale};
+use crate::models::User;
+use laravel::validation::ValidRequest;
+
+use crate::services::notifications::notify;
+use crate::services::settings::Settings;
+use crate::services::{activity, auth, login_guard, mail};
+use crate::support::lang;
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct MagicLinkRequest {
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(255))]
+    email: String,
+    #[serde(default)]
+    contact_fax: String,
+}
+
+#[laravel::auth::page(login)]
+pub async fn show(session: Session) -> View {
+    login_guard::stamp_form(&session);
+    let sent: Option<String> = session.get("login.sent");
+    let locale = session.get::<String>("locale").unwrap_or_else(|| lang::FALLBACK.into());
+    view(
+        "auth.login",
+        data! {
+            prefix => "auth.login",
+            action => "/login/magic-link",
+            sent => sent.map(|key| lang::get(&locale, &key)),
+            honeypot => login_guard::HONEYPOT_FIELD,
+        },
+    )
+}
+
+/// Always answers "check your email" so the form never reveals which
+/// addresses have an account (M1-5); bots and bounced addresses get the
+/// same answer without a mail.
+pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> laravel::Result<Response> {
+    let (form, request) = input.into_parts();
+    let settings = Settings::load().await?;
+    let sent = || {
+        session.flash("login.sent", "auth.magic_link_sent");
+        Redirect::to("/login").into_response()
+    };
+    let refuse = |key: &str| {
+        session.flash("flash.error", key);
+        Redirect::to("/login").into_response()
+    };
+
+    if !form.contact_fax.is_empty() {
+        tracing::info!(ip = %request.ip(), "login: honeypot filled, no mail sent");
+        return Ok(sent());
+    }
+    if login_guard::posted_too_fast(&session, &settings) {
+        return Ok(refuse("auth.login.too_fast"));
+    }
+    login_guard::throttle(&form.email, &request.ip().to_string(), &settings).await??;
+    if login_guard::suppressed(&form.email).await? {
+        return Ok(sent());
+    }
+    if !login_guard::take_login_mail(&settings).await {
+        return Ok(refuse("auth.login.daily_cap"));
+    }
+
+    let raw = auth::request_magic_link(&form.email).await?;
+    let link = laravel::url::to(&format!("/login/magic/{raw}"));
+    let locale = match User::first_where(User::email.eq(&form.email)).await? {
+        Some(user) => user.locale,
+        None => session_locale(&session),
+    };
+    if let Err(error) = mail::send("auth.magic_link", &locale, &form.email, &[("link", link)]).await {
+        tracing::error!(%error, "magic link mail failed");
+    }
+    Ok(sent())
+}
+
+/// GET opens a confirmation page: mail scanners that prefetch links never
+/// use the token; only the button (a POST with CSRF) does.
+pub async fn confirm(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
+    let locale = resolve_locale(&request);
+    let Some(preview) = auth::preview(&token).await? else {
+        request.session()?.flash("flash.error", "auth.invalid_link");
+        return Ok(Redirect::to("/login").into_response());
+    };
+    let (title, body, submit) = if preview.purpose == auth::PURPOSE_EMAIL_CHANGE {
+        ("email_change_title", "email_change_body", "email_change_submit")
+    } else {
+        ("login_title", "login_body", "submit")
+    };
+    let key = |name: &str| format!("auth.magic_confirm.{name}");
+    Ok(view(
+        "auth.magic_confirm",
+        data! {
+            action => format!("/login/magic/{token}"),
+            title => lang::get(&locale, &key(title)),
+            body => lang::get_with(&locale, &key(body), &[("email", preview.email.clone())]),
+            submit => lang::get(&locale, &key(submit)),
+        },
+    )
+    .with_header("Cache-Control", "no-store")
+    .into_response())
+}
+
+pub async fn consume(
+    auth_guard: Auth<User>,
+    Params(token): Params<String>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let session = request.session()?;
+    if auth::preview(&token)
+        .await?
+        .is_some_and(|t| t.purpose == auth::PURPOSE_EMAIL_CHANGE)
+    {
+        return change_email(&auth_guard, session, &token).await;
+    }
+    let signup_enabled = Settings::load().await?.bool("auth.signup_enabled");
+    let (user, _is_new) = match auth::consume_magic_link(&token, signup_enabled).await? {
+        Ok(result) => result,
+        Err(error) => {
+            session.flash("flash.error", error.lang_key());
+            return Ok(Redirect::to("/login"));
+        }
+    };
+    auth_guard.login(&user).await?;
+    session.put("locale", &user.locale);
+    let entry = activity::Entry {
+        action: "auth.login",
+        subject_type: "user",
+        subject_id: user.id,
+        team_id: None,
+        properties: None,
+    };
+    activity::log(&request, user.id, entry).await;
+    if auth::needs_onboarding(&user) {
+        return Ok(Redirect::to("/onboarding"));
+    }
+    Ok(Redirect::to(
+        session
+            .pull::<String>(LOGIN_INTENT)
+            .unwrap_or_else(|| "/dashboard".into()),
+    ))
+}
+
+pub async fn logout(auth_guard: Auth<User>, request: Request) -> laravel::Result<Redirect> {
+    if let Some(id) = auth_guard.id().await? {
+        let entry = activity::Entry {
+            action: "auth.logout",
+            subject_type: "user",
+            subject_id: id,
+            team_id: None,
+            properties: None,
+        };
+        activity::log(&request, id, entry).await;
+    }
+    auth_guard.logout().await?;
+    Ok(Redirect::to("/login"))
+}
+
+async fn change_email(auth_guard: &Auth<User>, session: &Session, token: &str) -> laravel::Result<Redirect> {
+    let (user, previous) = match auth::consume_email_change(token, auth_guard.id().await?).await? {
+        Ok(changed) => changed,
+        Err(error) => {
+            session.flash("flash.error", error.lang_key());
+            return Ok(Redirect::to("/login"));
+        }
+    };
+    if !previous.is_empty() && previous != user.email {
+        let data = [("email", user.email.clone())];
+        if let Err(error) = mail::send("auth.email_changed", &user.locale, &previous, &data).await {
+            tracing::error!(%error, "email changed notice failed");
+        }
+    }
+    let url = serde_json::json!({ "url": "/settings/profile" });
+    notify(
+        &user,
+        "security.email_changed",
+        &[("email", user.email.clone())],
+        Some(url),
+    )
+    .await;
+    session.flash("flash.success", "auth.email_change.changed");
+    Ok(Redirect::to("/settings/profile"))
+}
