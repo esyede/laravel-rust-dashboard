@@ -4409,6 +4409,7 @@ dependencies = [
  "hex",
  "hickory-resolver",
  "hmac 0.12.1",
+ "ipnet",
  "laravel-rust",
  "lettre",
  "mimalloc",

@@ -10,7 +10,10 @@ laravel app:rotate-key                                 # after changing APP_KEY
 
 - `APP_KEY` encrypts 2FA secrets, KYC files and stored secrets, and is not in
   backups: keep it apart, and restore with the same key.
-- Behind a load balancer, list it in `HTTP_TRUSTED_PROXIES`. More than one
+- Behind a load balancer, list it in `HTTP_TRUSTED_PROXIES`; the client IP
+  then comes from `X-Forwarded-For`, or from the single-value header named
+  in `HTTP_PROXY_HEADER` (`X-Real-IP`, `CF-Connecting-IP`), read only on
+  connections from those proxies. More than one
   instance needs a shared cache (`CACHE_STORE=redis` or `database`).
 - Probes: `GET /up` (liveness) and `GET /ready` (the database answers).
 - `serve` checks its configuration first. It refuses to start, with exit

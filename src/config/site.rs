@@ -34,6 +34,13 @@ pub struct Site {
     #[env("HTTP_TRUSTED_PROXIES", default = "")]
     pub trusted_proxies: String,
 
+    /// The header a trusted proxy names the client in. Empty or
+    /// `X-Forwarded-For`: the list header, read right to left. A
+    /// single-value header (`X-Real-IP`, `CF-Connecting-IP`) must hold one
+    /// valid address.
+    #[env("HTTP_PROXY_HEADER", default = "")]
+    pub proxy_header: String,
+
     /// Brotli/gzip responses; off when a proxy in front already compresses.
     #[env("HTTP_COMPRESS", default = true)]
     pub compress: bool,

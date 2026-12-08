@@ -9,8 +9,8 @@ use laravel::time::ToSpan;
 use tower_http::compression::CompressionLayer;
 
 use crate::http::middleware::{
-    htmx_redirect, impersonation_audit, maintenance_mode, no_foreign_back, security_headers, share_page, static_cache,
-    valid_input,
+    client_ip, htmx_redirect, impersonation_audit, is_forwarded_for, maintenance_mode, no_foreign_back,
+    security_headers, share_page, static_cache, valid_input,
 };
 use crate::routes;
 
@@ -55,8 +55,14 @@ pub fn configure() -> ApplicationBuilder {
                 .map(|proxy| proxy.trim().to_string())
                 .filter(|proxy| !proxy.is_empty())
                 .collect();
-            if !proxies.is_empty() {
-                middleware.trust_proxies(proxies);
+            // A single-value client header replaces X-Forwarded-For: the
+            // framework then trusts no proxy and client_ip reads the header.
+            if is_forwarded_for(&config.section::<Site>().proxy_header) {
+                if !proxies.is_empty() {
+                    middleware.trust_proxies(proxies);
+                }
+            } else {
+                middleware.prepend(client_ip);
             }
             middleware.prepend(security_headers);
             middleware.append(Timeout::after(

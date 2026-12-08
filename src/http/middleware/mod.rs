@@ -10,6 +10,7 @@ mod input;
 mod maintenance;
 mod onboarding;
 mod page_context;
+mod proxy_header;
 mod redirects;
 mod throttles;
 
@@ -25,5 +26,6 @@ pub use input::valid_input;
 pub use maintenance::maintenance_mode;
 pub use onboarding::needs_onboarding;
 pub use page_context::{resolve_locale, session_locale, share_page};
+pub use proxy_header::{client_ip, is_forwarded_for};
 pub use redirects::no_foreign_back;
 pub use throttles::{throttle_device_revoke, throttle_two_factor, throttle_two_factor_login};

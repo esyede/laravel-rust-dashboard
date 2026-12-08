@@ -255,3 +255,32 @@ async fn a_failed_form_never_bounces_off_the_site(app: Application) -> laravel::
     assert!(!location.contains("evil.example"), "redirected to {location}");
     Ok(())
 }
+
+fn app_behind_cloudflare() -> Application {
+    app::testing::configure()
+        .with_env("HTTP_PROXY_HEADER", "CF-Connecting-IP")
+        .with_env("HTTP_TRUSTED_PROXIES", "10.0.0.0/8")
+        .create()
+}
+
+#[laravel::test(app = app_behind_cloudflare)]
+async fn a_trusted_proxy_names_the_client_in_its_header(app: Application) -> laravel::Result<()> {
+    use laravel::model::create;
+    create!(app::models::User {
+        name: "Taylor",
+        email: "cf@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    for (peer, expected) in [([10, 0, 0, 1], "203.0.113.9"), ([198, 51, 100, 7], "198.51.100.7")] {
+        let link = app::services::auth::request_magic_link("cf@example.com").await?;
+        app.post(format!("/login/magic/{link}"))
+            .with_ip(peer)
+            .header("CF-Connecting-IP", "203.0.113.9")
+            .await;
+        app.assert_database_has("activity_logs", json!({ "action": "auth.login", "ip": expected }))
+            .await;
+    }
+    Ok(())
+}
