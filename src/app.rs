@@ -3,7 +3,12 @@ use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 
 use crate::config::site::Site;
-use crate::http::middleware::{htmx_redirect, impersonation_audit, maintenance_mode, security_headers, share_page};
+use laravel::http::layer;
+use tower_http::compression::CompressionLayer;
+
+use crate::http::middleware::{
+    htmx_redirect, impersonation_audit, maintenance_mode, security_headers, share_page, static_cache, valid_input,
+};
 use crate::routes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -50,6 +55,11 @@ pub fn configure() -> ApplicationBuilder {
                 middleware.trust_proxies(proxies);
             }
             middleware.prepend(security_headers);
+            middleware.append(static_cache);
+            middleware.append(valid_input);
+            if config.section::<Site>().compress {
+                middleware.append(layer(CompressionLayer::new()));
+            }
             middleware.append(htmx_redirect);
             middleware.web(|web| {
                 web.append(share_page);

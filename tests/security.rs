@@ -203,3 +203,34 @@ async fn a_locked_locale_wins_in_mail(_app: Application) -> laravel::Result<()> 
     assert_eq!(queued[0].subject(), indonesian.as_str());
     Ok(())
 }
+
+#[laravel::test]
+async fn ui_assets_are_cached_by_version(app: Application) {
+    app.get("/ui/vendor/htmx-2.0.11.min.js")
+        .await
+        .assert_ok()
+        .assert_header("Cache-Control", "public, max-age=31536000, immutable");
+    app.get("/ui/app.js?v=abc")
+        .await
+        .assert_header("Cache-Control", "public, max-age=31536000, immutable");
+    app.get("/ui/app.js").await.assert_header("Cache-Control", "no-cache");
+}
+
+#[laravel::test]
+async fn pages_are_compressed_for_browsers_that_ask(app: Application) {
+    app.get("/login")
+        .header("Accept-Encoding", "gzip")
+        .await
+        .assert_ok()
+        .assert_header("Content-Encoding", "gzip");
+}
+
+#[laravel::test]
+async fn control_characters_in_input_are_refused(app: Application) {
+    app.get("/login?q=a%00b").await.assert_status(400);
+    app.post("/login/magic-link")
+        .form([("email", "a\u{0}@example.com")])
+        .await
+        .assert_status(400);
+    app.get("/login?q=caf%C3%A9%20%F0%9F%99%82%0Aok").await.assert_ok();
+}

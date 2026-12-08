@@ -33,6 +33,10 @@ pub struct Site {
     /// trusts none, so the socket address is the client.
     #[env("HTTP_TRUSTED_PROXIES", default = "")]
     pub trusted_proxies: String,
+
+    /// Brotli/gzip responses; off when a proxy in front already compresses.
+    #[env("HTTP_COMPRESS", default = true)]
+    pub compress: bool,
 }
 
 /// Environment fallbacks of settings the admin panel has no value for yet
