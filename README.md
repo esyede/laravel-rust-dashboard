@@ -1,9 +1,50 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# SaaS Starter (Laravel for Rust + MiniJinja + htmx + AdminLTE)
 
-## Running the app
+A multi-tenant SaaS starter kit in Rust: a port of
+[goravel-starter-kit](https://github.com/esyede/goravel-starter-kit) on
+[Laravel for Rust](https://laravel.com/rust/docs), with the same features and
+behaviour. Server-rendered UI (MiniJinja templates on AdminLTE, htmx + Alpine),
+no JavaScript build step.
 
-Locally, `laravel dev` starts the server and a queue worker together. Run
-the scheduler beside it with `laravel schedule:work`.
+**Features**
+
+- **Auth**: passwordless magic links (members and admins), optional 2FA (TOTP
+  and recovery codes) with optional passkeys; login guards (rate limits, daily
+  mail cap, honeypot, timing and MX checks, suppression list, Turnstile)
+- **Teams**: one team per user, roles (`admin` / `editor` / `viewer`), email and
+  link invitations with a seat cap
+- **Content**: dashboard banner carousel and news (drafts, scheduling, reads)
+- **Account**: profile, EN/ID, email change, notifications, devices (sign out,
+  new-device alerts), KYC (ID photo and selfie, encrypted), data export,
+  account deletion
+- **Billing** (optional, off by default): plans with TriPay invoices, trials,
+  renewals, grace period
+- **Admin panel**: users, teams, KYC review, banners and news, plans and
+  invoices, impersonation, activity log, server logs, backups, system
+  settings and feature switches
+- **API**: read-only REST `/api/v1` with team-scoped Bearer tokens
+
+## Requirements
+
+Rust (stable) and the [`laravel` CLI](https://laravel.com/rust/docs/installation),
+or `cargo run -- <command>` in its place. Development runs on SQLite; production
+on PostgreSQL, MySQL/MariaDB or SQLite. Node.js only runs the local dev runner
+(`laravel dev`); nothing is bundled.
+
+## Get started
+
+```bash
+cp .env.example .env
+laravel key:generate
+laravel migrate --seed     # schema and the 90-day demo data
+npm install                # once: the dev runner (concurrently + nodemon)
+```
+
+## Run
+
+Locally, `laravel dev` starts the server, a queue worker and the scheduler
+together, and restarts them when the code changes (`npm install` once
+first: it only fetches the dev runner, there is no frontend build).
 
 In production, keep three things running, and restart the first two on
 every deploy:
@@ -18,35 +59,46 @@ every deploy:
 Unlike the Go version, these are separate processes: the server does not
 start a worker or the scheduler itself.
 
-## About Laravel
+## Demo data
 
-Laravel for Rust is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+`laravel migrate:fresh --seed` rebuilds it (this wipes the database). Sign in
+as `demo@saas.test` (team **Acme Inc**); the admin panel is at `/admin` with
+`admin@saas.test`. With `MAIL_MAILER=dev` every mail is an HTML file in
+`storage/mail/`: open the newest and click the link. Every demo account signs
+in at `<name>@saas.test`; locally (`APP_ENV=local`) the MX check lets these
+reserved test domains through.
 
-- [Simple, fast routing engine](https://laravel.com/rust/docs/routing).
-- Modern frontends in React or Vue with [Inertia](https://laravel.com/rust/docs/inertia).
-- Expressive [request validation](https://laravel.com/rust/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/rust/docs/session) and [cache](https://laravel.com/rust/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/rust/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/rust/docs/migrations).
-- [Robust background job processing](https://laravel.com/rust/docs/queues).
-- [Concurrent task management](https://laravel.com/rust/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/rust/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/rust/docs/broadcasting).
+The data covers 90 days: about 40 members in 11 teams with every role,
+invitations in every state, KYC in every status, devices, API tokens, 2FA
+(`hana@saas.test`; secret in `database/seeders/security.rs`), news, banners,
+notifications, the activity trail and every billing state (billing stays off
+until switched on in Admin, Settings, Features).
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Test
 
-## Learning Laravel
+```bash
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
 
-Laravel for Rust has extensive and thorough [documentation](https://laravel.com/rust/docs), making it a breeze to get started with the framework. If you're new to Laravel for Rust, start with the [installation guide](https://laravel.com/rust/docs/installation).
+## Operate
 
-## Code of Conduct
+```bash
+laravel migrate --force                                # every release
+laravel admin:create admin@example.com "Your Name"     # first deploy only
+laravel app:backup --force                             # a backup now
+laravel app:restore backup-20261202-023000.zip --force # stop the servers first
+laravel app:rotate-key                                 # after changing APP_KEY
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-Please review [our security policy](https://github.com/laravel/rust/security/policy) on how to report security vulnerabilities.
+- `APP_KEY` encrypts 2FA secrets, KYC files and stored secrets, and is not in
+  backups: keep it apart, and restore with the same key.
+- Behind a load balancer, list it in `HTTP_TRUSTED_PROXIES`. More than one
+  instance needs a shared cache (`CACHE_STORE=redis` or `database`).
+- Probes: `GET /up` (liveness) and `GET /ready` (the database answers).
+- SMTP, gateways, limits and features are set in Admin, Settings, not in env.
 
 ## License
 
-Laravel for Rust is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+MIT, see [`LICENSE.md`](./LICENSE.md).
