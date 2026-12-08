@@ -6,6 +6,7 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
 use crate::models::User;
+use crate::services::two_factor::{self, Account};
 use crate::services::{activity, auth, mail};
 
 #[laravel::input]
@@ -14,6 +15,8 @@ pub struct RequestEmailChange {
     #[transform(lowercase)]
     #[validate(required, email, max_length(255))]
     email: String,
+    #[validate(max_length(64))]
+    code: Option<String>,
 }
 
 pub async fn store(
@@ -23,6 +26,15 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     let email = auth::normalize_email(&form.email);
+    // Whoever controls the address controls the account (magic-link
+    // sign-in), so a 2FA account confirms the move with a current code.
+    if user.totp_confirmed_at.is_some() {
+        let account = Account::User(user.clone());
+        if let Err(error) = two_factor::verify(&account, form.code.as_deref().unwrap_or_default()).await? {
+            session.flash("flash.error", error.lang_key());
+            return Ok(Redirect::to("/settings/profile"));
+        }
+    }
     if User::first_where(User::email.eq(&email))
         .await?
         .is_some_and(|taken| taken.id != user.id)

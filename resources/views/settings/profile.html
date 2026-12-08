@@ -1,6 +1,7 @@
 {% extends "layouts.app" %}
 {% block title %}{{ t('settings.profile.title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('settings.profile.title') }} <small>{{ t('settings.profile.subtitle') }}</small>{% endblock %}
+{% block heading %}{{ t('settings.profile.title') }} <small>{{ t('settings.profile.subtitle') }}</small>
+{% if features.two_factor %}<a href="/settings/two-factor" class="btn btn-default btn-sm pull-right"><i class="fa fa-shield"></i> {{ t('settings.profile.two_factor_manage') }}</a>{% endif %}{% endblock %}
 {% block content %}
 <div class="row">
     <div class="col-md-7">
@@ -54,6 +55,12 @@
                         <input type="email" id="new-email" name="email" class="form-control" value="{{ old('email', '') }}" required>
                         {% if error('email') %}<p class="help-block">{{ t(error('email')) }}</p>{% endif %}
                     </div>
+                    {% if two_factor %}
+                    <div class="form-group">
+                        <label for="email-code">{{ t('settings.two_factor.disable_label') }}</label>
+                        <input id="email-code" name="code" class="form-control" autocomplete="one-time-code" inputmode="numeric" required>
+                    </div>
+                    {% endif %}
                 </div>
                 <div class="box-footer"><button type="submit" class="btn btn-default">{{ t('settings.profile.email_submit') }}</button></div>
             </form>

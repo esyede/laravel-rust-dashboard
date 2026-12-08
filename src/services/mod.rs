@@ -8,5 +8,7 @@ pub mod log_files;
 pub mod login_guard;
 pub mod mail;
 pub mod notifications;
+pub mod passkeys;
 pub mod settings;
 pub mod team;
+pub mod two_factor;

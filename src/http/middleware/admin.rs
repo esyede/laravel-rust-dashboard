@@ -67,3 +67,28 @@ pub async fn redirect_if_admin(request: Request, next: Next) -> Response {
     }
     next.run(request).await
 }
+
+/// Paths an admin without 2FA can still reach while it is mandatory.
+const SETUP_PATHS: &[&str] = &["/admin/settings/two-factor", "/admin/logout"];
+
+/// Keeps admins without 2FA on its setup page while
+/// `security.require_admin_2fa` is on (I16, M12-3). Run after `require_admin`.
+#[middleware]
+pub async fn require_admin_two_factor(request: Request, next: Next) -> laravel::Result<Response> {
+    let path = request.path();
+    if SETUP_PATHS.iter().any(|prefix| path.starts_with(prefix)) {
+        return Ok(next.run(request).await);
+    }
+    let Some(admin) = current_admin(&request).await else {
+        return Ok(next.run(request).await);
+    };
+    let settings = crate::services::settings::Settings::load().await?;
+    if admin.totp_confirmed_at.is_some()
+        || !settings.bool("security.two_factor_enabled")
+        || !settings.bool("security.require_admin_2fa")
+    {
+        return Ok(next.run(request).await);
+    }
+    request.session()?.flash("flash.error", "admin.two_factor.required");
+    Ok(Redirect::to("/admin/settings/two-factor").into_response())
+}

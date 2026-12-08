@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::view::View;
 
 use crate::http::handlers::invitation_links::LOGIN_INTENT;
+use crate::http::handlers::two_factor_challenges;
 use crate::http::middleware::{resolve_locale, session_locale};
 use crate::models::User;
 use laravel::validation::ValidRequest;
@@ -129,7 +130,19 @@ pub async fn consume(
             return Ok(Redirect::to("/login"));
         }
     };
-    auth_guard.login(&user).await?;
+    // 2FA accounts pass a second factor before the session starts (I16),
+    // even after the feature is switched off: the switch hides enrolment.
+    if user.totp_confirmed_at.is_some() {
+        two_factor_challenges::start(session, "user", user.id);
+        return Ok(Redirect::to("/login/2fa"));
+    }
+    Ok(Redirect::to(sign_in(&auth_guard, &request, &user).await?))
+}
+
+/// Starts the member's session and says where to go next.
+pub async fn sign_in(auth_guard: &Auth<User>, request: &Request, user: &User) -> laravel::Result<String> {
+    let session = request.session()?;
+    auth_guard.login(user).await?;
     session.put("locale", &user.locale);
     let entry = activity::Entry {
         action: "auth.login",
@@ -138,15 +151,13 @@ pub async fn consume(
         team_id: None,
         properties: None,
     };
-    activity::log(&request, user.id, entry).await;
-    if auth::needs_onboarding(&user) {
-        return Ok(Redirect::to("/onboarding"));
+    activity::log(request, user.id, entry).await;
+    if auth::needs_onboarding(user) {
+        return Ok("/onboarding".into());
     }
-    Ok(Redirect::to(
-        session
-            .pull::<String>(LOGIN_INTENT)
-            .unwrap_or_else(|| "/dashboard".into()),
-    ))
+    Ok(session
+        .pull::<String>(LOGIN_INTENT)
+        .unwrap_or_else(|| "/dashboard".into()))
 }
 
 pub async fn logout(auth_guard: Auth<User>, request: Request) -> laravel::Result<Redirect> {

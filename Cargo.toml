@@ -21,6 +21,15 @@ serde_json = "1"
 thiserror = "2"
 tokio = { version = "1", features = ["fs", "io-util", "macros"] }
 tracing = "0.1"
+hmac = "0.12"
+sha1 = "0.10"
+data-encoding = "2"
+base64 = "0.22"
+ciborium = "0.2"
+rsa = { version = "0.9", features = ["sha2"] }
+ed25519-dalek = "2"
+p256 = { version = "0.13", features = ["ecdsa"] }
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]

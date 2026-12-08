@@ -71,6 +71,11 @@
                     {{ switch('two_factor_enabled', t('admin.settings.field_two_factor_enabled'), t('admin.settings.field_two_factor_enabled_hint')) }}
                     {{ switch('require_admin_2fa', t('admin.settings.field_require_admin_2fa'), t('admin.settings.field_require_admin_2fa_hint')) }}
                     {{ switch('passkey_enabled', t('admin.settings.field_passkey_enabled'), t('admin.settings.field_passkey_enabled_hint')) }}
+                    {% if values.two_factor_enabled == 'true' %}
+                    <hr>
+                    <p class="text-muted"><small>{{ t('admin.settings.two_factor_manage_hint') }}</small></p>
+                    <a href="/admin/settings/two-factor" class="btn btn-default btn-sm"><i class="fa fa-shield"></i> {{ t('admin.settings.two_factor_manage') }}</a>
+                    {% endif %}
                 </div>
             </div>
             <div class="box">

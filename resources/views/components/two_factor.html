@@ -1,0 +1,128 @@
+{# The 2FA management body shared by the member area and the admin panel;
+   base is the endpoint prefix. #}
+{% macro box(title, subtitle='', tone='default') %}
+<div class="box box-{{ tone }}">
+    <div class="box-header with-border">
+        <h3 class="box-title">{{ title }}</h3>
+        {% if subtitle %}<p class="text-muted" style="margin:4px 0 0">{{ subtitle }}</p>{% endif %}
+    </div>
+    <div class="box-body">{{ caller() }}</div>
+</div>
+{% endmacro %}
+
+{% macro manage(base, confirmed, setup, recovery_codes, passkeys, passkeys_enabled, tz) %}
+{% if recovery_codes %}
+{% call box(t('settings.two_factor.recovery_title'), t('settings.two_factor.recovery_warning'), 'warning') %}
+<ul class="plain-list text-mono row" data-recovery-codes>
+    {% for code in recovery_codes %}<li class="col-sm-6">{{ code }}</li>{% endfor %}
+</ul>
+{% endcall %}
+{% endif %}
+{% if setup %}
+{% call box(t('settings.two_factor.enable_title'), t('settings.two_factor.scan_hint')) %}
+<div class="row">
+    <div class="col-sm-5 text-center">
+        <img src="{{ setup.qr }}" alt="QR" style="width:176px;height:176px;background:#fff;padding:8px;border-radius:8px">
+    </div>
+    <div class="col-sm-7">
+        <div class="form-group">
+            <label>{{ t('settings.two_factor.manual_secret') }}</label>
+            <p class="form-control-static text-mono" style="word-break:break-all" data-secret>{{ setup.secret }}</p>
+        </div>
+        <form method="post" action="{{ base }}/enable" hx-disabled-elt="find button[type=submit]">
+            {{ csrf_field() }}
+            <div class="form-group">
+                <label for="confirm-code">{{ t('settings.two_factor.confirm_label') }}</label>
+                <input id="confirm-code" name="code" class="form-control text-center" autocomplete="one-time-code" inputmode="numeric" required autofocus>
+            </div>
+            <button type="submit" class="btn btn-primary"><i class="fa fa-check"></i> {{ t('settings.two_factor.confirm') }}</button>
+        </form>
+    </div>
+</div>
+{% endcall %}
+{% elif confirmed %}
+{% call box(t('settings.two_factor.status_title'), t('settings.two_factor.recovery_hint')) %}
+<p><span class="label label-success" data-two-factor="on">{{ t('settings.two_factor.status_on') }}</span></p>
+<form class="form-inline" method="post" action="{{ base }}/recovery-codes" hx-disabled-elt="find button[type=submit]">
+    {{ csrf_field() }}
+    <label class="sr-only" for="regenerate-code">{{ t('settings.two_factor.disable_label') }}</label>
+    <input id="regenerate-code" name="code" class="form-control input-sm" placeholder="{{ t('settings.two_factor.disable_label') }}" autocomplete="one-time-code" inputmode="numeric" required>
+    <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-refresh"></i> {{ t('settings.two_factor.regenerate') }}</button>
+</form>
+{% endcall %}
+{{ passkey_box(base, passkeys, passkeys_enabled, tz) }}
+{% call box(t('settings.two_factor.disable'), '', 'danger') %}
+<form method="post" action="{{ base }}/disable" hx-disabled-elt="find button[type=submit]">
+    {{ csrf_field() }}
+    <div class="form-group">
+        <label for="disable-code">{{ t('settings.two_factor.disable_label') }}</label>
+        <input id="disable-code" name="code" class="form-control" autocomplete="one-time-code" required>
+        <p class="help-block">{{ t('settings.two_factor.disable_hint') }}</p>
+    </div>
+    <button type="submit" class="btn btn-danger btn-sm"><i class="fa fa-times"></i> {{ t('settings.two_factor.disable') }}</button>
+</form>
+{% endcall %}
+{% else %}
+{% call box(t('settings.two_factor.status_title'), t('settings.two_factor.enable_hint')) %}
+<p><span class="label label-default" data-two-factor="off">{{ t('settings.two_factor.status_off') }}</span></p>
+<form method="post" action="{{ base }}/enable" hx-disabled-elt="find button[type=submit]">
+    {{ csrf_field() }}
+    <button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-shield"></i> {{ t('settings.two_factor.enable') }}</button>
+</form>
+{% endcall %}
+{% endif %}
+{% endmacro %}
+
+{# Lists the passkeys and, while the feature is on, adds one: app.js runs
+   the browser ceremony (data-passkey-register) after the server checked
+   the current app code. #}
+{% macro passkey_box(base, passkeys, enabled, tz) %}
+{% if enabled or passkeys %}
+{% call box(t('settings.two_factor.passkeys_title'), t('settings.two_factor.passkeys_hint')) %}
+{% if not passkeys %}
+<p class="text-muted" data-passkeys="0">{{ t('settings.two_factor.passkeys_empty') }}</p>
+{% else %}
+<ul class="plain-list passkey-list" data-passkeys="{{ passkeys|length }}">
+    {% for item in passkeys %}
+    <li class="passkey-item">
+        <span class="passkey-icon" aria-hidden="true"><i class="fa fa-key"></i></span>
+        <div class="passkey-meta">
+            <strong>{{ item.name }}</strong>
+            <small class="text-muted">
+                {{ t('settings.two_factor.passkey_added_at', date=item.created_at|date('%Y-%m-%d %H:%M', tz=tz)) }}
+                {% if item.last_used_at %}· {{ t('settings.two_factor.passkey_used_at', date=item.last_used_at|date('%Y-%m-%d %H:%M', tz=tz)) }}{% endif %}
+            </small>
+        </div>
+        <form method="post" action="{{ base }}/passkeys/{{ item.id }}/delete" hx-confirm="{{ t('settings.two_factor.passkey_remove_confirm', name=item.name) }}" data-confirm-title="{{ t('settings.two_factor.passkey_remove_title') }}" data-confirm-label="{{ t('settings.two_factor.passkey_remove') }}" hx-disabled-elt="find button[type=submit]" hx-disinherit="*">
+            {{ csrf_field() }}
+            <button type="submit" class="btn btn-default btn-xs"><i class="fa fa-trash"></i> {{ t('settings.two_factor.passkey_remove') }}</button>
+        </form>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+{% if enabled %}
+<hr>
+<form class="passkey-add" hx-boost="false" data-passkey-register="{{ base }}/passkeys" data-msg-unsupported="{{ t('settings.two_factor.passkey_unsupported') }}" data-msg-cancelled="{{ t('settings.two_factor.passkey_cancelled') }}" novalidate>
+    <div class="row">
+        <div class="col-sm-6">
+            <div class="form-group">
+                <label for="passkey-name">{{ t('settings.two_factor.passkey_name') }}</label>
+                <input id="passkey-name" name="name" class="form-control" maxlength="100" autocomplete="off" placeholder="{{ t('settings.two_factor.passkey_name_placeholder') }}">
+                <p class="help-block">{{ t('settings.two_factor.passkey_name_hint') }}</p>
+            </div>
+        </div>
+        <div class="col-sm-6">
+            <div class="form-group">
+                <label for="passkey-code">{{ t('settings.two_factor.disable_label') }}</label>
+                <input id="passkey-code" name="code" class="form-control" autocomplete="one-time-code" inputmode="numeric" required>
+                <p class="help-block">{{ t('settings.two_factor.passkey_code_hint') }}</p>
+            </div>
+        </div>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> {{ t('settings.two_factor.passkey_add') }}</button>
+</form>
+{% endif %}
+{% endcall %}
+{% endif %}
+{% endmacro %}

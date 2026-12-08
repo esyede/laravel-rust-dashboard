@@ -5,7 +5,8 @@ use crate::http::handlers::admin::{
     activity_logs, auth, dashboard, feature_settings, features, impersonations, log_downloads, log_selections, logs,
     mail_suppressions, mail_tests, settings, teams, user_data_exports, user_exports, user_suspensions, users,
 };
-use crate::http::middleware::{AdminSession, feature, redirect_if_admin, require_admin};
+use crate::http::handlers::two_factor_settings;
+use crate::http::middleware::{AdminSession, feature, redirect_if_admin, require_admin, require_admin_two_factor};
 
 /// The platform panel (PRD §6 admin block). Its guard is the session's
 /// `admin_id`, independent of the member's (§4.3).
@@ -18,7 +19,11 @@ pub fn routes(route: &mut Router) {
     route.post("/admin/login/magic/{token}", auth::consume);
 
     route
-        .middleware((require_admin, Authenticate::via::<AdminSession>()))
+        .middleware((
+            require_admin,
+            Authenticate::via::<AdminSession>(),
+            require_admin_two_factor,
+        ))
         .group(|route| {
             route.redirect("/admin", "/admin/dashboard");
             route.post("/admin/logout", auth::logout);
@@ -41,6 +46,25 @@ pub fn routes(route: &mut Router) {
             route.post("/admin/settings/mail/test", mail_tests::store);
             route.get("/admin/mail-suppressions", mail_suppressions::index);
             route.delete("/admin/mail-suppressions/{suppression}", mail_suppressions::destroy);
+            route.get("/admin/settings/two-factor", two_factor_settings::admin_show);
+            route.post("/admin/settings/two-factor/enable", two_factor_settings::admin_enable);
+            route.post("/admin/settings/two-factor/disable", two_factor_settings::admin_disable);
+            route.post(
+                "/admin/settings/two-factor/recovery-codes",
+                two_factor_settings::admin_recovery_codes,
+            );
+            route.post(
+                "/admin/settings/two-factor/passkeys/options",
+                two_factor_settings::admin_passkey_options,
+            );
+            route.post(
+                "/admin/settings/two-factor/passkeys",
+                two_factor_settings::admin_passkey_store,
+            );
+            route.post(
+                "/admin/settings/two-factor/passkeys/{id}/delete",
+                two_factor_settings::admin_passkey_destroy,
+            );
             route.get("/admin/features", features::index);
             route.patch("/admin/features/{feature}", features::update);
             route.get("/admin/features/{feature}/settings", feature_settings::show);

@@ -1,0 +1,11 @@
+{% extends "layouts.app" %}
+{% from "components.two_factor" import manage %}
+{% block title %}{{ t('settings.two_factor.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('settings.two_factor.title') }} <small>{{ t('settings.two_factor.subtitle') }}</small>{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-md-8">
+        {{ manage(base, confirmed, setup, recovery_codes, passkeys, passkeys_enabled, tz) }}
+    </div>
+</div>
+{% endblock %}

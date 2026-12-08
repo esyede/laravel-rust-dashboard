@@ -1,0 +1,38 @@
+{% extends "layouts.guest" %}
+{% block title %}{{ t('auth.two_factor.title') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div x-data="{ recovery: false }">
+    <p class="login-box-msg">
+        <strong>{{ t('auth.two_factor.title') }}</strong>
+        <br>
+        <small class="text-muted" x-show="!recovery">{{ t('auth.two_factor.subtitle') }}</small>
+        <small class="text-muted" x-show="recovery" x-cloak>{{ t('auth.two_factor.recovery_hint') }}</small>
+    </p>
+    {% if flash_error %}<div class="alert alert-danger" role="alert" data-alert="danger">{{ flash_error }}</div>{% endif %}
+    {% if passkey %}
+    <div class="passkey-login" x-show="!recovery">
+        <button type="button" class="btn btn-default btn-block" data-passkey-login="/login/2fa/passkey" data-msg-unsupported="{{ t('settings.two_factor.passkey_unsupported') }}" data-msg-cancelled="{{ t('settings.two_factor.passkey_cancelled') }}">
+            <i class="fa fa-key"></i> {{ t('auth.two_factor.use_passkey') }}
+        </button>
+        <p class="passkey-or text-muted"><span>{{ t('auth.two_factor.or_code') }}</span></p>
+    </div>
+    {% endif %}
+    <form method="post" action="/login/2fa" hx-boost="false" novalidate>
+        {{ csrf_field() }}
+        <div class="form-group">
+            <label for="code">
+                <span x-show="!recovery">{{ t('auth.two_factor.code_label') }}</span>
+                <span x-show="recovery" x-cloak>{{ t('auth.two_factor.recovery_label') }}</span>
+            </label>
+            <input id="code" name="code" class="form-control text-center text-mono" required autofocus autocomplete="one-time-code" x-bind:inputmode="recovery ? 'text' : 'numeric'">
+        </div>
+        <div class="form-group">
+            <label style="display:flex;align-items:center;gap:8px;font-weight:400">
+                <span class="switch"><input type="checkbox" name="use_recovery" value="1" x-model="recovery"><span></span></span>
+                {{ t('auth.two_factor.use_recovery') }}
+            </label>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">{{ t('auth.two_factor.submit') }}</button>
+    </form>
+</div>
+{% endblock %}

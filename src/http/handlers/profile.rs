@@ -33,6 +33,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>) -> laravel::Result<R
             timezone => &user.timezone,
             timezones => TIMEZONES,
             app_zone,
+            two_factor => user.totp_confirmed_at.is_some(),
         },
     )
     .into_response())

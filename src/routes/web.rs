@@ -2,12 +2,13 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
-use crate::http::middleware::feature;
+use crate::http::middleware::{feature, not_impersonating};
 
 use crate::http::handlers::{
     auth, dashboard, data_exports, email_changes, impersonations, invitation_acceptances, invitation_declines,
     invitation_links, invitation_resends, invitations, legal, locale, members, notification_bulk_reads,
-    notification_reads, notifications, onboarding, profile, received_invitations, team_activities, teams,
+    notification_reads, notifications, onboarding, passkey_challenges, profile, received_invitations, team_activities,
+    teams, two_factor_challenges, two_factor_settings,
 };
 
 pub fn routes(route: &mut Router) {
@@ -22,6 +23,10 @@ pub fn routes(route: &mut Router) {
     });
     route.get("/login/magic/{token}", auth::confirm);
     route.post("/login/magic/{token}", auth::consume);
+    route.get("/login/2fa", two_factor_challenges::show);
+    route.post("/login/2fa", two_factor_challenges::store);
+    route.post("/login/2fa/passkey/options", passkey_challenges::options);
+    route.post("/login/2fa/passkey", passkey_challenges::store);
     route.post("/impersonation/exit", impersonations::destroy);
     route.middleware(feature("invitations")).group(|route| {
         route.get("/invitations/{token}", invitation_links::show);
@@ -63,15 +68,42 @@ pub fn routes(route: &mut Router) {
         });
         route.get("/settings/profile", profile::edit);
         route.patch("/settings/profile", profile::update);
-        route
-            .post("/settings/email", email_changes::store)
-            .middleware(feature("email_change"));
+        route.post("/settings/email", email_changes::store).middleware((
+            feature("email_change"),
+            not_impersonating("/settings/profile", "auth.email_change.impersonating"),
+        ));
         route
             .delete("/settings/profile", profile::destroy)
             .middleware(feature("account_deletion"));
         route
             .get("/settings/export", data_exports::show)
             .middleware(feature("data_export"));
+        route.get("/settings/two-factor", two_factor_settings::member_show);
+        route
+            .middleware(not_impersonating(
+                "/settings/two-factor",
+                "settings.two_factor.impersonating",
+            ))
+            .group(|route| {
+                route.post("/settings/two-factor/enable", two_factor_settings::member_enable);
+                route.post("/settings/two-factor/disable", two_factor_settings::member_disable);
+                route.post(
+                    "/settings/two-factor/recovery-codes",
+                    two_factor_settings::member_recovery_codes,
+                );
+                route.post(
+                    "/settings/two-factor/passkeys/options",
+                    two_factor_settings::member_passkey_options,
+                );
+                route.post(
+                    "/settings/two-factor/passkeys",
+                    two_factor_settings::member_passkey_store,
+                );
+                route.post(
+                    "/settings/two-factor/passkeys/{id}/delete",
+                    two_factor_settings::member_passkey_destroy,
+                );
+            });
         route.middleware(feature("notifications")).group(|route| {
             route.get("/notifications", notifications::index);
             route.post("/notifications/read-all", notification_bulk_reads::store);

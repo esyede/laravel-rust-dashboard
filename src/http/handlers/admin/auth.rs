@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use laravel::view::View;
 
+use crate::http::handlers::two_factor_challenges;
 use crate::http::middleware::resolve_locale;
 use crate::models::Admin;
 use crate::services::admin_auth::{self, SESSION_KEY};
@@ -80,13 +81,23 @@ pub async fn consume(Params(token): Params<String>, request: Request) -> laravel
             return Ok(Redirect::to("/admin/login"));
         }
     };
+    if admin.totp_confirmed_at.is_some() {
+        two_factor_challenges::start(session, "admin", admin.id);
+        return Ok(Redirect::to("/login/2fa"));
+    }
+    Ok(Redirect::to(sign_in(&request, &admin).await?))
+}
+
+/// Starts the admin's session beside any member's and says where to go.
+pub async fn sign_in(request: &Request, admin: &Admin) -> laravel::Result<String> {
+    let session = request.session()?;
     session.regenerate()?;
     session.put(SESSION_KEY, admin.id);
     if !admin.locale.is_empty() {
         session.put("locale", &admin.locale);
     }
-    activity::log_admin(&request, admin.id, activity::Entry::admin("admin.login", admin.id)).await;
-    Ok(Redirect::to("/admin/dashboard"))
+    activity::log_admin(request, admin.id, activity::Entry::admin("admin.login", admin.id)).await;
+    Ok("/admin/dashboard".into())
 }
 
 /// Ends only the admin's session: a member signed in alongside stays (D7).
