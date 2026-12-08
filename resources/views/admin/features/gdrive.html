@@ -1,0 +1,71 @@
+{% from "components.setting_inputs" import setting_inputs %}
+{% set guide = [
+    ['project', 'https://console.cloud.google.com/projectcreate'],
+    ['api', 'https://console.cloud.google.com/apis/library/drive.googleapis.com'],
+    ['branding', 'https://console.cloud.google.com/auth/branding'],
+    ['publish', 'https://console.cloud.google.com/auth/audience'],
+    ['client', 'https://console.cloud.google.com/auth/clients/create'],
+    ['paste', ''],
+] %}
+<div class="gdrive-connect" data-gdrive>
+    <header class="backup-disk-head">
+        <i class="fa fa-folder" aria-hidden="true"></i> <strong>{{ t('ui.features.gdrive_title') }}</strong>
+        {% if gdrive.connected %}<span class="label label-success" data-gdrive-connected>{{ t('ui.features.gdrive_connected') }}</span>{% else %}<span class="label label-warning">{{ t('ui.features.gdrive_not_connected') }}</span>{% endif %}
+    </header>
+    {% if gdrive.connected %}
+    <p class="help-block">{{ t('ui.features.gdrive_folder', folder=gdrive.folder) }}</p>
+    <div class="backup-disk-actions">
+        <button type="button" class="btn btn-default btn-sm text-danger" hx-post="/admin/settings/gdrive/disconnect" hx-disabled-elt="this" data-gdrive-disconnect><i class="fa fa-times-circle"></i> {{ t('ui.features.gdrive_disconnect') }}</button>
+    </div>
+    {% else %}
+    <p class="help-block">{{ t('ui.features.gdrive_help') }}</p>
+    {% endif %}
+    <section id="gdrive-client" class="gdrive-part" x-data='{{ {"guide": not gdrive.has_client}|tojson }}'>
+        <h5 class="gdrive-part-head">
+            <span class="gdrive-part-num">1</span>
+            {{ t('ui.features.gdrive_client_title') }}
+            {% if gdrive.has_client %}<span class="label label-success" data-gdrive-client-set>{{ t('ui.features.gdrive_client_set') }}</span>{% else %}<span class="label label-warning">{{ t('ui.features.gdrive_client_not_set') }}</span>{% endif %}
+        </h5>
+        <p class="help-block">{{ t('ui.features.gdrive_client_help') }}</p>
+        <button type="button" class="btn btn-link btn-xs gdrive-guide-toggle" x-on:click="guide = !guide" x-bind:aria-expanded="guide" aria-controls="gdrive-guide">
+            <i class="fa fa-info-circle"></i>
+            <span x-text='guide ? {{ t("ui.features.gdrive_guide_hide")|tojson }} : {{ t("ui.features.gdrive_guide_show")|tojson }}'>{{ t('ui.features.gdrive_guide_show') }}</span>
+        </button>
+        <ol id="gdrive-guide" class="gdrive-guide" data-gdrive-guide{% if gdrive.has_client %} hidden{% endif %} x-bind:hidden="!guide">
+            {% for step_key, url in guide %}
+            <li>
+                {{ t('ui.features.gdrive_guide_' ~ step_key) }}
+                {% if url %}<a href="{{ url }}" target="_blank" rel="noopener" hx-boost="false">{{ t('ui.features.gdrive_guide_open') }} <i class="fa fa-external-link"></i></a>{% endif %}
+            </li>
+            {% endfor %}
+        </ol>
+        <div class="backup-s3-grid">{{ setting_inputs(gdrive.client) }}</div>
+        <div class="backup-disk-actions">
+            {% if gdrive.client_saved %}<span class="text-success" data-gdrive-client-saved><i class="fa fa-check-circle"></i> {{ t('ui.features.gdrive_client_saved') }}</span>{% endif %}
+            <button type="button" class="btn btn-default btn-sm" hx-post="/admin/features/backup/gdrive-client" hx-target="#feature-settings-form" hx-swap="outerHTML" hx-disabled-elt="this" data-gdrive-client-save><i class="fa fa-save"></i> {{ t('ui.features.gdrive_client_save') }}</button>
+        </div>
+    </section>
+    {% if not gdrive.connected %}
+    <section class="gdrive-part">
+        <h5 class="gdrive-part-head"><span class="gdrive-part-num">2</span> {{ t('ui.features.gdrive_connect_title') }}</h5>
+        <ol class="gdrive-steps">
+            <li>
+                <p>{{ t('ui.features.gdrive_step_open') }}</p>
+                {% if gdrive.has_client %}
+                <a href="/admin/settings/gdrive/connect" target="_blank" rel="noopener" hx-boost="false" class="btn btn-primary btn-sm" data-gdrive-open><i class="fa fa-external-link"></i> {{ t('ui.features.gdrive_connect') }}</a>
+                {% else %}
+                <a href="#gdrive-client" hx-boost="false" class="btn btn-primary btn-sm" data-gdrive-setup><i class="fa fa-external-link"></i> {{ t('ui.features.gdrive_connect') }}</a>
+                <p class="help-block text-warning">{{ t('ui.features.gdrive_client_missing') }}</p>
+                {% endif %}
+            </li>
+            <li><p>{{ t('ui.features.gdrive_step_copy') }}</p></li>
+            <li{% if gdrive.error %} class="has-error"{% endif %}>
+                <label class="control-label" for="gdrive-url">{{ t('ui.features.gdrive_step_paste') }}</label>
+                <textarea id="gdrive-url" name="gdrive_url" class="form-control" rows="3" spellcheck="false" autocomplete="off" placeholder="{{ t('ui.features.gdrive_url_placeholder') }}" aria-describedby="gdrive-url-error">{{ gdrive.url }}</textarea>
+                {% if gdrive.error %}<p class="help-block" id="gdrive-url-error" data-gdrive-error>{{ t(gdrive.error) }}</p>{% endif %}
+                <button type="button" class="btn btn-success btn-sm" style="margin-top:8px" hx-post="/admin/settings/gdrive/verify" hx-include="#gdrive-url" hx-target="#feature-settings-form" hx-swap="outerHTML" hx-disabled-elt="this" data-gdrive-verify><i class="fa fa-check"></i> {{ t('ui.features.gdrive_confirm') }}</button>
+            </li>
+        </ol>
+    </section>
+    {% endif %}
+</div>

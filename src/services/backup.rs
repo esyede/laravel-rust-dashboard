@@ -1,0 +1,624 @@
+//! Backups (Go `backup.go`): a zip of the database plus a manifest on the
+//! backup disk. Uploads are stored apart, once per content
+//! (`backups/blobs/<sha256>`), each archive listing its files in
+//! `backups/<archive>.json`; a download puts them back into the zip.
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::{Cursor, Read, Write};
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use laravel::cache;
+use laravel::prelude::*;
+use laravel::storage;
+use rand::RngCore;
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+
+use crate::models::{Banner, KycSubmission, News};
+use crate::services::backup_db::{self, zip_error};
+use crate::services::backup_disks::{self, BackupDisk};
+use crate::services::content::{BANNER_FOLDER, NEWS_IMAGE_FOLDER, NEWS_IMAGE_PATH};
+use crate::services::settings::Settings;
+
+pub const FOLDER: &str = "backups";
+const BLOB_FOLDER: &str = "backups/blobs";
+const LOCK: &str = "backup:running";
+const LAST: &str = "backup:last";
+const FORMAT: u32 = 3;
+const MANIFEST: &str = "manifest.json";
+const UPLOADS: &str = "uploads/";
+const KYC_FOLDER: &str = "kyc";
+
+static ARCHIVE_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^backup-\d{8}-\d{6}\.zip$").unwrap());
+static INDEX_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^backup-\d{8}-\d{6}\.json$").unwrap());
+static BLOB_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-f0-9]{64}$").unwrap());
+static NEWS_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"{}([a-f0-9]{{32}}\.(?:png|jpg|webp))",
+        regex::escape(NEWS_IMAGE_PATH)
+    ))
+    .unwrap()
+});
+
+/// Runs a started backup before answering instead of in the background
+/// (tests).
+pub static INLINE: AtomicBool = AtomicBool::new(false);
+
+/// A refused backup action; each is a lang key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    Running,
+    NotFound,
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Error::Running => "admin.backups.running",
+            Error::NotFound => "admin.backups.not_found",
+        })
+    }
+}
+
+pub struct Archive {
+    pub name: String,
+    pub size: u64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Default)]
+pub struct RunResult {
+    pub name: String,
+    pub size: u64,
+    pub uploads: usize,
+    pub stored: usize,
+    pub missing: usize,
+    pub pruned: usize,
+}
+
+#[derive(Serialize, Deserialize)]
+pub struct Last {
+    pub at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Manifest {
+    format: u32,
+    app: String,
+    created_at: String,
+    database: String,
+    #[serde(default)]
+    tables: BTreeMap<String, i64>,
+    upload_disk: String,
+    uploads: usize,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    files: BTreeMap<String, String>,
+    #[serde(default, rename = "missing_uploads", skip_serializing_if = "Vec::is_empty")]
+    missing: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct Index {
+    #[serde(default)]
+    files: BTreeMap<String, String>,
+}
+
+fn blob_key(hash: &str) -> String {
+    format!("{BLOB_FOLDER}/{hash}")
+}
+
+fn index_key(archive: &str) -> String {
+    format!("{FOLDER}/{}.json", archive.trim_end_matches(".zip"))
+}
+
+fn upload_key(folder: &str, name: &str) -> String {
+    format!("{folder}/{}", name.rsplit('/').next().unwrap_or_default())
+}
+
+fn valid_upload_key(key: &str) -> bool {
+    let Some((folder, name)) = key.split_once('/') else {
+        return false;
+    };
+    [KYC_FOLDER, BANNER_FOLDER, NEWS_IMAGE_FOLDER].contains(&folder)
+        && upload_key(folder, name) == key
+        && !name.is_empty()
+        && name != ".."
+}
+
+fn sha256(data: &[u8]) -> String {
+    hex::encode(Sha256::digest(data))
+}
+
+/// A private work folder, removed when dropped.
+struct WorkDir(PathBuf);
+
+impl WorkDir {
+    fn new(prefix: &str) -> laravel::Result<Self> {
+        let mut random = [0u8; 8];
+        rand::thread_rng().fill_bytes(&mut random);
+        let path = std::env::temp_dir().join(format!("{prefix}-{}", hex::encode(random)));
+        std::fs::create_dir_all(&path)?;
+        Ok(Self(path))
+    }
+}
+
+impl Drop for WorkDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn lock() -> laravel::Result<cache::Lock> {
+    cache::lock(LOCK, 2.hours())
+}
+
+/// Runs a backup now; `Err(Running)` while another runs.
+pub async fn run() -> laravel::Result<Result<RunResult, Error>> {
+    let lock = lock()?;
+    if !lock.acquire().await? {
+        return Ok(Err(Error::Running));
+    }
+    let result = run_locked().await;
+    lock.release().await?;
+    result.map(Ok)
+}
+
+/// Starts a backup in the background.
+pub async fn start() -> laravel::Result<Result<(), Error>> {
+    let lock = lock()?;
+    if !lock.acquire().await? {
+        return Ok(Err(Error::Running));
+    }
+    let owner = lock.owner().to_string();
+    let work = async move {
+        if let Err(error) = run_locked().await {
+            tracing::error!("backup: {error}");
+        }
+        if let Err(error) = async { cache::restore_lock(LOCK, &owner)?.release().await }.await {
+            tracing::error!("backup lock: {error}");
+        }
+    };
+    if INLINE.load(Ordering::Relaxed) {
+        work.await;
+    } else {
+        tokio::spawn(work);
+    }
+    Ok(Ok(()))
+}
+
+pub async fn running() -> laravel::Result<bool> {
+    let lock = cache::lock(LOCK, 1.seconds())?;
+    if lock.acquire().await? {
+        lock.release().await?;
+        return Ok(false);
+    }
+    Ok(true)
+}
+
+pub async fn last() -> laravel::Result<Option<Last>> {
+    Ok(cache::get::<Last>(LAST).await.ok().flatten())
+}
+
+async fn run_locked() -> laravel::Result<RunResult> {
+    let result = run_inner().await;
+    let last = Last {
+        at: laravel::now().strftime("%Y-%m-%d %H:%M:%S").to_string(),
+        name: result.as_ref().ok().map(|result| result.name.clone()),
+        error: result.as_ref().err().map(ToString::to_string),
+    };
+    if let Err(error) = cache::put(LAST, &last, 3650.days()).await {
+        tracing::error!("backup last: {error}");
+    }
+    result
+}
+
+async fn run_inner() -> laravel::Result<RunResult> {
+    let disk = backup_disks::open().await?;
+    let work = WorkDir::new("backup")?;
+    let mut now = laravel::now();
+    let mut name = format!("backup-{}.zip", now.strftime("%Y%m%d-%H%M%S"));
+    while disk.exists(&format!("{FOLDER}/{name}")).await? {
+        now = now.checked_add(1.second())?;
+        name = format!("backup-{}.zip", now.strftime("%Y%m%d-%H%M%S"));
+    }
+    let (files, missing) = hash_uploads().await?;
+    let mut manifest = Manifest {
+        format: FORMAT,
+        app: laravel::config().app.name.clone(),
+        created_at: now.timestamp().to_string(),
+        database: backup_db::driver_name()?.to_string(),
+        tables: BTreeMap::new(),
+        upload_disk: laravel::config().filesystems.default.clone(),
+        uploads: files.len(),
+        files,
+        missing,
+    };
+    let (indexes, _) = read_indexes(&disk).await?;
+    let mut stored: HashSet<String> = indexes
+        .values()
+        .flat_map(|index| index.files.values().cloned())
+        .collect();
+    let index = serde_json::to_vec(&Index {
+        files: manifest.files.clone(),
+    })?;
+    disk.put(&index_key(&name), index).await?;
+
+    let outcome = async {
+        let sent = store_blobs(&disk, &manifest.files, &mut stored).await?;
+        let path = work.0.join(&name);
+        write_archive(&path, &mut manifest).await?;
+        let size = std::fs::metadata(&path)?.len();
+        disk.put_file(&format!("{FOLDER}/{name}"), &path).await?;
+        Ok::<_, laravel::Error>((sent, size))
+    }
+    .await;
+    let (sent, size) = match outcome {
+        Ok(done) => done,
+        Err(error) => {
+            collect(&disk).await;
+            return Err(error);
+        }
+    };
+    let keep = Settings::load().await?.int("backup.keep");
+    let pruned = prune(&disk, keep).await;
+    Ok(RunResult {
+        name,
+        size,
+        uploads: manifest.uploads,
+        stored: sent,
+        missing: manifest.missing.len(),
+        pruned,
+    })
+}
+
+/// The upload keys the database refers to.
+async fn upload_keys() -> laravel::Result<Vec<String>> {
+    let mut keys = Vec::new();
+    for row in KycSubmission::all().await? {
+        keys.push(upload_key(KYC_FOLDER, &row.document_file));
+        keys.push(upload_key(KYC_FOLDER, &row.selfie_file));
+    }
+    for row in Banner::all().await? {
+        keys.push(upload_key(BANNER_FOLDER, &row.image_file));
+    }
+    for row in News::query().filter(News::format.eq("html")).get().await? {
+        for capture in NEWS_IMAGE.captures_iter(&row.body) {
+            keys.push(upload_key(NEWS_IMAGE_FOLDER, &capture[1]));
+        }
+    }
+    keys.retain(|key| !key.ends_with('/'));
+    keys.sort();
+    keys.dedup();
+    Ok(keys)
+}
+
+async fn hash_uploads() -> laravel::Result<(BTreeMap<String, String>, Vec<String>)> {
+    let mut files = BTreeMap::new();
+    let mut missing = Vec::new();
+    for key in upload_keys().await? {
+        if storage::missing(&key).await? {
+            missing.push(key);
+            continue;
+        }
+        let data = storage::get_with_limit(&key, u64::MAX).await?;
+        files.insert(key, sha256(&data));
+    }
+    Ok((files, missing))
+}
+
+async fn store_blobs(
+    disk: &BackupDisk,
+    files: &BTreeMap<String, String>,
+    stored: &mut HashSet<String>,
+) -> laravel::Result<usize> {
+    let mut sent = 0;
+    for (key, hash) in files {
+        if stored.contains(hash) || disk.exists(&blob_key(hash)).await? {
+            stored.insert(hash.clone());
+            continue;
+        }
+        let data = storage::get_with_limit(key, u64::MAX).await?;
+        if &sha256(&data) != hash {
+            return Err(laravel::Error::msg(format!(
+                "backup upload {key} changed while the backup ran"
+            )));
+        }
+        disk.put(&blob_key(hash), data.to_vec()).await?;
+        stored.insert(hash.clone());
+        sent += 1;
+    }
+    Ok(sent)
+}
+
+async fn write_archive(path: &Path, manifest: &mut Manifest) -> laravel::Result<()> {
+    let file = std::fs::File::create(path)?;
+    let mut archive = zip::ZipWriter::new(std::io::BufWriter::new(file));
+    manifest.tables = backup_db::dump(&mut archive).await?;
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    archive.start_file(MANIFEST, options).map_err(zip_error)?;
+    let mut text = serde_json::to_string_pretty(&manifest)?;
+    text.push('\n');
+    archive.write_all(text.as_bytes())?;
+    archive.finish().map_err(zip_error)?.flush()?;
+    Ok(())
+}
+
+fn created_at(name: &str) -> String {
+    let stamp = &name["backup-".len().."backup-".len() + 15];
+    laravel::time::civil::DateTime::strptime("%Y%m%d-%H%M%S", stamp)
+        .map(|date| date.strftime("%Y-%m-%d %H:%M:%S").to_string())
+        .unwrap_or_default()
+}
+
+/// The archives on the backup disk, newest first.
+pub async fn list() -> laravel::Result<Vec<Archive>> {
+    list_on(&backup_disks::open().await?).await
+}
+
+async fn list_on(disk: &BackupDisk) -> laravel::Result<Vec<Archive>> {
+    let mut archives: Vec<Archive> = disk
+        .files(FOLDER)
+        .await?
+        .into_iter()
+        .filter(|(name, _)| ARCHIVE_NAME.is_match(name))
+        .map(|(name, size)| Archive {
+            created_at: created_at(&name),
+            name,
+            size,
+        })
+        .collect();
+    archives.sort_by(|a, b| b.name.cmp(&a.name));
+    Ok(archives)
+}
+
+async fn prune(disk: &BackupDisk, keep: i64) -> usize {
+    let mut pruned = 0;
+    if let Ok(archives) = list_on(disk).await
+        && keep >= 1
+        && archives.len() > keep as usize
+    {
+        for old in &archives[keep as usize..] {
+            match disk.delete(&format!("{FOLDER}/{}", old.name)).await {
+                Ok(()) => pruned += 1,
+                Err(error) => tracing::error!("prune backup {}: {error}", old.name),
+            }
+        }
+    }
+    collect(disk).await;
+    pruned
+}
+
+async fn read_indexes(disk: &BackupDisk) -> laravel::Result<(HashMap<String, Index>, HashSet<String>)> {
+    let mut indexes = HashMap::new();
+    let mut archives = HashSet::new();
+    for (name, _) in disk.files(FOLDER).await? {
+        if ARCHIVE_NAME.is_match(&name) {
+            archives.insert(name.clone());
+        }
+        if !INDEX_NAME.is_match(&name) {
+            continue;
+        }
+        let raw = disk.get(&format!("{FOLDER}/{name}")).await?.unwrap_or_default();
+        let index: Index =
+            serde_json::from_slice(&raw).map_err(|error| laravel::Error::msg(format!("read {name}: {error}")))?;
+        indexes.insert(format!("{}.zip", name.trim_end_matches(".json")), index);
+    }
+    Ok((indexes, archives))
+}
+
+/// Deletes the blobs only indexes of removed archives still list, then
+/// those indexes.
+async fn collect(disk: &BackupDisk) {
+    let (indexes, archives) = match read_indexes(disk).await {
+        Ok(found) => found,
+        Err(error) => {
+            tracing::error!("backup cleanup: {error}");
+            return;
+        }
+    };
+    let needed: HashSet<&String> = indexes
+        .iter()
+        .filter(|(name, _)| archives.contains(*name))
+        .flat_map(|(_, index)| index.files.values())
+        .collect();
+    for (name, index) in &indexes {
+        if archives.contains(name) {
+            continue;
+        }
+        let mut clean = true;
+        for hash in index.files.values() {
+            if needed.contains(hash) || !BLOB_NAME.is_match(hash) {
+                continue;
+            }
+            if let Err(error) = disk.delete(&blob_key(hash)).await {
+                tracing::error!("backup cleanup {hash}: {error}");
+                clean = false;
+            }
+        }
+        if clean && let Err(error) = disk.delete(&index_key(name)).await {
+            tracing::error!("backup cleanup {name}: {error}");
+        }
+    }
+}
+
+/// The archive's bytes as stored (database and manifest only).
+pub async fn fetch(name: &str) -> laravel::Result<Result<Vec<u8>, Error>> {
+    if !ARCHIVE_NAME.is_match(name) {
+        return Ok(Err(Error::NotFound));
+    }
+    let disk = backup_disks::open().await?;
+    Ok(disk.get(&format!("{FOLDER}/{name}")).await?.ok_or(Error::NotFound))
+}
+
+pub async fn has(name: &str) -> laravel::Result<bool> {
+    Ok(ARCHIVE_NAME.is_match(name) && backup_disks::open().await?.exists(&format!("{FOLDER}/{name}")).await?)
+}
+
+fn read_manifest<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R>) -> laravel::Result<Manifest> {
+    let mut entry = archive
+        .by_name(MANIFEST)
+        .map_err(|_| laravel::Error::msg("not a backup archive: no manifest.json"))?;
+    let mut raw = String::new();
+    entry.read_to_string(&mut raw)?;
+    let manifest: Manifest =
+        serde_json::from_str(&raw).map_err(|error| laravel::Error::msg(format!("manifest.json: {error}")))?;
+    if manifest.format != FORMAT && manifest.format != 2 {
+        return Err(laravel::Error::msg(format!(
+            "backup format {} is not supported (this version reads 2 and {FORMAT})",
+            manifest.format
+        )));
+    }
+    for (key, hash) in &manifest.files {
+        if !valid_upload_key(key) || !BLOB_NAME.is_match(hash) {
+            return Err(laravel::Error::msg(format!("unexpected file in backup: {key}")));
+        }
+    }
+    Ok(manifest)
+}
+
+/// The archive with its uploads put back in: a backup that restores
+/// anywhere.
+pub async fn export(name: &str) -> laravel::Result<Result<Vec<u8>, Error>> {
+    let stored = match fetch(name).await? {
+        Ok(stored) => stored,
+        Err(error) => return Ok(Err(error)),
+    };
+    let mut source = zip::ZipArchive::new(Cursor::new(stored)).map_err(zip_error)?;
+    let manifest = read_manifest(&mut source)?;
+    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for i in 0..source.len() {
+        let entry = source.by_index_raw(i).map_err(zip_error)?;
+        out.raw_copy_file(entry).map_err(zip_error)?;
+    }
+    let disk = backup_disks::open().await?;
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    for (key, hash) in &manifest.files {
+        let data = disk
+            .get(&blob_key(hash))
+            .await?
+            .ok_or_else(|| laravel::Error::msg(format!("export {key}: the stored copy is missing")))?;
+        out.start_file(format!("{UPLOADS}{key}"), options).map_err(zip_error)?;
+        out.write_all(&data)?;
+    }
+    Ok(Ok(out.finish().map_err(zip_error)?.into_inner()))
+}
+
+pub async fn delete(name: &str) -> laravel::Result<Result<(), Error>> {
+    let lock = lock()?;
+    if !lock.acquire().await? {
+        return Ok(Err(Error::Running));
+    }
+    let outcome = async {
+        let disk = backup_disks::open().await?;
+        let key = format!("{FOLDER}/{name}");
+        if !ARCHIVE_NAME.is_match(name) || !disk.exists(&key).await? {
+            return Ok(Err(Error::NotFound));
+        }
+        disk.delete(&key).await?;
+        collect(&disk).await;
+        Ok(Ok(()))
+    }
+    .await;
+    lock.release().await?;
+    outcome
+}
+
+pub struct Restored {
+    pub created_at: String,
+    pub database: String,
+    pub tables: BTreeMap<String, i64>,
+    pub uploads: usize,
+}
+
+/// Replaces the database and the uploads with the archive's.
+pub async fn restore(data: Vec<u8>) -> laravel::Result<Result<Restored, Error>> {
+    let lock = lock()?;
+    if !lock.acquire().await? {
+        return Ok(Err(Error::Running));
+    }
+    let outcome = restore_locked(data).await;
+    lock.release().await?;
+    outcome.map(Ok)
+}
+
+async fn restore_locked(data: Vec<u8>) -> laravel::Result<Restored> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(data)).map_err(zip_error)?;
+    let manifest = read_manifest(&mut archive)?;
+    let carries_uploads = archive.file_names().any(|name| name.starts_with(UPLOADS));
+    let from_blobs = !manifest.files.is_empty() && !carries_uploads;
+    let disk = backup_disks::open().await?;
+    if from_blobs {
+        for (key, hash) in &manifest.files {
+            if !disk.exists(&blob_key(hash)).await? {
+                let name = backup_disks::name(&Settings::load().await?);
+                return Err(laravel::Error::msg(format!(
+                    "backup disk \"{name}\" lacks {key} (restore the downloaded zip instead)"
+                )));
+            }
+        }
+    }
+    let tables = backup_db::restore(&mut archive).await?;
+    let mut uploads = 0;
+    if from_blobs {
+        for (key, hash) in &manifest.files {
+            let data = disk
+                .get(&blob_key(hash))
+                .await?
+                .ok_or_else(|| laravel::Error::msg(format!("restore {key}: the stored copy is missing")))?;
+            if &sha256(&data) != hash {
+                return Err(laravel::Error::msg(format!(
+                    "restore {key}: the stored copy is damaged"
+                )));
+            }
+            storage::put(key, data).await?;
+            uploads += 1;
+        }
+    } else {
+        let names: Vec<String> = archive.file_names().map(str::to_string).collect();
+        for name in names {
+            let Some(key) = name.strip_prefix(UPLOADS) else {
+                continue;
+            };
+            if key.is_empty() || key.ends_with('/') {
+                continue;
+            }
+            if !valid_upload_key(key) {
+                return Err(laravel::Error::msg(format!("unexpected file in backup: {name}")));
+            }
+            let mut entry = archive.by_name(&name).map_err(zip_error)?;
+            let mut data = Vec::new();
+            entry.read_to_end(&mut data)?;
+            storage::put(key, data).await?;
+            uploads += 1;
+        }
+    }
+    cache::flush().await?;
+    Ok(Restored {
+        created_at: manifest.created_at,
+        database: manifest.database,
+        tables,
+        uploads,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upload_keys_stay_in_their_folders() {
+        assert!(valid_upload_key("kyc/abc.bin"));
+        assert!(valid_upload_key("news-images/0123.png"));
+        assert!(!valid_upload_key("kyc/../x"));
+        assert!(!valid_upload_key("other/x.png"));
+        assert!(!valid_upload_key("kyc/"));
+        assert_eq!(created_at("backup-20261208-013000.zip"), "2026-12-08 01:30:00");
+    }
+}

@@ -14,6 +14,10 @@ pub struct Site {
     /// Points TriPay calls elsewhere (a local mock); empty = by mode.
     #[env("TRIPAY_BASE_URL", default = "")]
     pub tripay_base_url: String,
+
+    /// When the scheduler backs up (a cron line, the app's timezone).
+    #[env("BACKUP_SCHEDULE", default = "30 2 * * *")]
+    pub backup_schedule: String,
 }
 
 /// Environment fallbacks of settings the admin panel has no value for yet

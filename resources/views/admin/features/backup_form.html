@@ -1,0 +1,80 @@
+{% from "components.setting_inputs" import setting_inputs, setting_input %}
+{% set steps = ['disk', 'config', 'test', 'save'] %}
+{% set icons = {'local': 'fa-server', 's3': 'fa-cloud', 'gdrive': 'fa-folder'} %}
+{% set chosen = disk.value %}
+{% macro panel(n) %}<div class="wizard-panel" data-wizard-panel="{{ n }}"{% if n != step %} hidden{% endif %} x-bind:hidden="step !== {{ n }}">{{ caller() }}</div>{% endmacro %}
+{% macro disk_part(name) %}<section class="backup-disk" data-backup-disk="{{ name }}"{% if chosen != name %} hidden{% endif %} x-bind:hidden="disk !== '{{ name }}'">{{ caller() }}</section>{% endmacro %}
+<form id="feature-settings-form" class="backup-wizard" method="post" action="/admin/features/backup/settings" hx-patch="/admin/features/backup/settings" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-feature-settings-form="backup" x-data='{{ {"step": step, "disk": chosen}|tojson }}'>
+    {{ csrf_field() }}
+    <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+        <h4 class="modal-title" id="feature-settings-title">{{ t('ui.features.settings_title', feature=t('ui.features.items.backup.name')) }}</h4>
+    </div>
+    <div class="modal-body">
+        <ol class="wizard-steps">
+            {% for key in steps %}{% set n = loop.index %}
+            <li class="wizard-step{% if n == step %} is-current{% endif %}{% if n < step %} is-done{% endif %}" x-bind:class="{ 'is-current': step === {{ n }}, 'is-done': step > {{ n }} }">
+                <button type="button" x-on:click="step = {{ n }}" data-wizard-step="{{ key }}">
+                    <span class="wizard-step-num"><span class="wizard-step-n">{{ n }}</span><i class="fa fa-check" aria-hidden="true"></i></span>
+                    <span class="wizard-step-label" data-full="{{ t('ui.features.backup_step_' ~ key) }}">{{ t('ui.features.backup_step_' ~ key) }}</span>
+                </button>
+            </li>
+            {% endfor %}
+        </ol>
+        {% call panel(1) %}
+            <p class="help-block">{{ t('ui.features.backup_disk_intro') }}</p>
+            <div class="disk-choices" role="radiogroup">
+                {% for option in disk.options %}
+                <label class="disk-choice{% if option == chosen %} is-active{% endif %}" x-bind:class="{ 'is-active': disk === '{{ option }}' }" data-disk-choice="{{ option }}">
+                    <input type="radio" name="settings[{{ disk.name }}]" value="{{ option }}"{% if option == chosen %} checked{% endif %} x-model="disk">
+                    <i class="fa {{ icons[option] }}" aria-hidden="true"></i>
+                    <strong>{{ t('ui.features.backup_disk_' ~ option ~ '_title') }}</strong>
+                    <span>{{ t('ui.features.backup_disk_' ~ option ~ '_desc') }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        {% endcall %}
+        {% call panel(2) %}
+            {% call disk_part('local') %}
+                <header class="backup-disk-head"><i class="fa fa-server" aria-hidden="true"></i> <strong>{{ t('ui.features.backup_local_title') }}</strong></header>
+                <p class="help-block no-margin">{{ t('ui.features.backup_local_help') }}</p>
+            {% endcall %}
+            {% call disk_part('s3') %}
+                <header class="backup-disk-head">
+                    <i class="fa fa-cloud" aria-hidden="true"></i> <strong>{{ t('ui.features.backup_s3_title') }}</strong>
+                    {% if s3_ready %}<span class="label label-success">{{ t('ui.features.backup_s3_ready') }}</span>{% else %}<span class="label label-warning">{{ t('ui.features.backup_s3_not_ready') }}</span>{% endif %}
+                </header>
+                <p class="help-block">{{ t('ui.features.backup_s3_help') }}</p>
+                <div class="backup-s3-grid">{{ setting_inputs(s3) }}</div>
+            {% endcall %}
+            {% call disk_part('gdrive') %}
+                {% include "admin.features.gdrive" %}
+            {% endcall %}
+        {% endcall %}
+        {% call panel(3) %}
+            {% for name in ['local', 's3', 'gdrive'] %}
+            {% call disk_part(name) %}
+                <header class="backup-disk-head"><i class="fa {{ icons[name] }}" aria-hidden="true"></i> <strong>{{ t('ui.features.backup_disk_' ~ name ~ '_title') }}</strong></header>
+                <p class="help-block">{{ t('ui.features.backup_test_help_' ~ name) }}</p>
+                <div class="backup-disk-test">
+                    <button type="button" class="btn btn-default btn-sm" hx-post="/admin/features/backup/test/{{ name }}" hx-target="#backup-test-{{ name }}" hx-swap="innerHTML" hx-disabled-elt="this" data-backup-test="{{ name }}"><i class="fa fa-link"></i> {{ t('ui.features.test_connection') }}</button>
+                    <div class="backup-test-result" id="backup-test-{{ name }}" aria-live="polite"></div>
+                </div>
+            {% endcall %}
+            {% endfor %}
+        {% endcall %}
+        {% call panel(4) %}
+            <p class="backup-summary">
+                {{ t('ui.features.backup_summary') }}
+                {% for option in disk.options %}<strong{% if option != chosen %} hidden{% endif %} x-bind:hidden="disk !== '{{ option }}'">{{ t('ui.features.backup_disk_' ~ option ~ '_title') }}</strong>{% endfor %}
+            </p>
+            {{ setting_inputs(keep) }}
+        {% endcall %}
+    </div>
+    <div class="modal-footer">
+        <button type="button" class="btn btn-default pull-left" data-dismiss="modal">{{ t('ui.features.close') }}</button>
+        <button type="button" class="btn btn-default"{% if step == 1 %} hidden{% endif %} x-bind:hidden="step === 1" x-on:click="step--" data-wizard-back><i class="fa fa-angle-left"></i> {{ t('ui.features.backup_back') }}</button>
+        <button type="button" class="btn btn-primary"{% if step == 4 %} hidden{% endif %} x-bind:hidden="step === 4" x-on:click="step++" data-wizard-next>{{ t('ui.features.backup_next') }} <i class="fa fa-angle-right"></i></button>
+        <button type="submit" class="btn btn-primary"{% if step != 4 %} hidden{% endif %} x-bind:hidden="step !== 4"><i class="fa fa-save"></i> {{ t('ui.features.save_settings') }}</button>
+    </div>
+</form>

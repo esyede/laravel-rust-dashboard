@@ -1,0 +1,65 @@
+{% extends "layouts.app" %}
+{% from "components.lists" import empty_state, row_delete %}
+{% block title %}{{ t('admin.backups.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('admin.backups.title') }} <small>{{ t('admin.backups.subtitle') }}</small>
+<span class="pull-right">
+    <button type="button" class="btn btn-primary btn-sm" hx-post="/admin/backups" hx-disabled-elt="this" {% if running %}disabled{% endif %} data-backup-run><i class="fa fa-archive"></i> {{ t('admin.backups.run') }}</button>
+</span>{% endblock %}
+{% block content %}
+<div class="callout callout-warning" data-backup-key>
+    <h4><i class="fa fa-key"></i> {{ t('admin.backups.key_title') }}</h4>
+    <p>{{ t('admin.backups.key_body') }}</p>
+</div>
+{% if last_error %}
+<div class="callout callout-danger" data-backup-failed>
+    <h4><i class="fa fa-exclamation-triangle"></i> {{ t('admin.backups.failed_title', at=last_at) }}</h4>
+    <p class="text-mono" style="word-break:break-word">{{ last_error }}</p>
+</div>
+{% endif %}
+{% if running %}
+<div class="callout callout-info" data-backup-running>
+    <p><i class="fa fa-refresh fa-spin"></i> {{ t('admin.backups.running_notice') }}</p>
+</div>
+{% endif %}
+<div class="box">
+    <div class="box-header with-border"><h3 class="box-title">{{ t('admin.backups.list_title') }}</h3></div>
+    <div class="box-body no-padding">
+        {% if list_error %}
+        {{ empty_state('exclamation-triangle', t('admin.backups.list_error'), t('admin.backups.list_error_body', disk=disk)) }}
+        {% elif not rows %}
+        {{ empty_state('archive', t('admin.backups.empty'), t('admin.backups.empty_body')) }}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>{{ t('admin.backups.column_file') }}</th>
+                        <th>{{ t('admin.backups.column_created') }}</th>
+                        <th class="text-right">{{ t('admin.backups.column_size') }}</th>
+                        <th style="width:1%"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr data-backup="{{ row.name }}">
+                        <td class="text-mono">{{ row.name }}</td>
+                        <td>{{ row.created_at }}</td>
+                        <td class="text-right">{{ row.size|filesize }}</td>
+                        <td class="text-right">
+                            <div class="row-actions">
+                                <a href="/admin/backups/{{ row.name }}/download" class="btn-icon btn-icon-info" hx-boost="false" title="{{ t('admin.backups.download') }}" aria-label="{{ t('admin.backups.download') }}"><i class="fa fa-download"></i></a>
+                                {{ row_delete(t('admin.backups.delete'), '/admin/backups/' ~ row.name, t('admin.backups.delete_title'), t('admin.backups.delete_body', file=row.name)) }}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">
+        <small class="text-muted" data-backup-disk="{{ disk }}">{{ t('admin.backups.footer', disk=disk, keep=keep, schedule=schedule) }}{% if disk == 'local' %} · {{ t('admin.backups.local_warning') }}{% endif %}</small>
+    </div>
+</div>
+{% endblock %}

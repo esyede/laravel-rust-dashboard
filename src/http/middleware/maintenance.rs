@@ -18,6 +18,7 @@ const EXEMPT_PREFIXES: &[&str] = &[
 /// Member pages answer 503 while `app.maintenance` is on (PRD M9, I13).
 #[middleware]
 pub async fn maintenance_mode(request: Request, next: Next) -> laravel::Result<Response> {
+    crate::services::instances::announce();
     let path = request.path();
     let exempt = path == "/up" || EXEMPT_PREFIXES.iter().any(|prefix| path.starts_with(prefix));
     if !exempt && Settings::load().await?.bool("app.maintenance") {

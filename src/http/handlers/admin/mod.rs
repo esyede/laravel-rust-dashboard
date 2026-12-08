@@ -1,5 +1,8 @@
 pub mod activity_logs;
 pub mod auth;
+pub mod backup_disk_tests;
+pub mod backup_downloads;
+pub mod backups;
 pub mod banner_images;
 pub mod banners;
 pub mod billing_grants;
@@ -11,6 +14,8 @@ pub mod feature_settings;
 pub mod features;
 pub mod gateway_settings;
 pub mod gateway_tests;
+pub mod gdrive_clients;
+pub mod gdrive_connections;
 pub mod impersonations;
 pub mod kyc;
 pub mod kyc_files;

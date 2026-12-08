@@ -297,6 +297,11 @@ pub fn default(key: &str) -> Option<String> {
     }
 }
 
+/// The environment fallback of `key`, when set and not empty.
+pub fn env_fallback(key: &str) -> Option<String> {
+    spec(key)?.env.and_then(env_value)
+}
+
 /// The value of an environment fallback, when set and not empty.
 fn env_value(name: &str) -> Option<String> {
     laravel::config()
