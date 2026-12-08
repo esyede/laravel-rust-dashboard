@@ -2,9 +2,11 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    activity_logs, auth, banner_images, banners, dashboard, feature_settings, features, impersonations, kyc, kyc_files,
-    kyc_reviews, log_downloads, log_selections, logs, mail_suppressions, mail_tests, news, news_images, settings,
-    teams, user_data_exports, user_device_sign_outs, user_exports, user_suspensions, users,
+    activity_logs, auth, banner_images, banners, billing_grants, billing_invoices, billing_plans,
+    billing_subscriptions, dashboard, feature_settings, features, gateway_settings, gateway_tests, impersonations, kyc,
+    kyc_files, kyc_reviews, log_downloads, log_selections, logs, mail_suppressions, mail_tests, news, news_images,
+    payment_channel_imports, payment_channel_toggles, payment_channels, settings, teams, user_data_exports,
+    user_device_sign_outs, user_exports, user_suspensions, users,
 };
 use crate::http::handlers::two_factor_settings;
 use crate::http::middleware::{
@@ -69,6 +71,32 @@ pub fn routes(route: &mut Router) {
                 route.get("/admin/news/{news}/edit", news::edit);
                 route.patch("/admin/news/{news}", news::update);
                 route.delete("/admin/news/{news}", news::destroy);
+            });
+            route.middleware(feature("billing")).group(|route| {
+                route.get("/admin/billing/plans", billing_plans::index);
+                route.get("/admin/billing/plans/create", billing_plans::create);
+                route.post("/admin/billing/plans", billing_plans::store);
+                route.get("/admin/billing/plans/{plan}/edit", billing_plans::edit);
+                route.patch("/admin/billing/plans/{plan}", billing_plans::update);
+                route.get("/admin/billing/subscriptions", billing_subscriptions::index);
+                route.post("/admin/billing/teams/{team}/grant", billing_grants::store);
+                route.post("/admin/billing/teams/{team}/end", billing_grants::destroy);
+                route.get("/admin/billing/invoices", billing_invoices::index);
+                route.get("/admin/billing/channels", payment_channels::index);
+                route.get("/admin/billing/channels/create", payment_channels::create);
+                route.post("/admin/billing/channels", payment_channels::store);
+                route.post("/admin/billing/channels/import", payment_channel_imports::store);
+                route.get("/admin/billing/channels/{channel}/edit", payment_channels::edit);
+                route.patch("/admin/billing/channels/{channel}", payment_channels::update);
+                route.patch(
+                    "/admin/billing/channels/{channel}/toggle",
+                    payment_channel_toggles::update,
+                );
+                route.delete("/admin/billing/channels/{channel}", payment_channels::destroy);
+                route.get("/admin/features/billing/gateways/{gateway}", gateway_settings::show);
+                route.patch("/admin/features/billing/gateways/{gateway}", gateway_settings::update);
+                route.post("/admin/features/billing/gateways/{gateway}", gateway_settings::update);
+                route.post("/admin/features/billing/gateways/{gateway}/test", gateway_tests::store);
             });
             route.get("/admin/teams", teams::index);
             route.get("/admin/teams/{team}", teams::show);

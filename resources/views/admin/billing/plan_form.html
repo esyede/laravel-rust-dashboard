@@ -1,0 +1,80 @@
+{% set action = '/admin/billing/plans' if not form.id else '/admin/billing/plans/' ~ form.id %}
+{% macro field(name, label, value, type='text', help='', maxlength='', disabled=false) %}
+<div class="form-group{% if errors[name] %} has-error{% endif %}">
+    <label class="control-label" for="{{ name }}">{{ label }}</label>
+    <input type="{{ type }}" id="{{ name }}" name="{{ name }}" class="form-control" value="{{ value or '' }}"{% if maxlength %} maxlength="{{ maxlength }}"{% endif %}{% if disabled %} disabled{% endif %}{% if errors[name] %} aria-invalid="true" aria-describedby="{{ name }}-error"{% endif %}>
+    {% if errors[name] %}<p class="help-block" id="{{ name }}-error">{{ t(errors[name]) }}</p>{% elif help %}<p class="help-block">{{ help }}</p>{% endif %}
+</div>
+{% endmacro %}
+<form id="plan-form" method="post" action="{{ action }}" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate>
+    {{ csrf_field() }}
+    {% if form.id %}<input type="hidden" name="_method" value="PATCH">{% endif %}
+    <div class="box">
+        <div class="box-header with-border"><h3 class="box-title">{{ t('billing.admin.plan_details') }}</h3></div>
+        <div class="box-body">
+            <div class="row">
+                <div class="col-sm-6">{{ field('name', t('billing.admin.name'), form.name, maxlength=100) }}</div>
+                <div class="col-sm-6">{{ field('code', t('billing.admin.code'), form.code, help=t('billing.admin.code_help'), maxlength=50, disabled=form.id) }}</div>
+            </div>
+            <div class="form-group{% if errors.description %} has-error{% endif %}">
+                <label class="control-label" for="description">{{ t('billing.admin.description') }}</label>
+                <textarea id="description" name="description" rows="2" maxlength="500" class="form-control">{{ form.description or '' }}</textarea>
+                {% if errors.description %}<p class="help-block">{{ t(errors.description) }}</p>{% endif %}
+            </div>
+            <div class="row">
+                <div class="col-sm-4">{{ field('price_monthly', t('billing.admin.price_monthly'), form.price_monthly, 'number', t('billing.admin.price_help')) }}</div>
+                <div class="col-sm-4">{{ field('price_yearly', t('billing.admin.price_yearly'), form.price_yearly, 'number', t('billing.admin.price_help')) }}</div>
+                <div class="col-sm-4">{{ field('sort_order', t('billing.admin.sort_order'), form.sort_order, 'number') }}</div>
+            </div>
+            <div class="row">
+                <div class="col-sm-6">
+                    <div class="form-group">
+                        <div class="switch-line">
+                            <span class="switch"><input type="checkbox" name="is_active" value="true"{% if form.active %} checked{% endif %} aria-label="{{ t('billing.admin.active') }}"><span></span></span>
+                            <span>{{ t('billing.admin.active') }} <small class="text-muted">{{ t('billing.admin.active_help') }}</small></span>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="form-group{% if errors.is_default %} has-error{% endif %}">
+                        <div class="switch-line">
+                            <span class="switch"><input type="checkbox" name="is_default" value="true"{% if form.default %} checked{% endif %} aria-label="{{ t('billing.admin.default') }}"><span></span></span>
+                            <span>{{ t('billing.admin.default') }} <small class="text-muted">{{ t('billing.admin.default_help') }}</small></span>
+                        </div>
+                        {% if errors.is_default %}<p class="help-block">{{ t(errors.is_default) }}</p>{% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="box-footer">
+            <a href="/admin/billing/plans" class="btn btn-default">{{ t('banners.admin.cancel') }}</a>
+            <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('billing.admin.save') }}</button>
+        </div>
+    </div>
+    <div class="box">
+        <div class="box-header with-border">
+            <h3 class="box-title">{{ t('billing.admin.entitlements') }}</h3>
+            <p class="text-muted" style="margin:4px 0 0">{{ t('billing.admin.entitlements_desc') }}</p>
+        </div>
+        <div class="box-body">
+            <div class="row">
+                {% for key in ['team_invites'] %}
+                <div class="col-sm-6">{{ field('limit_' ~ key, t('billing.admin.limit_' ~ key), form.limits[key], 'number', t('billing.admin.limit_help')) }}</div>
+                {% endfor %}
+                {% for key in ['invitations', 'api'] %}
+                {% set selected = form.allows[key] or '' %}
+                <div class="col-sm-6">
+                    <div class="form-group">
+                        <label class="control-label" for="allow_{{ key }}">{{ t('billing.allows.' ~ key) }}</label>
+                        <select id="allow_{{ key }}" name="allow_{{ key }}" class="form-control">
+                            {% for option in [['', t('billing.admin.allow_default')], ['yes', t('billing.admin.allow_yes')], ['no', t('billing.admin.allow_no')]] %}
+                            <option value="{{ option[0] }}"{% if option[0] == selected %} selected{% endif %}>{{ option[1] }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</form>

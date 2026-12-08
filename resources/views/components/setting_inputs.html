@@ -14,7 +14,7 @@
     <input type="number" id="{{ id }}" name="settings[{{ f.name }}]" value="{{ value }}" min="{{ f.min }}" max="{{ f.max }}" step="1" class="form-control" required>
     {% elif f.kind == 'select' %}
     <select id="{{ id }}" name="settings[{{ f.name }}]" class="form-control">
-        {% for option in f.options %}{% set option_label = t('ui.settings_fields.' ~ f.lang ~ '.options.' ~ option) %}<option value="{{ option }}"{% if value == option %} selected{% endif %}>{{ option if option_label.startswith('ui.settings_fields.') else option_label }}</option>{% endfor %}
+        {% for option in f.options %}{% set option_label = t('ui.settings_fields.' ~ f.lang ~ '.options.' ~ option) %}<option value="{{ option }}"{% if value == option %} selected{% endif %}>{{ option if option_label is startingwith('ui.settings_fields.') else option_label }}</option>{% endfor %}
     </select>
     {% elif f.kind == 'bool' %}
     <div><span class="switch"><input type="checkbox" id="{{ id }}" name="settings[{{ f.name }}]" value="true"{% if value == 'true' %} checked{% endif %}><span></span></span></div>

@@ -429,7 +429,7 @@ pub fn invoice_path(team_id: u64, invoice_id: u64) -> String {
     format!("/teams/{team_id}/billing/invoices/{invoice_id}")
 }
 
-fn absolute(path: &str) -> String {
+pub fn absolute(path: &str) -> String {
     format!("{}{path}", laravel::config().app.url.trim_end_matches('/'))
 }
 

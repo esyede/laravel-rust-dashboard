@@ -1,0 +1,57 @@
+{% set action = '/admin/billing/channels' if not form.id else '/admin/billing/channels/' ~ form.id %}
+{% macro group(name, label) %}
+<div class="form-group{% if errors[name] %} has-error{% endif %}">
+    <label class="control-label" for="{{ name }}">{{ label }}</label>
+    {{ caller() }}
+    {% if errors[name] %}<p class="help-block" id="{{ name }}-error">{{ t(errors[name]) }}</p>{% endif %}
+</div>
+{% endmacro %}
+{% macro rupiah(name, value) %}<div class="input-group"><span class="input-group-addon">Rp</span><input type="text" id="{{ name }}" name="{{ name }}" value="{{ value or '' }}" inputmode="numeric" class="form-control"></div>{% endmacro %}
+{% macro minutes(name, value) %}<div class="input-group"><input type="number" id="{{ name }}" name="{{ name }}" value="{{ value or '' }}" min="0" max="10080" class="form-control" placeholder="{{ t('billing.admin.expiry_default') }}"><span class="input-group-addon">{{ t('billing.admin.minutes') }}</span></div>{% endmacro %}
+<form id="channel-form" method="post" action="{{ action }}" enctype="multipart/form-data" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate>
+    {{ csrf_field() }}
+    {% if form.id %}<input type="hidden" name="_method" value="PATCH">{% endif %}
+    <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+        <h4 class="modal-title" id="channel-form-title">{{ t('billing.admin.channel_create') if not form.id else t('billing.admin.channel_edit') }}</h4>
+    </div>
+    <div class="modal-body">
+        <div class="row">
+            <div class="col-sm-3">{% call group('code', t('billing.admin.channel_code')) %}<input type="text" id="code" name="code" value="{{ form.code or '' }}" maxlength="40" class="form-control" placeholder="BRIVA"{% if form.id %} disabled{% endif %}>{% endcall %}</div>
+            <div class="col-sm-6">{% call group('name', t('billing.admin.channel_name')) %}<input type="text" id="name" name="name" value="{{ form.name or '' }}" maxlength="100" class="form-control" placeholder="BRI Virtual Account">{% endcall %}</div>
+            <div class="col-sm-3">{% call group('group', t('billing.admin.group')) %}<input type="text" id="group" name="group" value="{{ form.group or '' }}" maxlength="60" list="channel-groups" class="form-control" placeholder="Virtual Account"><datalist id="channel-groups">{% for g in groups %}<option value="{{ g }}"></option>{% endfor %}</datalist>{% endcall %}</div>
+        </div>
+        <div class="row">
+            <div class="col-sm-3 col-xs-6">{% call group('gateway', t('billing.admin.provider')) %}<select id="gateway" name="gateway" class="form-control">{% for option in providers %}<option value="{{ option[0] }}"{% if option[0] == form.gateway %} selected{% endif %}>{{ option[1] }}</option>{% endfor %}</select>{% endcall %}</div>
+            <div class="col-sm-3 col-xs-6">{% call group('gateway_code', t('billing.admin.provider_code')) %}<input type="text" id="gateway_code" name="gateway_code" value="{{ form.gateway_code or '' }}" maxlength="60" class="form-control" placeholder="BRIVA">{% endcall %}</div>
+            <div class="col-sm-3 col-xs-6">{% call group('status', t('billing.invoice.status')) %}<select id="status" name="status" class="form-control"><option value="active"{% if form.active %} selected{% endif %}>{{ t('billing.admin.channel_active') }}</option><option value="inactive"{% if not form.active %} selected{% endif %}>{{ t('billing.admin.channel_inactive') }}</option></select>{% endcall %}</div>
+            <div class="col-sm-3 col-xs-6">{% call group('sort_order', t('billing.admin.sort_order')) %}<input type="number" id="sort_order" name="sort_order" value="{{ form.sort_order or '' }}" class="form-control">{% endcall %}</div>
+        </div>
+        {% call group('description', t('billing.admin.description')) %}<textarea id="description" name="description" rows="2" maxlength="500" class="form-control">{{ form.description or '' }}</textarea>{% endcall %}
+        <div class="row">
+            <div class="col-sm-3 col-xs-6">{% call group('fee_flat', t('billing.admin.fee_flat')) %}{{ rupiah('fee_flat', form.fee_flat) }}{% endcall %}</div>
+            <div class="col-sm-3 col-xs-6">{% call group('fee_percent', t('billing.admin.fee_percent')) %}<div class="input-group"><input type="text" id="fee_percent" name="fee_percent" value="{{ form.fee_percent or '' }}" inputmode="decimal" class="form-control" placeholder="0.70"><span class="input-group-addon">%</span></div>{% endcall %}</div>
+            <div class="col-sm-3 col-xs-6">{% call group('fee_min', t('billing.admin.fee_min')) %}{{ rupiah('fee_min', form.fee_min) }}{% endcall %}</div>
+            <div class="col-sm-3 col-xs-6">{% call group('fee_max', t('billing.admin.fee_max')) %}{{ rupiah('fee_max', form.fee_max) }}{% endcall %}</div>
+        </div>
+        <div class="row">
+            <div class="col-sm-3 col-xs-6">{% call group('min_amount', t('billing.admin.min_amount')) %}{{ rupiah('min_amount', form.min_amount) }}{% endcall %}</div>
+            <div class="col-sm-3 col-xs-6">{% call group('max_amount', t('billing.admin.max_amount')) %}{{ rupiah('max_amount', form.max_amount) }}{% endcall %}</div>
+            <div class="col-sm-3 col-xs-6">{% call group('expiry_min', t('billing.admin.expiry_min')) %}{{ minutes('expiry_min', form.expiry_min) }}{% endcall %}</div>
+            <div class="col-sm-3 col-xs-6">{% call group('expiry_max', t('billing.admin.expiry_max')) %}{{ minutes('expiry_max', form.expiry_max) }}{% endcall %}</div>
+        </div>
+        <div class="form-group{% if errors.icon %} has-error{% endif %}">
+            <label class="control-label" for="icon">{{ t('billing.admin.icon') }}</label>
+            <div class="channel-icon-field">
+                {% if form.icon %}<img src="{{ form.icon }}" alt="{{ t('billing.admin.icon_current') }}" class="channel-icon-current">{% endif %}
+                <input type="file" id="icon" name="icon" accept="image/png,image/jpeg,image/webp" class="form-control">
+            </div>
+            <p class="help-block">{{ t(errors.icon) if errors.icon else t('billing.admin.icon_help') }}</p>
+        </div>
+        <p class="help-block no-margin">{{ t('billing.admin.channel_form_note') }}</p>
+    </div>
+    <div class="modal-footer">
+        <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('billing.admin.close') }}</button>
+        <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('billing.admin.save') }}</button>
+    </div>
+</form>

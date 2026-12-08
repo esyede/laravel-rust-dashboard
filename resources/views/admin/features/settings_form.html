@@ -7,7 +7,23 @@
     </div>
     <div class="modal-body">
         {{ setting_inputs(fields) }}
-        {% block extra %}{% endblock %}
+        {% if gateways %}
+        <label class="control-label">{{ t('ui.features.gateways_title') }}</label>
+        <p class="help-block" style="margin-top:0">{{ t('ui.features.gateways_help') }}</p>
+        <ul class="list-group no-margin">
+            {% for gateway in gateways %}
+            <li class="list-group-item gateway-row" data-gateway="{{ gateway.name }}">
+                <span>
+                    <strong>{{ gateway.label }}</strong>
+                    {% if gateway.configured %}<span class="label label-success">{{ t('billing.admin.gateway_ready') }}</span>{% else %}<span class="label label-warning">{{ t('billing.admin.gateway_not_ready') }}</span>{% endif %}
+                </span>
+                {% if gateway.has_settings %}
+                <button type="button" class="btn btn-default btn-xs pull-right" hx-get="/admin/features/billing/gateways/{{ gateway.name }}" hx-target="#feature-modal-content" hx-swap="innerHTML" data-gateway-settings="{{ gateway.name }}"><i class="fa fa-sliders"></i> {{ t('ui.features.settings') }}</button>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
     </div>
     <div class="modal-footer">
         <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('ui.features.close') }}</button>

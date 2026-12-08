@@ -1,4 +1,4 @@
-use app::models::{Invoice, PaymentChannel, Plan, Subscription, Team, User};
+use app::models::{Admin, Invoice, PaymentChannel, Plan, Subscription, Team, User};
 use app::services::payment_gateways::tripay_signature;
 use app::services::{billing, entitlements, settings, team};
 use laravel::db::{self, col, values};
@@ -209,5 +209,148 @@ async fn the_heartbeat_renews_reminds_and_ends(app: Application) -> laravel::Res
     assert_eq!(billing::status(&team).await?.state, billing::FREE);
     app.assert_database_has("notifications", json!({ "user_id": owner.id, "type": "billing.ended" }))
         .await;
+    Ok(())
+}
+
+async fn admin() -> laravel::Result<Admin> {
+    create!(Admin {
+        name: "Root",
+        email: "root@example.com",
+        locale: "en"
+    })
+    .await
+}
+
+#[laravel::test]
+async fn admins_manage_plans_and_grant_them(app: Application) -> laravel::Result<()> {
+    let (_owner, team, pro) = setup().await?;
+    let admin = admin().await?;
+    app.get("/admin/billing/plans")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(r#"data-plan="pro""#);
+    app.post("/admin/billing/plans")
+        .acting_as(&admin)
+        .form([
+            ("code", "Bad Code"),
+            ("name", "Team"),
+            ("price_monthly", "99.000"),
+            ("is_active", "true"),
+        ])
+        .await
+        .assert_status(422)
+        .assert_see(r#"id="code-error""#);
+    app.post("/admin/billing/plans")
+        .acting_as(&admin)
+        .form([
+            ("code", "team"),
+            ("name", "Team"),
+            ("price_monthly", "99.000"),
+            ("is_active", "true"),
+            ("limit_team_invites", "10"),
+            ("allow_api", "no"),
+        ])
+        .await
+        .assert_redirect_to("/admin/billing/plans")
+        .assert_session_has("flash.success", "billing.admin.plan_saved");
+    let plan = Plan::first_where(Plan::code.eq("team")).await?.unwrap();
+    assert_eq!(plan.price_monthly, 99_000);
+    assert_eq!(
+        plan.entitlements.as_deref(),
+        Some(r#"{"limits":{"team_invites":10},"allows":{"api":false}}"#)
+    );
+
+    app.post(format!("/admin/billing/teams/{}/grant", team.id))
+        .acting_as(&admin)
+        .form([("plan", pro.id.to_string()), ("days", "30".into())])
+        .await
+        .assert_session_has("flash.success", "billing.admin.granted");
+    assert_eq!(billing::status(&team).await?.state, billing::ACTIVE);
+    app.get("/admin/billing/subscriptions")
+        .acting_as(&admin)
+        .await
+        .assert_see(&format!(r#"data-subscription="{}""#, team.id));
+    app.post(format!("/admin/billing/teams/{}/end", team.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.success", "billing.admin.ended");
+    assert_eq!(billing::status(&team).await?.state, billing::FREE);
+    Ok(())
+}
+
+#[laravel::test]
+async fn admins_manage_payment_channels(app: Application) -> laravel::Result<()> {
+    setup().await?;
+    let admin = admin().await?;
+    let _http = client::fake().with(
+        "tripay.co.id/api-sandbox/merchant/payment-channel",
+        json!({ "success": true, "message": "", "data": [
+            { "group": "Virtual Account", "code": "BRIVA", "name": "BRI VA", "type": "direct", "active": true,
+              "fee_customer": { "flat": 4250, "percent": 0 }, "icon_url": "https://tripay.co.id/briva.png" },
+            { "group": "E-Wallet", "code": "QRIS", "name": "QRIS", "type": "direct", "active": true,
+              "fee_customer": { "flat": 750, "percent": 0.7 }, "icon_url": "https://tripay.co.id/qris.png" },
+        ]}),
+    );
+    app.post("/admin/billing/channels/import")
+        .acting_as(&admin)
+        .form([("provider", "tripay")])
+        .await
+        .assert_session_has("flash.success", "billing.admin.channels_imported");
+    let qris = PaymentChannel::first_where(PaymentChannel::code.eq("QRIS"))
+        .await?
+        .unwrap();
+    app.get("/admin/billing/channels")
+        .acting_as(&admin)
+        .await
+        .assert_see(r#"data-channel-row="QRIS""#);
+    app.patch(format!("/admin/billing/channels/{}/toggle", qris.id))
+        .acting_as(&admin)
+        .form([("active", "false")])
+        .await
+        .assert_ok()
+        .assert_see(r#"class="text-muted""#);
+    assert!(!PaymentChannel::find(qris.id).await?.unwrap().is_active);
+    app.delete(format!("/admin/billing/channels/{}", qris.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.success", "billing.admin.channel_deleted");
+    assert!(PaymentChannel::find(qris.id).await?.is_none());
+    for page in [
+        "/admin/billing/channels/create",
+        "/admin/billing/invoices",
+        "/admin/billing/plans/create",
+        "/admin/features/billing/settings",
+    ] {
+        app.get(page).acting_as(&admin).await.assert_ok();
+    }
+    let briva = PaymentChannel::first_where(PaymentChannel::code.eq("BRIVA"))
+        .await?
+        .unwrap();
+    app.get(format!("/admin/billing/channels/{}/edit", briva.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("BRI Virtual Account");
+    app.patch(format!("/admin/billing/channels/{}", briva.id))
+        .acting_as(&admin)
+        .form([
+            ("name", "BRI VA"),
+            ("group", "Virtual Account"),
+            ("gateway", "tripay"),
+            ("gateway_code", "BRIVA"),
+            ("fee_percent", "1,5"),
+            ("min_amount", "10.000"),
+            ("status", "active"),
+        ])
+        .await
+        .assert_session_has("flash.success", "billing.admin.channel_saved");
+    let briva = PaymentChannel::find(briva.id).await?.unwrap();
+    assert_eq!((briva.fee_percent.as_str(), briva.min_amount), ("1.5", 10_000));
+    app.get("/admin/features/billing/gateways/tripay")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("/api/webhooks/tripay");
     Ok(())
 }

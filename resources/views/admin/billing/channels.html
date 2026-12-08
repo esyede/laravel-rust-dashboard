@@ -1,0 +1,71 @@
+{% extends "layouts.app" %}
+{% from "components.lists" import filter_bar, filter_search, filter_select, pager as list_pager, empty_state %}
+{% block title %}{{ t('billing.admin.channels_title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('billing.admin.channels_title') }} <small>{{ t('billing.admin.channels_subtitle') }}</small>
+<span class="pull-right">
+    {% if importable %}
+    <form method="post" action="/admin/billing/channels/import" class="inline-form channel-import" hx-confirm="{{ t('billing.admin.import_confirm') }}" data-confirm-title="{{ t('billing.admin.import_title') }}" data-confirm-label="{{ t('billing.admin.import') }}" data-confirm-tone="primary" hx-disinherit="*">
+        {{ csrf_field() }}
+        {% if importable|length == 1 %}
+        <input type="hidden" name="provider" value="{{ importable[0][0] }}">
+        <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-download"></i> {{ t('billing.admin.import_from', provider=importable[0][1]) }}</button>
+        {% else %}
+        <select name="provider" class="form-control input-sm" aria-label="{{ t('billing.admin.provider') }}">{% for option in importable %}<option value="{{ option[0] }}">{{ option[1] }}</option>{% endfor %}</select>
+        <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-download"></i> {{ t('billing.admin.import') }}</button>
+        {% endif %}
+    </form>
+    {% endif %}
+    <button type="button" class="btn btn-primary btn-sm" hx-get="/admin/billing/channels/create" hx-target="#channel-modal-content" hx-swap="innerHTML" x-data x-on:click="AdminLTE.openModal('#channel-modal')"><i class="fa fa-plus"></i> {{ t('billing.admin.channel_create') }}</button>
+</span>{% endblock %}
+{% block content %}
+<div class="box">
+    <div class="box-header with-border">
+        {% call filter_bar('/admin/billing/channels', active, per_page) %}
+            {{ filter_select('provider', t('billing.admin.provider'), [['', t('billing.admin.provider_all')]] + providers, filters.provider or '') }}
+            {{ filter_select('status', t('billing.invoice.status'), [
+                ['', t('billing.admin.status_all')],
+                ['active', t('billing.admin.channel_active')],
+                ['inactive', t('billing.admin.channel_inactive')],
+            ], filters.status or '') }}
+            {% set group_options = [['', t('billing.admin.group_all')]] %}
+            {% for group in groups %}{% set group_options = group_options + [[group, group]] %}{% endfor %}
+            {{ filter_select('group', t('billing.admin.group'), group_options, filters.group or '') }}
+            {{ filter_search('code', filters.code, t('billing.admin.channel_code')) }}
+            {{ filter_search('name', filters.name, t('billing.admin.channel_name')) }}
+        {% endcall %}
+    </div>
+    <div class="box-body no-padding">
+        {% if not rows %}
+        {{ empty_state('credit-card', t('billing.admin.no_channels'), t('billing.admin.no_channels_body')) }}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table table-hover channel-table">
+                <thead>
+                    <tr>
+                        <th>{{ t('billing.admin.channel_code') }}</th>
+                        <th>{{ t('billing.admin.channel_name') }}</th>
+                        <th class="hidden-xs">{{ t('billing.admin.group') }}</th>
+                        <th class="text-right">{{ t('billing.admin.fee') }}</th>
+                        <th>{{ t('billing.admin.provider') }}</th>
+                        <th class="hidden-xs">{{ t('billing.admin.provider_code') }}</th>
+                        <th>{{ t('billing.invoice.status') }}</th>
+                        <th style="width:1%"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}{% include "admin.billing.channel_row" %}{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager) }}</div>
+</div>
+<div class="modal" id="channel-modal" tabindex="-1" aria-hidden="true" aria-labelledby="channel-form-title">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content" id="channel-modal-content">
+            <div class="modal-body" aria-busy="true"><span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

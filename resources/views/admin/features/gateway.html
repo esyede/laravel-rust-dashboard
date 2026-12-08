@@ -1,0 +1,11 @@
+{% extends "layouts.app" %}
+{% set title = t('ui.features.gateway_title', gateway=gateway.label) %}
+{% block title %}{{ title }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-lg-6">
+        <div class="box">{% include "admin.features.gateway_form" %}</div>
+    </div>
+</div>
+{% endblock %}

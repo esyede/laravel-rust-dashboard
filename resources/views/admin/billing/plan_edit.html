@@ -1,0 +1,9 @@
+{% extends "layouts.app" %}
+{% set title = t('billing.admin.plan_create') if not form.id else t('billing.admin.plan_edit') %}
+{% block title %}{{ title }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-lg-9">{% include "admin.billing.plan_form" %}</div>
+</div>
+{% endblock %}

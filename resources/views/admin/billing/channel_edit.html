@@ -1,0 +1,9 @@
+{% extends "layouts.app" %}
+{% set title = t('billing.admin.channel_create') if not form.id else t('billing.admin.channel_edit') %}
+{% block title %}{{ title }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-lg-10"><div class="box channel-form-page">{% include "admin.billing.channel_form" %}</div></div>
+</div>
+{% endblock %}

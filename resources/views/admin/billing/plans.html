@@ -1,0 +1,108 @@
+{% extends "layouts.app" %}
+{% from "components.lists" import filter_bar, filter_search, filter_select, pager as list_pager, empty_state %}
+{% block title %}{{ t('billing.admin.plans_title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('billing.admin.plans_title') }} <small>{{ t('billing.admin.plans_subtitle') }}</small>
+<a href="/admin/billing/plans/create" class="btn btn-primary btn-sm pull-right"><i class="fa fa-plus"></i> {{ t('billing.admin.plan_create') }}</a>{% endblock %}
+{% block content %}
+{% if not any_gateway %}
+<div class="callout callout-warning" data-gateway="missing">
+    <h4><i class="fa fa-exclamation-triangle"></i> {{ t('billing.admin.gateway_missing_title') }}</h4>
+    <p>{{ t('billing.admin.gateway_missing_body') }}</p>
+</div>
+{% endif %}
+<div class="row">
+    <div class="col-lg-8">
+        <div class="box">
+            <div class="box-header with-border">
+                {% call filter_bar('/admin/billing/plans', active, per_page) %}
+                    {{ filter_search('q', filters.q, t('billing.admin.search_plan')) }}
+                    {{ filter_select('status', t('billing.invoice.status'), [
+                        ['', t('billing.admin.status_all')],
+                        ['active', t('billing.admin.plan_active')],
+                        ['archived', t('billing.admin.archived')],
+                    ], filters.status or '') }}
+                {% endcall %}
+            </div>
+            <div class="box-body no-padding">
+                {% if not rows %}
+                {% call empty_state('credit-card', t('billing.admin.no_plans')) %}
+                <a href="/admin/billing/plans/create" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> {{ t('billing.admin.plan_create') }}</a>
+                {% endcall %}
+                {% else %}
+                <div class="table-responsive">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>{{ t('billing.admin.plan') }}</th>
+                                <th class="text-right">{{ t('billing.periods.monthly') }}</th>
+                                <th class="text-right">{{ t('billing.periods.yearly') }}</th>
+                                <th class="hidden-xs text-right">{{ t('billing.admin.subscribers') }}</th>
+                                <th style="width:1%"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in rows %}
+                            <tr data-plan="{{ row.code }}">
+                                <td>
+                                    <a href="/admin/billing/plans/{{ row.id }}/edit"><strong>{{ row.name }}</strong></a>
+                                    <small class="text-muted text-mono"> {{ row.code }}</small>
+                                    {% if row.default %}<span class="label label-info">{{ t('billing.admin.default') }}</span>{% endif %}
+                                    {% if not row.active %}<span class="label label-default">{{ t('billing.admin.archived') }}</span>{% endif %}
+                                </td>
+                                <td class="text-right text-mono">{{ row.monthly }}</td>
+                                <td class="text-right text-mono">{{ row.yearly }}</td>
+                                <td class="hidden-xs text-right">{{ row.subscribers }}</td>
+                                <td class="text-right"><a href="/admin/billing/plans/{{ row.id }}/edit" class="btn-icon" title="{{ t('billing.admin.edit') }}" aria-label="{{ t('billing.admin.edit') }}"><i class="fa fa-pencil"></i></a></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+            </div>
+            <div class="box-footer">{{ list_pager(pager) }}</div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="box">
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('billing.admin.rules_title') }}</h3>
+                <p class="text-muted" style="margin:4px 0 0">{{ t('billing.admin.rules_moved') }}</p>
+            </div>
+            <div class="box-body">
+                <a href="/admin/features/billing/settings" class="btn btn-default btn-sm" hx-get="/admin/features/billing/settings" hx-target="#feature-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#feature-modal')"><i class="fa fa-sliders"></i> {{ t('billing.admin.rules_open') }}</a>
+            </div>
+        </div>
+        <div class="box">
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('billing.admin.gateway_title') }}</h3>
+                <p class="text-muted" style="margin:4px 0 0">{{ t('billing.admin.gateway_desc') }}</p>
+            </div>
+            <div class="box-body no-padding">
+                <ul class="list-group no-margin">
+                    {% for gateway in gateways %}
+                    <li class="list-group-item gateway-row" data-gateway="{{ gateway.name }}">
+                        <div>
+                            <strong>{{ gateway.label }}</strong>
+                            {% if gateway.configured %}<span class="label label-success pull-right">{{ t('billing.admin.gateway_ready') }}</span>{% else %}<span class="label label-warning pull-right">{{ t('billing.admin.gateway_not_ready') }}</span>{% endif %}
+                        </div>
+                        <small class="text-muted">{{ t('billing.admin.mode') }}: <span class="text-mono">{{ gateway.mode }}</span> · {{ t('billing.admin.callback_url') }}</small>
+                        <code class="callback-url">{{ gateway.callback }}</code>
+                        {% if gateway.has_settings %}
+                        <a href="/admin/features/billing/gateways/{{ gateway.name }}" class="btn btn-default btn-xs" hx-get="/admin/features/billing/gateways/{{ gateway.name }}" hx-target="#feature-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#feature-modal')" data-gateway-settings="{{ gateway.name }}"><i class="fa fa-sliders"></i> {{ t('ui.features.settings') }}</a>
+                        {% endif %}
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal" id="feature-modal" tabindex="-1" aria-hidden="true" aria-labelledby="feature-settings-title">
+    <div class="modal-dialog">
+        <div class="modal-content" id="feature-modal-content">
+            <div class="modal-body" aria-busy="true"><span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

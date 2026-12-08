@@ -21,23 +21,28 @@ fn with_settings(key: &str) -> laravel::Result<&'static Feature> {
     }
 }
 
-fn render(
+async fn render(
     request: &Request,
     status: u16,
     feature: &Feature,
     settings: &Settings,
     posted: Option<&[(String, String)]>,
     errors: Option<&Errors>,
-) -> Response {
+) -> laravel::Result<Response> {
     let fields = setting_inputs::inputs(settings, feature.settings, posted, errors);
+    let gateways = if feature.key == "billing" {
+        super::billing_plans::gateway_rows().await?
+    } else {
+        Vec::new()
+    };
     let template = if htmx::is_htmx(request) {
         "admin.features.settings_form"
     } else {
         "admin.features.settings"
     };
-    let mut response = view(template, data! { feature => feature.key, fields }).into_response();
+    let mut response = view(template, data! { feature => feature.key, fields, gateways }).into_response();
     *response.status_mut() = laravel::http::StatusCode::from_u16(status).unwrap_or_default();
-    response
+    Ok(response)
 }
 
 pub async fn show(
@@ -46,7 +51,7 @@ pub async fn show(
     request: Request,
 ) -> laravel::Result<Response> {
     let feature = with_settings(&key)?;
-    Ok(render(&request, 200, feature, &Settings::load().await?, None, None))
+    render(&request, 200, feature, &Settings::load().await?, None, None).await
 }
 
 #[laravel::input]
@@ -70,7 +75,7 @@ pub async fn update(
     let values = setting_inputs::read(feature.settings, &form.settings, &form.clear, true);
     let mut changed = before.changed_keys(&values);
     if let Err(errors) = settings::update(&values).await? {
-        return Ok(render(&request, 422, feature, &before, Some(&values), Some(&errors)));
+        return render(&request, 422, feature, &before, Some(&values), Some(&errors)).await;
     }
     changed.sort();
     let entry = activity::Entry::admin("admin.feature_settings_changed", admin.id)
