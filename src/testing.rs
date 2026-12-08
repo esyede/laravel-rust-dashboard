@@ -13,7 +13,7 @@ pub fn configure() -> ApplicationBuilder {
             ("APP_ENV", "testing"),
             ("APP_DEBUG", "true"),
             ("BCRYPT_ROUNDS", "4"),
-            ("BOT_CHECKS", "false"),
+            ("HTTP_BOT_CHECKS", "false"),
             ("BROADCAST_CONNECTION", "discard"),
             ("CACHE_STORE", "memory"),
             ("FEATURE_STORE", "memory"),

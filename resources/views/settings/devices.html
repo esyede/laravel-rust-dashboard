@@ -1,8 +1,10 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.devices" import device_list %}
 {% block title %}{{ t('devices.title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('devices.title') }} <small>{{ t('devices.subtitle') }}</small>
-{% if rows|length > 1 %}<button type="button" class="btn btn-danger btn-sm pull-right" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'POST', 'url': '/settings/devices/sign-out-others', 'title': t('devices.others_title'), 'body': t('devices.others_body'), 'label': t('devices.others_action')}|tojson }})'><i class="fa fa-sign-out"></i> {{ t('devices.others_action') }}</button>{% endif %}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.account.label'), ''], [t('devices.title')]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions">{% if rows|length > 1 %}<button type="button" class="btn btn-danger btn-sm" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'POST', 'url': '/settings/devices/sign-out-others', 'title': t('devices.others_title'), 'body': t('devices.others_body'), 'label': t('devices.others_action')}|tojson }})'><i class="fa fa-sign-out"></i> {{ t('devices.others_action') }}</button>{% endif %}</div>{% endblock %}
+{% block heading %}{{ t('devices.title') }} <small>{{ t('devices.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="row">
     <div class="col-md-8">

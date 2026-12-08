@@ -1,5 +1,7 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% block title %}{{ t('banners.admin.create') if not form.id else t('banners.admin.edit_title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('banners.admin.title'), '/admin/banners'], [t('banners.admin.create') if not form.id else t('banners.admin.edit_title')]]) }}{% endblock %}
 {% block heading %}{{ t('banners.admin.create') if not form.id else t('banners.admin.edit_title') }}{% endblock %}
 {% block content %}
 <div class="row">

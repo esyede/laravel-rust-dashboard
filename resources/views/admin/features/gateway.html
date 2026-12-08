@@ -1,6 +1,8 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% set title = t('ui.features.gateway_title', gateway=gateway.label) %}
 {% block title %}{{ title }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('ui.admin.features'), '/admin/features'], [title]]) }}{% endblock %}
 {% block heading %}{{ title }}{% endblock %}
 {% block content %}
 <div class="row">

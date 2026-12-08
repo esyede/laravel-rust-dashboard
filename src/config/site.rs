@@ -8,7 +8,7 @@ pub struct Site {
     pub locale: String,
 
     /// The login form's timing check; tests and load tests turn it off.
-    #[env("BOT_CHECKS", default = true)]
+    #[env("HTTP_BOT_CHECKS", default = true)]
     pub bot_checks: bool,
 
     /// Points TriPay calls elsewhere (a local mock); empty = by mode.

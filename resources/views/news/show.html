@@ -1,7 +1,9 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% block title %}{{ article.title }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('news.title') }}
-<a href="/news" class="btn btn-default btn-sm pull-right"><i class="fa fa-arrow-left"></i> {{ t('news.back') }}</a>{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('news.title'), '/news'], [article.title]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions"><a href="/news" class="btn btn-default btn-sm"><i class="fa fa-arrow-left"></i> {{ t('news.back') }}</a></div>{% endblock %}
+{% block heading %}{{ t('news.title') }}{% endblock %}
 {% block content %}
 <div class="row">
     <div class="{{ 'col-lg-8' if others else 'col-lg-10' }}">

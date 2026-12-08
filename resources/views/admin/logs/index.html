@@ -1,7 +1,9 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, filter_select, date_range, range_label, pager as list_pager, empty_state %}
 {% set tones = {'error': 'danger', 'warning': 'warning', 'info': 'info'} %}
 {% block title %}{{ file or t('admin.logs.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('ui.admin.logs_group'), '/admin/activity-logs'], [t('admin.logs.title'), '/admin/logs']] + ([[file]] if file else [])) }}{% endblock %}
 {% block heading %}{{ t('admin.logs.title') }} <small>{{ t('admin.logs.subtitle') }}</small>{% endblock %}
 {% block content %}
 {% if file %}
@@ -63,15 +65,13 @@
     </div>
     <div class="col-md-9">
         <div class="box">
-            <div class="box-header with-border">
-                {% call filter_bar(base if file else '/admin/logs', filters.active, filters.per_page) %}
+            {% call filter_bar(base if file else '/admin/logs', filters.active, filters.per_page) %}
                     {% if filters.levels %}<input type="hidden" name="levels" value="{{ filters.levels_joined }}">{% endif %}
                     {{ filter_search('q', filters.query, t('admin.logs.search_file_placeholder', file=file) if file else t('admin.logs.search_all_placeholder')) }}
                     {{ date_range('log', filters.window.from, filters.window.to) }}
                     {{ filter_select('hour_from', t('admin.logs.hour_from'), [['', t('admin.logs.hour_from_any')]] + filters.hours, filters.window.hour_from) }}
                     {{ filter_select('hour_to', t('admin.logs.hour_to'), [['', t('admin.logs.hour_to_any')]] + filters.hours, filters.window.hour_to) }}
                 {% endcall %}
-            </div>
             {% if file %}
             <div class="box-body" style="border-bottom:1px solid var(--border)">
                 <div class="btn-group btn-group-sm" role="group" aria-label="{{ t('admin.logs.all_levels') }}">

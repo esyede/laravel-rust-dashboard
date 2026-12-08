@@ -1,0 +1,10 @@
+{# items: [label, href] pairs; the last is the current page. #}
+{% macro breadcrumb(items) %}
+<ol class="breadcrumb" aria-label="Breadcrumb">
+    {% for item in items %}
+    {% if loop.last %}<li class="active" aria-current="page">{{ item[0] }}</li>
+    {% elif item[1] %}<li><a href="{{ item[1] }}">{% if loop.first %}<i class="fa fa-home"></i> {% endif %}{{ item[0] }}</a></li>
+    {% else %}<li>{% if loop.first %}<i class="fa fa-home"></i> {% endif %}{{ item[0] }}</li>{% endif %}
+    {% endfor %}
+</ol>
+{% endmacro %}

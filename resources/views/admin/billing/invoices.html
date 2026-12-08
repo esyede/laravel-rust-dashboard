@@ -1,12 +1,13 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, filter_select, pager as list_pager, empty_state %}
 {% from "components.billing" import invoice_table %}
 {% block title %}{{ t('billing.admin.invoices_title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.invoices_title')]]) }}{% endblock %}
 {% block heading %}{{ t('billing.admin.invoices_title') }}{% endblock %}
 {% block content %}
 <div class="box">
-    <div class="box-header with-border">
-        {% call filter_bar('/admin/billing/invoices', active, per_page) %}
+    {% call filter_bar('/admin/billing/invoices', active, per_page) %}
             {{ filter_search('q', filters.q, t('billing.admin.search_invoice')) }}
             {{ filter_select('status', t('billing.invoice.status'), [
                 ['', t('billing.admin.status_all')],
@@ -16,7 +17,6 @@
                 ['canceled', t('billing.invoice.statuses.canceled')],
             ], filters.status or '') }}
         {% endcall %}
-    </div>
     <div class="box-body no-padding">
         {% if not rows %}{{ empty_state('file-text-o', t('billing.no_invoices')) }}{% else %}{{ invoice_table(rows, true) }}{% endif %}
     </div>

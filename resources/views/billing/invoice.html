@@ -1,8 +1,10 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% set inv = invoice %}
 {% block title %}{{ inv.number }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ inv.number }}
-<a href="/teams/{{ team.id }}/billing" class="btn btn-default btn-sm pull-right"><i class="fa fa-arrow-left"></i> {{ t('billing.back') }}</a>{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('billing.title'), '/teams/' ~ team.id ~ '/billing'], [inv.number]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions"><a href="/teams/{{ team.id }}/billing" class="btn btn-default btn-sm"><i class="fa fa-arrow-left"></i> {{ t('billing.back') }}</a></div>{% endblock %}
+{% block heading %}{{ inv.number }}{% endblock %}
 {% block content %}
 <div class="row">
     <div class="col-lg-4 col-lg-push-8">

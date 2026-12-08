@@ -21,8 +21,8 @@ pub struct MagicLinkRequest {
     #[transform(lowercase)]
     #[validate(required, email, max_length(255))]
     email: String,
-    #[serde(default)]
-    contact_fax: String,
+    /// The honeypot: a blank field arrives as null, so it is optional.
+    contact_fax: Option<String>,
     #[serde(default, rename = "cf-turnstile-response")]
     turnstile: Option<String>,
 }
@@ -65,7 +65,7 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
     if let Err(key) = turnstile::verify(&settings, form.turnstile.as_deref(), &request.ip().to_string()).await {
         return Ok(refuse(key));
     }
-    if !form.contact_fax.is_empty() {
+    if form.contact_fax.as_deref().is_some_and(|value| !value.is_empty()) {
         tracing::info!(ip = %request.ip(), "login: honeypot filled, no mail sent");
         return Ok(sent());
     }

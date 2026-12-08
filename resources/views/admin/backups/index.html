@@ -1,10 +1,12 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import empty_state, row_delete %}
 {% block title %}{{ t('admin.backups.title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('admin.backups.title') }} <small>{{ t('admin.backups.subtitle') }}</small>
-<span class="pull-right">
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.backups.title')]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions"><span class="inline-form">
     <button type="button" class="btn btn-primary btn-sm" hx-post="/admin/backups" hx-disabled-elt="this" {% if running %}disabled{% endif %} data-backup-run><i class="fa fa-archive"></i> {{ t('admin.backups.run') }}</button>
-</span>{% endblock %}
+</span></div>{% endblock %}
+{% block heading %}{{ t('admin.backups.title') }} <small>{{ t('admin.backups.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="callout callout-warning" data-backup-key>
     <h4><i class="fa fa-key"></i> {{ t('admin.backups.key_title') }}</h4>

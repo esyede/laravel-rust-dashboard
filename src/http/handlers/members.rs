@@ -95,7 +95,8 @@ pub async fn index(
         })
         .collect();
     let is_owner = role == team::ROLE_OWNER;
-    let can_invite = Permissions::of(&role).manage_members && entitlements::team_allows(&team, "invitations").await?;
+    let invitations_on = entitlements::team_allows(&team, "invitations").await?;
+    let can_invite = Permissions::of(&role).manage_members && invitations_on;
     let invite_roles: Vec<&str> = team::ASSIGNABLE_ROLES
         .into_iter()
         .filter(|r| team::can_assign_role(&role, r))
@@ -117,7 +118,7 @@ pub async fn index(
     let roles = team::ASSIGNABLE_ROLES;
     Ok(view(
         "teams.members",
-        data! { team, members, pager, filters, per_page, is_owner, roles, can_invite, invite_roles, pending, slots_used, slots_limit, invite_link },
+        data! { team, members, pager, filters, per_page, is_owner, roles, can_invite, invitations_on, invite_roles, pending, slots_used, slots_limit, invite_link },
     )
     .into_response())
 }

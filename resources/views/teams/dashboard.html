@@ -2,8 +2,8 @@
 {% from "components.activity" import activity_table %}
 {% from "components.content" import dashboard_content %}
 {% block title %}{{ team.name }} · {{ app_name }}{% endblock %}
+{% block actions %}<div class="content-header-actions">{% if permissions.manage_members and invitations_on %}<a href="/teams/{{ team.id }}/settings/members" class="btn btn-primary btn-sm"><i class="fa fa-user-plus"></i> {{ t('team.dashboard.invite_member') }}</a>{% endif %}</div>{% endblock %}
 {% block heading %}{{ team.name }} <small>{{ t('team.dashboard.subtitle') }}</small>
-{% if permissions.manage_members and invitations_on %}<a href="/teams/{{ team.id }}/settings/members" class="btn btn-primary btn-sm pull-right"><i class="fa fa-user-plus"></i> {{ t('team.dashboard.invite_member') }}</a>{% endif %}
 {% endblock %}
 {% block content %}
 <div class="row row-equal" data-team-dashboard="{{ team.id }}">

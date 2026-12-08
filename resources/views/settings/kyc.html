@@ -1,6 +1,8 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.kyc" import status_label, example %}
 {% block title %}{{ t('kyc.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.account.label'), ''], [t('kyc.title')]]) }}{% endblock %}
 {% block heading %}{{ t('kyc.title') }} <small>{{ t('kyc.subtitle') }}</small>{% endblock %}
 {% macro status_box() %}
 <div class="box">

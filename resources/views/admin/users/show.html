@@ -1,7 +1,9 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.devices" import device_list %}
 {% from "components.activity" import activity_table %}
 {% block title %}{{ user.name or user.email }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.users.title'), '/admin/users'], [user.name or user.email]]) }}{% endblock %}
 {% block heading %}{{ user.name or user.email }} <small>{{ user.email }}</small>
 {% if user.suspended_at %}<span class="label label-danger">{{ t('admin.users.status_suspended') }}</span>{% endif %}
 {% endblock %}

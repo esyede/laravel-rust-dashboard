@@ -1,15 +1,15 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, date_range, pager as list_pager, empty_state, row_delete %}
 {% block title %}{{ t('admin.suppressions.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('ui.admin.settings_system'), '/admin/settings'], [t('admin.suppressions.title')]]) }}{% endblock %}
 {% block heading %}{{ t('admin.suppressions.title') }} <small>{{ t('admin.suppressions.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="box">
-    <div class="box-header with-border">
-        {% call filter_bar('/admin/mail-suppressions', active, per_page) %}
+    {% call filter_bar('/admin/mail-suppressions', active, per_page) %}
             {{ filter_search('q', filters.q, t('admin.suppressions.search_placeholder')) }}
             {{ date_range('suppressed', filters.from, filters.to) }}
         {% endcall %}
-    </div>
     <div class="box-body no-padding">
         {% if not rows %}
         {{ empty_state('envelope', t('admin.suppressions.empty'), t('admin.suppressions.empty_body')) }}

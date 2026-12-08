@@ -1,13 +1,14 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_select, date_range, pager as list_pager, empty_state %}
 {% set tones = {'security': 'label-danger', 'kyc': 'label-success', 'news': 'label-info', 'billing': 'label-warning', 'invite': 'label-info', 'permissions': 'label-warning', 'team': 'label-primary', 'member': 'label-primary'} %}
 {% block title %}{{ t('notifications.title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('notifications.title') }} <small>{{ t('notifications.subtitle') }}</small>
-{% if unread %}<form method="post" action="/notifications/read-all" class="pull-right" style="display:inline">{{ csrf_field() }}<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-check"></i> {{ t('notifications.mark_all') }}</button></form>{% endif %}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.account.label'), ''], [t('notifications.title')]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions">{% if unread %}<form method="post" action="/notifications/read-all" class="inline-form">{{ csrf_field() }}<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-check"></i> {{ t('notifications.mark_all') }}</button></form>{% endif %}</div>{% endblock %}
+{% block heading %}{{ t('notifications.title') }} <small>{{ t('notifications.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="box">
-    <div class="box-header with-border">
-        {% call filter_bar('/notifications', active, per_page) %}
+    {% call filter_bar('/notifications', active, per_page) %}
             {{ date_range('received', filters.from, filters.to) }}
             {{ filter_select('state', t('notifications.filter_state'), [
                 ['', t('notifications.state_any')],
@@ -18,7 +19,6 @@
             {% for c in categories %}{% set ns.options = ns.options + [[c, t('notifications.types.' ~ c)]] %}{% endfor %}
             {{ filter_select('type', t('notifications.filter_type'), ns.options, filters.type) }}
         {% endcall %}
-    </div>
     <div class="box-body no-padding">
         {% if not items %}
         {{ empty_state('bell', t('notifications.empty')) }}

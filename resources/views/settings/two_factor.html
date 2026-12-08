@@ -1,6 +1,8 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.two_factor" import manage %}
 {% block title %}{{ t('settings.two_factor.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('settings.profile.title'), '/settings/profile'], [t('settings.two_factor.title')]]) }}{% endblock %}
 {% block heading %}{{ t('settings.two_factor.title') }} <small>{{ t('settings.two_factor.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="row">

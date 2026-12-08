@@ -1,9 +1,11 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_select, pager as list_pager, empty_state %}
 {% from "components.inputs" import date_picker, row_menu %}
 {% block title %}{{ t('team.settings.api.title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('team.settings.api.title') }} <small>{{ t('team.settings.api.subtitle') }}</small>
-<button type="button" class="btn btn-primary btn-sm pull-right" data-toggle="modal" data-target="#token-modal"><i class="fa fa-plus"></i> {{ t('team.settings.api.create') }}</button>{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('team.settings.api.title')]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions"><button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#token-modal"><i class="fa fa-plus"></i> {{ t('team.settings.api.create') }}</button></div>{% endblock %}
+{% block heading %}{{ t('team.settings.api.title') }} <small>{{ t('team.settings.api.subtitle') }}</small>{% endblock %}
 {% block content %}
 {% if raw_token %}
 <div class="alert alert-warning" x-data="{ copied: false }">
@@ -23,8 +25,7 @@
 {% endif %}
 <div class="box">
     {% if total > 0 %}
-    <div class="box-header with-border">
-        {% call filter_bar('/teams/' ~ team.id ~ '/settings/api', status != '', per_page) %}
+    {% call filter_bar('/teams/' ~ team.id ~ '/settings/api', status != '', per_page) %}
             {{ filter_select('status', t('team.settings.api.status'), [
                 ['', t('team.settings.api.status_any')],
                 ['active', t('team.settings.api.status_active')],
@@ -32,7 +33,6 @@
                 ['revoked', t('team.settings.api.status_revoked')],
             ], status) }}
         {% endcall %}
-    </div>
     {% endif %}
     <div class="box-body no-padding">
         {% if total == 0 %}

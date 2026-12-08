@@ -1,12 +1,13 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, filter_select, filter_remote_select, date_range, pager as list_pager, empty_state %}
 {% block title %}{{ t('admin.users.title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('admin.users.title') }} <small>{{ t('admin.users.subtitle') }}</small>
-<a href="/admin/users/export{% if export_query %}?{{ export_query }}{% endif %}" class="btn btn-default btn-sm pull-right" hx-boost="false" download data-export><i class="fa fa-download"></i> {{ t('admin.users.export') }}</a>{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.users.title')]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions"><a href="/admin/users/export{% if export_query %}?{{ export_query }}{% endif %}" class="btn btn-default btn-sm" hx-boost="false" download data-export><i class="fa fa-download"></i> {{ t('admin.users.export') }}</a></div>{% endblock %}
+{% block heading %}{{ t('admin.users.title') }} <small>{{ t('admin.users.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="box">
-    <div class="box-header with-border">
-        {% call filter_bar('/admin/users', active, per_page) %}
+    {% call filter_bar('/admin/users', active, per_page) %}
             {{ filter_search('q', filters.q, t('admin.users.search_placeholder')) }}
             {{ date_range('joined', filters.from, filters.to) }}
             {{ filter_select('status', t('admin.users.column_status'), [
@@ -41,7 +42,6 @@
             {% endif %}
             {{ filter_remote_select('team', t('admin.users.column_teams'), '/admin/teams/options', [['', t('admin.users.filter_team_any')]] + team_options, filters.team|string if filters.team else '') }}
         {% endcall %}
-    </div>
     <div class="box-body no-padding">
         {% if not users %}
         {{ empty_state('users', t('admin.users.empty')) }}

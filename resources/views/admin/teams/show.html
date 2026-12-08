@@ -1,5 +1,7 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% block title %}{{ team.name }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.teams.title'), '/admin/teams'], [team.name]]) }}{% endblock %}
 {% block heading %}{{ team.name }} <small>{{ t('admin.teams.show_subtitle', owner=(owner.name or owner.email) if owner else '—') }}</small>{% endblock %}
 {% block content %}
 <div class="row" data-admin-team="{{ team.id }}">

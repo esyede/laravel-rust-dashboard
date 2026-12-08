@@ -1,6 +1,8 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.feature_row" import feature_row %}
 {% block title %}{{ t('ui.admin.features') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('ui.admin.settings'), '/admin/settings'], [t('ui.admin.features')]]) }}{% endblock %}
 {% block heading %}{{ t('ui.admin.features') }} <small>{{ t('ui.features.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="callout callout-info"><p>{{ t('ui.features.intro') }}</p></div>

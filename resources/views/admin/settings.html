@@ -1,4 +1,5 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.setting_inputs" import setting_inputs %}
 {% macro text_field(field, label, type="text", hint=none) %}
 <div class="form-group{% if error(field) %} has-error{% endif %}">
@@ -14,6 +15,7 @@
 </div>
 {% endmacro %}
 {% block title %}{{ t('admin.settings.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('ui.admin.settings'), '/admin/settings'], [t('ui.admin.settings_system')]]) }}{% endblock %}
 {% block heading %}{{ t('admin.settings.title') }} <small>{{ t('admin.settings.subtitle') }}</small>{% endblock %}
 {% block content %}
 <form method="post" action="/admin/settings" data-settings-form>

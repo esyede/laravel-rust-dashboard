@@ -1,8 +1,10 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, filter_select, pager as list_pager, empty_state %}
 {% block title %}{{ t('billing.admin.plans_title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('billing.admin.plans_title') }} <small>{{ t('billing.admin.plans_subtitle') }}</small>
-<a href="/admin/billing/plans/create" class="btn btn-primary btn-sm pull-right"><i class="fa fa-plus"></i> {{ t('billing.admin.plan_create') }}</a>{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.plans_title')]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions"><a href="/admin/billing/plans/create" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> {{ t('billing.admin.plan_create') }}</a></div>{% endblock %}
+{% block heading %}{{ t('billing.admin.plans_title') }} <small>{{ t('billing.admin.plans_subtitle') }}</small>{% endblock %}
 {% block content %}
 {% if not any_gateway %}
 <div class="callout callout-warning" data-gateway="missing">
@@ -13,8 +15,7 @@
 <div class="row">
     <div class="col-lg-8">
         <div class="box">
-            <div class="box-header with-border">
-                {% call filter_bar('/admin/billing/plans', active, per_page) %}
+            {% call filter_bar('/admin/billing/plans', active, per_page) %}
                     {{ filter_search('q', filters.q, t('billing.admin.search_plan')) }}
                     {{ filter_select('status', t('billing.invoice.status'), [
                         ['', t('billing.admin.status_all')],
@@ -22,7 +23,6 @@
                         ['archived', t('billing.admin.archived')],
                     ], filters.status or '') }}
                 {% endcall %}
-            </div>
             <div class="box-body no-padding">
                 {% if not rows %}
                 {% call empty_state('credit-card', t('billing.admin.no_plans')) %}

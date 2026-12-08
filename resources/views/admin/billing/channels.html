@@ -1,8 +1,9 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, filter_select, pager as list_pager, empty_state %}
 {% block title %}{{ t('billing.admin.channels_title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('billing.admin.channels_title') }} <small>{{ t('billing.admin.channels_subtitle') }}</small>
-<span class="pull-right">
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.channels_title')]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions"><span class="inline-form">
     {% if importable %}
     <form method="post" action="/admin/billing/channels/import" class="inline-form channel-import" hx-confirm="{{ t('billing.admin.import_confirm') }}" data-confirm-title="{{ t('billing.admin.import_title') }}" data-confirm-label="{{ t('billing.admin.import') }}" data-confirm-tone="primary" hx-disinherit="*">
         {{ csrf_field() }}
@@ -16,11 +17,11 @@
     </form>
     {% endif %}
     <button type="button" class="btn btn-primary btn-sm" hx-get="/admin/billing/channels/create" hx-target="#channel-modal-content" hx-swap="innerHTML" x-data x-on:click="AdminLTE.openModal('#channel-modal')"><i class="fa fa-plus"></i> {{ t('billing.admin.channel_create') }}</button>
-</span>{% endblock %}
+</span></div>{% endblock %}
+{% block heading %}{{ t('billing.admin.channels_title') }} <small>{{ t('billing.admin.channels_subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="box">
-    <div class="box-header with-border">
-        {% call filter_bar('/admin/billing/channels', active, per_page) %}
+    {% call filter_bar('/admin/billing/channels', active, per_page) %}
             {{ filter_select('provider', t('billing.admin.provider'), [['', t('billing.admin.provider_all')]] + providers, filters.provider or '') }}
             {{ filter_select('status', t('billing.invoice.status'), [
                 ['', t('billing.admin.status_all')],
@@ -33,7 +34,6 @@
             {{ filter_search('code', filters.code, t('billing.admin.channel_code')) }}
             {{ filter_search('name', filters.name, t('billing.admin.channel_name')) }}
         {% endcall %}
-    </div>
     <div class="box-body no-padding">
         {% if not rows %}
         {{ empty_state('credit-card', t('billing.admin.no_channels'), t('billing.admin.no_channels_body')) }}

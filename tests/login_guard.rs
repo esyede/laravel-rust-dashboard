@@ -5,7 +5,7 @@ use laravel::model::create;
 use laravel::testing::prelude::*;
 
 fn app_with_bot_checks() -> Application {
-    app::testing::configure().with_env("BOT_CHECKS", "true").create()
+    app::testing::configure().with_env("HTTP_BOT_CHECKS", "true").create()
 }
 
 #[laravel::test]
@@ -45,9 +45,10 @@ async fn a_post_after_a_human_pause_is_accepted(app: Application) -> laravel::Re
     let form = app.get("/login").await;
     app.travel(5.seconds());
 
+    // The browser always posts the blank honeypot.
     app.post("/login/magic-link")
         .with_cookies_from(&form)
-        .form([("email", "human@example.com")])
+        .form([("email", "human@example.com"), ("contact_fax", "")])
         .await
         .assert_session_has("login.sent", "auth.magic_link_sent");
 

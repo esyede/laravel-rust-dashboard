@@ -1,13 +1,15 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.kyc" import status_label %}
 {% block title %}{{ t('admin.kyc.show_title', name=name) }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('admin.kyc.show_title', name=name) }}
-{% if row.status == 'pending' %}
-<span class="pull-right">
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.kyc.title'), '/admin/kyc'], [name]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions">{% if row.status == 'pending' %}
+<span class="inline-form">
     <button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#reject-kyc-modal"><i class="fa fa-times"></i> {{ t('admin.kyc.reject') }}</button>
     <button type="button" class="btn btn-success btn-sm" data-toggle="modal" data-target="#approve-kyc-modal"><i class="fa fa-check"></i> {{ t('admin.kyc.approve') }}</button>
 </span>
-{% endif %}{% endblock %}
+{% endif %}</div>{% endblock %}
+{% block heading %}{{ t('admin.kyc.show_title', name=name) }}{% endblock %}
 {% macro image_box(kind) %}
 <div class="box">
     <div class="box-header with-border">

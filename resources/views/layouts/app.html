@@ -131,7 +131,7 @@
             <a href="/settings/kyc" class="btn btn-sm {{ 'btn-danger' if rejected else 'btn-warning' }}"><i class="fa fa-id-card"></i> {{ t('kyc.banner.' ~ kyc_status ~ '_action') }}</a>
         </div>
         {% endif %}
-        <section class="content-header"><h1>{% block heading %}{% endblock %}</h1></section>
+        <section class="content-header">{% block crumbs %}{% endblock %}<h1>{% block heading %}{% endblock %}</h1>{% block actions %}{% endblock %}</section>
         <section class="content">{% block content %}{% endblock %}</section>
     </main>
     <footer class="main-footer">

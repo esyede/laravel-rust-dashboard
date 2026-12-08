@@ -1,15 +1,15 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, pager as list_pager, empty_state %}
 {% from "components.billing" import state_label %}
 {% block title %}{{ t('billing.admin.subscriptions_title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.subscriptions_title')]]) }}{% endblock %}
 {% block heading %}{{ t('billing.admin.subscriptions_title') }}{% endblock %}
 {% block content %}
 <div class="box">
-    <div class="box-header with-border">
-        {% call filter_bar('/admin/billing/subscriptions', active, per_page) %}
+    {% call filter_bar('/admin/billing/subscriptions', active, per_page) %}
             {{ filter_search('q', filters.q, t('billing.admin.search_team')) }}
         {% endcall %}
-    </div>
     <div class="box-body no-padding">
         {% if not rows %}
         {{ empty_state('credit-card', t('billing.admin.no_subscriptions')) }}

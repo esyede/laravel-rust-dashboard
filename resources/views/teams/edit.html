@@ -1,5 +1,7 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% block title %}{{ t('team.settings.general.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('team.settings.general.title')]]) }}{% endblock %}
 {% block heading %}{{ t('team.settings.general.title') }} <small>{{ t('team.settings.general.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="row">

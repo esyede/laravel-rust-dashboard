@@ -1,11 +1,13 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, filter_select, filter_remote_select, date_range, pager as list_pager, empty_state %}
 {% from "components.activity" import action_label %}
 {% macro category_label(name) %}{% set label = t('admin.activity.categories.' ~ name) %}{{ name if label == 'admin.activity.categories.' ~ name else label }}{% endmacro %}
 {% macro facet(name, href, label, count, active) %}<a href="{{ href }}" class="list-group-item{% if active %} active{% endif %}" data-facet="{{ name }}" data-count="{{ count }}">{{ label }} <span class="label label-default">{{ count }}</span></a>{% endmacro %}
 {% block title %}{{ t('admin.activity.title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('admin.activity.title') }} <small>{{ t('admin.activity.subtitle') }}</small>
-{% if active %}<a href="/admin/activity-logs" class="btn btn-default btn-sm pull-right"><i class="fa fa-times"></i> {{ t('admin.activity.filter_reset') }}</a>{% endif %}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('ui.admin.logs_group'), '/admin/activity-logs'], [t('admin.activity.title')]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions">{% if active %}<a href="/admin/activity-logs" class="btn btn-default btn-sm"><i class="fa fa-times"></i> {{ t('admin.activity.filter_reset') }}</a>{% endif %}</div>{% endblock %}
+{% block heading %}{{ t('admin.activity.title') }} <small>{{ t('admin.activity.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="row">
     <div class="col-md-3">
@@ -30,8 +32,7 @@
     </div>
     <div class="col-md-9">
         <div class="box">
-            <div class="box-header with-border">
-                {% call filter_bar('/admin/activity-logs', active, per_page) %}
+            {% call filter_bar('/admin/activity-logs', active, per_page) %}
                     {% if filters.actorType %}<input type="hidden" name="actorType" value="{{ filters.actorType }}">{% endif %}
                     {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
                     {% if filters.user %}<input type="hidden" name="user" value="{{ filters.user }}">{% endif %}
@@ -45,13 +46,12 @@
                     <a href="{{ user_clear_url }}" class="btn btn-default btn-sm" data-user-chip title="{{ t('admin.activity.filter_user_clear') }}"><i class="fa fa-user"></i> {{ user_name or filters.user }} <i class="fa fa-times"></i></a>
                     {% endif %}
                 {% endcall %}
-            </div>
             <div class="box-body no-padding">
                 {% if not entries %}
                 {{ empty_state('file-text-o', t('admin.activity.empty')) }}
                 {% else %}
                 <div class="table-responsive">
-                <table class="table table-hover activity-table" data-activity-log>
+                <table class="table table-hover" data-activity-log>
                     <thead>
                         <tr>
                             <th>{{ t('admin.activity.column_time') }}</th>

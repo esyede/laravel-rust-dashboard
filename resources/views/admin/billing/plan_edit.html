@@ -1,6 +1,8 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% set title = t('billing.admin.plan_create') if not form.id else t('billing.admin.plan_edit') %}
 {% block title %}{{ title }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.plans_title'), '/admin/billing/plans'], [title]]) }}{% endblock %}
 {% block heading %}{{ title }}{% endblock %}
 {% block content %}
 <div class="row">

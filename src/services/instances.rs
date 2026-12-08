@@ -47,7 +47,8 @@ pub fn announce() {
     if laravel::config().app.env.as_str() == "testing" || STARTED.set(()).is_err() {
         return;
     }
-    tokio::spawn(async {
+    // task::spawn carries the app context `laravel::now()` and the database need.
+    laravel::task::spawn(async {
         let name = name();
         loop {
             if let Err(error) = beat(&name).await {

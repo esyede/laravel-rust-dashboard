@@ -1,7 +1,9 @@
 {% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% block title %}{{ t('settings.profile.title') }} · {{ app_name }}{% endblock %}
-{% block heading %}{{ t('settings.profile.title') }} <small>{{ t('settings.profile.subtitle') }}</small>
-{% if features.two_factor %}<a href="/settings/two-factor" class="btn btn-default btn-sm pull-right"><i class="fa fa-shield"></i> {{ t('settings.profile.two_factor_manage') }}</a>{% endif %}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.account.label'), ''], [t('settings.profile.title')]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions">{% if features.two_factor %}<a href="/settings/two-factor" class="btn btn-default btn-sm"><i class="fa fa-shield"></i> {{ t('settings.profile.two_factor_manage') }}</a>{% endif %}</div>{% endblock %}
+{% block heading %}{{ t('settings.profile.title') }} <small>{{ t('settings.profile.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="row">
     <div class="col-md-7">
