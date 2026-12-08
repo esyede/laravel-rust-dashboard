@@ -1,14 +1,14 @@
 //! Admin magic-link login (PRD §6 admin guest block, M6-2).
 
-use laravel::auth::Authenticated;
+use laravel::auth::{Auth, Authenticated};
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use laravel::view::View;
 
 use crate::http::handlers::two_factor_challenges;
 use crate::http::middleware::resolve_locale;
-use crate::models::Admin;
-use crate::services::admin_auth::{self, SESSION_KEY};
+use crate::models::{Admin, User};
+use crate::services::admin_auth::{self, IMPERSONATOR_KEY, SESSION_KEY};
 use crate::services::settings::Settings;
 use crate::services::{activity, login_guard, mail};
 use crate::support::lang;
@@ -72,7 +72,11 @@ pub async fn confirm(Params(token): Params<String>, request: Request) -> laravel
     .into_response())
 }
 
-pub async fn consume(Params(token): Params<String>, request: Request) -> laravel::Result<Redirect> {
+pub async fn consume(
+    members: Auth<User>,
+    Params(token): Params<String>,
+    request: Request,
+) -> laravel::Result<Redirect> {
     let session = request.session()?;
     let admin = match admin_auth::consume_magic_link(&token).await? {
         Ok(admin) => admin,
@@ -85,12 +89,18 @@ pub async fn consume(Params(token): Params<String>, request: Request) -> laravel
         two_factor_challenges::start(session, "admin", admin.id);
         return Ok(Redirect::to("/login/2fa"));
     }
-    Ok(Redirect::to(sign_in(&request, &admin).await?))
+    Ok(Redirect::to(sign_in(&members, &request, &admin).await?))
 }
 
 /// Starts the admin's session beside any member's and says where to go.
-pub async fn sign_in(request: &Request, admin: &Admin) -> laravel::Result<String> {
+/// Signing in as an admin ends an impersonation in progress, so the panel
+/// never opens while acting as a member (I10).
+pub async fn sign_in(members: &Auth<User>, request: &Request, admin: &Admin) -> laravel::Result<String> {
     let session = request.session()?;
+    if session.has(IMPERSONATOR_KEY) {
+        session.forget(IMPERSONATOR_KEY);
+        members.logout().await?;
+    }
     session.regenerate()?;
     session.put(SESSION_KEY, admin.id);
     if !admin.locale.is_empty() {

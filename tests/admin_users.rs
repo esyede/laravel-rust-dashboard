@@ -346,3 +346,40 @@ async fn team_options_search_by_name(app: Application) -> laravel::Result<()> {
     app.get("/admin/teams/options").await.assert_redirect_to("/admin/login");
     Ok(())
 }
+
+#[laravel::test]
+async fn an_admin_sign_in_ends_an_impersonation(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let user = member("Viewed", "viewed@example.com").await?;
+    let started = app
+        .post(format!("/admin/users/{}/impersonate", user.id))
+        .with_session(json!({ "admin_id": admin.id }))
+        .await;
+    let (_, link) = app::services::admin_auth::request_magic_link("root@example.com")
+        .await?
+        .expect("link");
+
+    let signed_in = app
+        .post(format!("/admin/login/magic/{link}"))
+        .with_cookies_from(&started)
+        .await;
+    signed_in
+        .assert_redirect_to("/admin/dashboard")
+        .assert_session_has("admin_id", admin.id)
+        .assert_session_missing("impersonator_admin_id");
+    app.get("/dashboard")
+        .with_cookies_from(&signed_in)
+        .await
+        .assert_redirect_to("/login");
+    Ok(())
+}
+
+#[laravel::test]
+async fn gateway_settings_open_while_billing_is_off(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    app.get("/admin/features/billing/gateways/tripay")
+        .acting_as(&admin)
+        .await
+        .assert_ok();
+    Ok(())
+}

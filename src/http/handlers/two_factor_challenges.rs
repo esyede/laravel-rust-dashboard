@@ -121,7 +121,7 @@ pub async fn complete(
     }
     clear(session);
     match account {
-        Account::Admin(admin) => admin_auth::sign_in(request, &admin).await,
+        Account::Admin(admin) => admin_auth::sign_in(auth_guard, request, &admin).await,
         Account::User(user) => auth::sign_in(auth_guard, request, &user).await,
     }
 }

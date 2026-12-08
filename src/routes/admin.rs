@@ -94,11 +94,12 @@ pub fn routes(route: &mut Router) {
                     payment_channel_toggles::update,
                 );
                 route.delete("/admin/billing/channels/{channel}", payment_channels::destroy);
-                route.get("/admin/features/billing/gateways/{gateway}", gateway_settings::show);
-                route.patch("/admin/features/billing/gateways/{gateway}", gateway_settings::update);
-                route.post("/admin/features/billing/gateways/{gateway}", gateway_settings::update);
-                route.post("/admin/features/billing/gateways/{gateway}/test", gateway_tests::store);
             });
+            // Gateways are set up before billing is switched on.
+            route.get("/admin/features/billing/gateways/{gateway}", gateway_settings::show);
+            route.patch("/admin/features/billing/gateways/{gateway}", gateway_settings::update);
+            route.post("/admin/features/billing/gateways/{gateway}", gateway_settings::update);
+            route.post("/admin/features/billing/gateways/{gateway}/test", gateway_tests::store);
             route.get("/admin/teams", teams::index);
             route.get("/admin/teams/options", team_options::index);
             route.get("/admin/teams/{team}", teams::show);

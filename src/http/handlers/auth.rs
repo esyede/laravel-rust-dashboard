@@ -134,7 +134,7 @@ pub async fn consume(
         .await?
         .is_some_and(|t| t.purpose == auth::PURPOSE_EMAIL_CHANGE)
     {
-        return change_email(&auth_guard, session, &token).await;
+        return change_email(&auth_guard, &request, &token).await;
     }
     let signup_enabled = Settings::load().await?.bool("auth.signup_enabled");
     let (user, _is_new) = match auth::consume_magic_link(&token, signup_enabled).await? {
@@ -156,6 +156,8 @@ pub async fn consume(
 /// Starts the member's session and says where to go next.
 pub async fn sign_in(auth_guard: &Auth<User>, request: &Request, user: &User) -> laravel::Result<String> {
     let session = request.session()?;
+    // A fresh member login is never an impersonation (stale state).
+    session.forget(admin_auth::IMPERSONATOR_KEY);
     auth_guard.login(user).await?;
     session.put("locale", &user.locale);
     if Settings::load().await?.feature("devices")
@@ -200,7 +202,12 @@ pub async fn logout(auth_guard: Auth<User>, request: Request) -> laravel::Result
     Ok(Redirect::to("/login"))
 }
 
-async fn change_email(auth_guard: &Auth<User>, session: &Session, token: &str) -> laravel::Result<Redirect> {
+async fn change_email(auth_guard: &Auth<User>, request: &Request, token: &str) -> laravel::Result<Redirect> {
+    let session = request.session()?;
+    if session.has(admin_auth::IMPERSONATOR_KEY) {
+        session.flash("flash.error", "auth.email_change.impersonating");
+        return Ok(Redirect::to("/settings/profile"));
+    }
     let (user, previous) = match auth::consume_email_change(token, auth_guard.id().await?).await? {
         Ok(changed) => changed,
         Err(error) => {
@@ -222,6 +229,8 @@ async fn change_email(auth_guard: &Auth<User>, session: &Session, token: &str) -
         Some(url),
     )
     .await;
+    // Only the session that confirmed the change keeps the new address.
+    devices::revoke_others(&user, devices::current(request)).await?;
     session.flash("flash.success", "auth.email_change.changed");
     Ok(Redirect::to("/settings/profile"))
 }

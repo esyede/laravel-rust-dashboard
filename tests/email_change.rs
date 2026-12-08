@@ -102,3 +102,40 @@ async fn a_taken_address_is_refused(app: Application) -> laravel::Result<()> {
     app.assert_database_empty("auth_tokens").await;
     Ok(())
 }
+
+#[laravel::test]
+async fn confirming_signs_out_other_devices(app: Application) -> laravel::Result<()> {
+    let user = member("old@example.com").await?;
+    let login = signed_in(&app, "old@example.com").await?;
+    let other = signed_in(&app, "old@example.com").await?;
+    let raw = auth::request_email_change(&user, "new@example.com").await?;
+
+    app.post(format!("/login/magic/{raw}"))
+        .with_cookies_from(&login)
+        .await
+        .assert_session_has("flash.success", "auth.email_change.changed");
+    app.get("/settings/profile")
+        .with_cookies_from(&other)
+        .await
+        .assert_redirect_to("/login");
+    Ok(())
+}
+
+#[laravel::test]
+async fn requests_share_the_login_link_limits(app: Application) -> laravel::Result<()> {
+    let user = member("old@example.com").await?;
+    mail::fake();
+    for _ in 0..5 {
+        app.post("/settings/email")
+            .acting_as(&user)
+            .form([("email", "new@example.com")])
+            .await
+            .assert_redirect();
+    }
+    app.post("/settings/email")
+        .acting_as(&user)
+        .form([("email", "new@example.com")])
+        .await
+        .assert_status(429);
+    Ok(())
+}

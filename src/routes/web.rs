@@ -97,6 +97,8 @@ pub fn routes(route: &mut Router) {
             route.post("/settings/email", email_changes::store).middleware((
                 feature("email_change"),
                 not_impersonating("/settings/profile", "auth.email_change.impersonating"),
+                // The 2FA code it may ask for is capped per session too.
+                throttle_two_factor,
             ));
             route
                 .delete("/settings/profile", profile::destroy)
