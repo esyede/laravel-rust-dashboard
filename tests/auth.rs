@@ -281,3 +281,11 @@ async fn the_admin_login_has_no_honeypot(app: Application) {
     app.get("/admin/login").await.assert_ok().assert_dont_see("login-trap");
     app.get("/login").await.assert_ok().assert_see("login-trap");
 }
+
+#[laravel::test]
+async fn the_locale_switch_never_leaves_the_site(app: Application) {
+    app.get("/locale/en")
+        .header("Referer", "https://evil.example/phish")
+        .await
+        .assert_redirect_to("/");
+}
