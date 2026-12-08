@@ -126,6 +126,10 @@ pub fn admin(path: &str, features: &HashMap<&str, bool>) -> Vec<NavGroup> {
             label: "ui.admin.logs_group",
             items: logs,
         },
+        NavGroup {
+            label: "ui.admin.system",
+            items: vec![item(path, "/admin/settings", "ui.admin.settings", "cogs")],
+        },
     ]
 }
 

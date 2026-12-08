@@ -3,6 +3,16 @@
 {% block title %}{{ t('admin.dashboard.title') }} · {{ app_name }}{% endblock %}
 {% block heading %}{{ t('admin.dashboard.title') }} <small>{{ t('admin.dashboard.welcome', name=display_name) }}</small>{% endblock %}
 {% block content %}
+<div class="box box-solid" data-status-strip>
+    <div class="box-body">
+        <strong style="margin-right:12px">{{ t('admin.dashboard.status_title') }}</strong>
+        <span class="label label-{{ 'danger' if status.maintenance else 'success' }}" data-status-maintenance="{{ status.maintenance }}">{{ t('admin.dashboard.status_maintenance') }}: {{ t('admin.dashboard.status_on') if status.maintenance else t('admin.dashboard.status_off') }}</span>
+        <span class="label label-{{ 'success' if status.signup else 'warning' }}" data-status-signup="{{ status.signup }}">{{ t('admin.dashboard.status_signup') }}: {{ t('admin.dashboard.status_open') if status.signup else t('admin.dashboard.status_closed') }}</span>
+        {% if features.log_viewer %}<a href="/admin/logs" class="label label-default">{{ t('admin.dashboard.status_logs', size=status.log_size|filesize) }}</a>{% else %}<span class="label label-default">{{ t('admin.dashboard.status_logs', size=status.log_size|filesize) }}</span>{% endif %}
+        <span class="label label-default">{{ t('admin.dashboard.status_version', version=status.version) }}</span>
+        <a href="/admin/settings" class="pull-right">{{ t('ui.admin.settings') }} <i class="fa fa-angle-right"></i></a>
+    </div>
+</div>
 <div class="row row-equal" data-admin-dashboard>
     <div class="col-lg-3 col-sm-6">
         <div class="small-box bg-aqua" data-kpi="total_users" data-new-users="{{ new_users }}" data-new-users-delta="{{ 'null' if new_users_delta is none else new_users_delta }}">

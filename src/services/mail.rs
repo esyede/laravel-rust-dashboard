@@ -5,6 +5,8 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use crate::services::settings::Settings;
+
 use laravel::mail::{self, Message};
 use laravel::prelude::*;
 use regex::Regex;
@@ -79,9 +81,9 @@ fn html_escape(s: &str) -> String {
 }
 
 /// Renders the subject and the full HTML (layout included).
-pub fn render(key: &str, locale: &str, data: &[(&str, String)]) -> laravel::Result<(String, String)> {
+pub fn render(key: &str, locale: &str, app_name: &str, data: &[(&str, String)]) -> laravel::Result<(String, String)> {
     let mut data: HashMap<&str, String> = data.iter().cloned().collect();
-    let app_name = laravel::config().app.name.clone();
+    let app_name = app_name.to_string();
     data.entry("app").or_insert_with(|| app_name.clone());
     let (subject, body) = read_template(key, locale)?;
     let subject = fill(key, &subject, &data, false);
@@ -97,7 +99,8 @@ pub fn render(key: &str, locale: &str, data: &[(&str, String)]) -> laravel::Resu
 
 /// Renders now (template errors fail fast) and queues the delivery.
 pub async fn send(key: &str, locale: &str, to: &str, data: &[(&str, String)]) -> laravel::Result<()> {
-    let (subject, html) = render(key, locale, data)?;
+    let app_name = Settings::load().await?.string("app.name");
+    let (subject, html) = render(key, locale, &app_name, data)?;
     mail::to(to).queue(Message::new().subject(subject).html(html)).await?;
     Ok(())
 }

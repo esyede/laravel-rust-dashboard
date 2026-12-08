@@ -56,7 +56,7 @@ pub async fn confirm(Params(token): Params<String>, request: Request) -> laravel
         request.session()?.flash("flash.error", "admin.invalid_link");
         return Ok(Redirect::to("/admin/login").into_response());
     };
-    let locale = resolve_locale(&request);
+    let locale = resolve_locale(&request).await;
     let key = |name: &str| format!("auth.magic_confirm.{name}");
     Ok(view(
         "auth.magic_confirm",

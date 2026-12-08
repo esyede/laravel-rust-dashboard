@@ -139,11 +139,13 @@
                     <button type="button" data-set-pref="density:default">{{ t('ui.prefs.comfortable') }}</button>
                     <button type="button" data-set-pref="density:compact">{{ t('ui.prefs.compact') }}</button>
                 </div>
+{% if not locale_locked %}
                 <h3 class="control-sidebar-heading">{{ t('ui.prefs.language') }}</h3>
                 <div class="btn-group btn-group-justified" role="group" aria-label="{{ t('ui.prefs.language') }}">
                     <a href="/locale/en" class="btn btn-default btn-sm{% if locale == 'en' %} active{% endif %}" hx-boost="false">English</a>
                     <a href="/locale/id" class="btn btn-default btn-sm{% if locale == 'id' %} active{% endif %}" hx-boost="false">Indonesia</a>
                 </div>
+                {% endif %}
             </div>
         </div>
     </aside>

@@ -74,7 +74,7 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
     let link = laravel::url::to(&format!("/login/magic/{raw}"));
     let locale = match User::first_where(User::email.eq(&form.email)).await? {
         Some(user) => user.locale,
-        None => session_locale(&session),
+        None => session_locale(&session).await,
     };
     if let Err(error) = mail::send("auth.magic_link", &locale, &form.email, &[("link", link)]).await {
         tracing::error!(%error, "magic link mail failed");
@@ -85,7 +85,7 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
 /// GET opens a confirmation page: mail scanners that prefetch links never
 /// use the token; only the button (a POST with CSRF) does.
 pub async fn confirm(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
-    let locale = resolve_locale(&request);
+    let locale = resolve_locale(&request).await;
     let Some(preview) = auth::preview(&token).await? else {
         request.session()?.flash("flash.error", "auth.invalid_link");
         return Ok(Redirect::to("/login").into_response());

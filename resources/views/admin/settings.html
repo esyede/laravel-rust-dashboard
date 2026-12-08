@@ -1,0 +1,101 @@
+{% extends "layouts.app" %}
+{% macro text_field(field, label, type="text", hint=none) %}
+<div class="form-group{% if error(field) %} has-error{% endif %}">
+    <label for="{{ field }}">{{ label }}</label>
+    <input type="{{ type }}" id="{{ field }}" name="{{ field }}" class="form-control" value="{{ old(field, values[field]) }}" maxlength="255">
+    {% if error(field) %}<p class="help-block">{{ t(error(field)) }}</p>{% elif hint %}<p class="help-block">{{ hint }}</p>{% endif %}
+</div>
+{% endmacro %}
+{% macro switch(field, label, hint=none) %}
+<div class="checkbox{% if error(field) %} has-error{% endif %}">
+    <label><input type="checkbox" name="{{ field }}" value="true"{% if values[field] == 'true' %} checked{% endif %} data-setting="{{ field }}"> <strong>{{ label }}</strong></label>
+    {% if hint %}<p class="help-block">{{ hint }}</p>{% endif %}
+</div>
+{% endmacro %}
+{% block title %}{{ t('admin.settings.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('admin.settings.title') }} <small>{{ t('admin.settings.subtitle') }}</small>{% endblock %}
+{% block content %}
+<form method="post" action="/admin/settings" data-settings-form>
+    {{ csrf_field() }}
+    <input type="hidden" name="_method" value="PATCH">
+    <div class="row">
+        <div class="col-lg-6">
+            <div class="box box-primary">
+                <div class="box-header with-border">
+                    <h3 class="box-title">{{ t('admin.settings.group_app') }}</h3>
+                    <p class="text-muted" style="margin:4px 0 0">{{ t('admin.settings.group_app_desc') }}</p>
+                </div>
+                <div class="box-body">
+                    {{ text_field('name', t('admin.settings.field_name')) }}
+                    {{ text_field('support_email', t('admin.settings.field_support_email'), type="email") }}
+                    <div class="form-group{% if error('default_locale') %} has-error{% endif %}">
+                        <label for="default_locale">{{ t('admin.settings.field_default_locale') }}</label>
+                        <select id="default_locale" name="default_locale" class="form-control">
+                            {% for code in locales %}<option value="{{ code }}"{% if old('default_locale', values.default_locale) == code %} selected{% endif %}>{{ t('app.locale.' ~ code) }}</option>{% endfor %}
+                        </select>
+                        {% if error('default_locale') %}<p class="help-block">{{ t(error('default_locale')) }}</p>{% endif %}
+                    </div>
+                    {{ switch('lock_locale', t('admin.settings.field_lock_locale'), t('admin.settings.field_lock_locale_hint')) }}
+                    <div class="form-group{% if error('timezone') %} has-error{% endif %}">
+                        <label for="timezone">{{ t('admin.settings.field_timezone') }}</label>
+                        <select id="timezone" name="timezone" class="form-control">
+                            {% for zone in timezones %}<option value="{{ zone }}"{% if old('timezone', values.timezone) == zone %} selected{% endif %}>{{ zone }}</option>{% endfor %}
+                        </select>
+                        <p class="help-block">{% if error('timezone') %}{{ t(error('timezone')) }}{% else %}{{ t('admin.settings.field_timezone_hint') }}{% endif %}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="box">
+                <div class="box-header with-border">
+                    <h3 class="box-title">{{ t('admin.settings.group_access') }}</h3>
+                    <p class="text-muted" style="margin:4px 0 0">{{ t('admin.settings.group_access_desc') }}</p>
+                </div>
+                <div class="box-body">{{ switch('signup_enabled', t('admin.settings.field_signup_enabled'), t('admin.settings.field_signup_enabled_hint')) }}</div>
+            </div>
+            <div class="box box-warning">
+                <div class="box-header with-border">
+                    <h3 class="box-title">{{ t('admin.settings.group_maintenance') }}</h3>
+                    <p class="text-muted" style="margin:4px 0 0">{{ t('admin.settings.group_maintenance_desc') }}</p>
+                </div>
+                <div class="box-body">{{ switch('maintenance', t('admin.settings.field_maintenance'), t('admin.settings.field_maintenance_hint')) }}</div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="box">
+                <div class="box-header with-border">
+                    <h3 class="box-title">{{ t('admin.settings.group_security') }}</h3>
+                    <p class="text-muted" style="margin:4px 0 0">{{ t('admin.settings.group_security_desc') }}</p>
+                </div>
+                <div class="box-body">
+                    {{ switch('two_factor_enabled', t('admin.settings.field_two_factor_enabled'), t('admin.settings.field_two_factor_enabled_hint')) }}
+                    {{ switch('require_admin_2fa', t('admin.settings.field_require_admin_2fa'), t('admin.settings.field_require_admin_2fa_hint')) }}
+                    {{ switch('passkey_enabled', t('admin.settings.field_passkey_enabled'), t('admin.settings.field_passkey_enabled_hint')) }}
+                </div>
+            </div>
+            <div class="box">
+                <div class="box-header with-border">
+                    <h3 class="box-title">{{ t('admin.settings.group_login_guard') }}</h3>
+                    <p class="text-muted" style="margin:4px 0 0">{{ t('admin.settings.group_login_guard_desc') }}</p>
+                </div>
+                <div class="box-body">
+                    {% for limit in limits %}
+                    {% set field = limit.field %}
+                    <div class="form-group{% if error(field) %} has-error{% endif %}">
+                        <label for="{{ field }}">{{ t('ui.settings_fields.' ~ field ~ '.label') }}</label>
+                        <input type="number" id="{{ field }}" name="{{ field }}" class="form-control" value="{{ old(field, values[field]) }}" min="{{ limit.min }}" max="{{ limit.max }}" required>
+                        <p class="help-block">{% if error(field) %}{{ t(error(field), min=limit.min, max=limit.max) }}{% else %}{{ t('ui.settings_fields.' ~ field ~ '.help') }}{% endif %}</p>
+                    </div>
+                    {% endfor %}
+                    {{ switch('login_check_mx', t('ui.settings_fields.login_check_mx.label'), t('ui.settings_fields.login_check_mx.help')) }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="box box-solid">
+        <div class="box-body">
+            <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('admin.settings.save') }}</button>
+            <span class="text-muted" style="margin-left:8px">{{ t('admin.settings.save_hint') }}</span>
+        </div>
+    </div>
+</form>
+{% endblock %}

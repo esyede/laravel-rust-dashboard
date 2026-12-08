@@ -12,8 +12,8 @@
     <p class="text-center text-muted" style="margin-top:16px">
         <small>
             <a href="/terms">{{ t('ui.footer.terms') }}</a> · <a href="/privacy">{{ t('ui.footer.privacy') }}</a>
-            ·
-            {% if locale == "id" %}<a href="/locale/en" hx-boost="false">English</a>{% else %}<a href="/locale/id" hx-boost="false">Indonesia</a>{% endif %}
+            {% if not locale_locked %}·
+            {% if locale == "id" %}<a href="/locale/en" hx-boost="false">English</a>{% else %}<a href="/locale/id" hx-boost="false">Indonesia</a>{% endif %}{% endif %}
         </small>
     </p>
 </main>

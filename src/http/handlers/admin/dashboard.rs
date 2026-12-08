@@ -7,8 +7,8 @@ use laravel::time::{Timestamp, ToSpan};
 use serde::Serialize;
 
 use crate::models::{ActivityLog, Admin, Team, User};
-use crate::services::activity;
 use crate::services::settings::Settings;
+use crate::services::{activity, log_files};
 use crate::support::timezones;
 
 const CHART_DAYS: i64 = 30;
@@ -49,6 +49,13 @@ pub async fn show(Authenticated(admin): Authenticated<Admin>) -> laravel::Result
     )
     .await?;
     let top_teams = top_teams().await?;
+    let settings = Settings::load().await?;
+    let status = serde_json::json!({
+        "maintenance": settings.bool("app.maintenance"),
+        "signup": settings.bool("auth.signup_enabled"),
+        "log_size": log_files::total_size(),
+        "version": env!("CARGO_PKG_VERSION"),
+    });
 
     Ok(view(
         "admin.dashboard",
@@ -64,6 +71,7 @@ pub async fn show(Authenticated(admin): Authenticated<Admin>) -> laravel::Result
             recent_signups,
             recent_activity,
             top_teams,
+            status,
         },
     )
     .into_response())

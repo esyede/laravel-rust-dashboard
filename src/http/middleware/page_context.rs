@@ -2,7 +2,6 @@ use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
 use super::current_admin;
-use crate::config::site::Site;
 use crate::models::{Admin, Notification, User};
 use crate::services::admin_auth;
 use crate::services::settings::Settings;
@@ -22,18 +21,20 @@ pub async fn share_page(request: Request, next: Next) -> Response {
     } else {
         request.user::<User>().await.ok().flatten()
     };
-    let locale = match &user {
-        Some(user) => lang::normalize(&user.locale).to_string(),
-        None => resolve_locale(&request),
-    };
     let settings = Settings::load().await.unwrap_or_else(|error| {
         tracing::error!(%error, "settings could not be loaded; using defaults");
         Settings::default()
     });
+    let locale = match (settings.locked_locale(), &user) {
+        (Some(locked), _) => locked,
+        (None, Some(user)) => lang::normalize(&user.locale).to_string(),
+        (None, None) => resolve_locale(&request).await,
+    };
     let features = settings.features();
 
     laravel::view::share("locale", &locale);
-    laravel::view::share("app_name", laravel::config().app.name.clone());
+    laravel::view::share("app_name", settings.string("app.name"));
+    laravel::view::share("locale_locked", settings.bool("app.lock_locale"));
     laravel::view::share("path", &path);
     laravel::view::share("features", &features);
 
@@ -130,21 +131,26 @@ async fn latest_notifications(user_id: u64) -> Vec<Notification> {
         .unwrap_or_default()
 }
 
-/// Session choice (set by `/locale/{locale}` or at login), else `APP_LOCALE`.
-pub fn resolve_locale(request: &Request) -> String {
+/// The locked locale, else the session's choice (set by `/locale/{locale}`
+/// or at login), else the default locale setting.
+pub async fn resolve_locale(request: &Request) -> String {
     match request.session() {
-        Ok(session) => session_locale(session),
-        Err(_) => default_locale(),
+        Ok(session) => session_locale(session).await,
+        Err(_) => default_locale().await,
     }
 }
 
-pub fn session_locale(session: &Session) -> String {
+pub async fn session_locale(session: &Session) -> String {
+    let settings = Settings::load().await.unwrap_or_default();
+    if let Some(locked) = settings.locked_locale() {
+        return locked;
+    }
     match session.get::<String>("locale") {
         Some(chosen) => lang::normalize(&chosen).to_string(),
-        None => default_locale(),
+        None => settings.default_locale(),
     }
 }
 
-fn default_locale() -> String {
-    lang::normalize(&laravel::config().section::<Site>().locale).to_string()
+async fn default_locale() -> String {
+    Settings::load().await.unwrap_or_default().default_locale()
 }

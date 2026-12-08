@@ -5,8 +5,8 @@ use laravel::view::{Html, View};
 
 use crate::http::middleware::resolve_locale;
 
-fn page(request: &Request, name: &str, title_key: &str) -> laravel::Result<View> {
-    let locale = resolve_locale(request);
+async fn page(request: &Request, name: &str, title_key: &str) -> laravel::Result<View> {
+    let locale = resolve_locale(request).await;
     let file = |locale: &str| {
         laravel::config()
             .app
@@ -17,9 +17,9 @@ fn page(request: &Request, name: &str, title_key: &str) -> laravel::Result<View>
 }
 
 pub async fn terms(request: Request) -> laravel::Result<View> {
-    page(&request, "terms", "ui.footer.terms")
+    page(&request, "terms", "ui.footer.terms").await
 }
 
 pub async fn privacy(request: Request) -> laravel::Result<View> {
-    page(&request, "privacy", "ui.footer.privacy")
+    page(&request, "privacy", "ui.footer.privacy").await
 }
