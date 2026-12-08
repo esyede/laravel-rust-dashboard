@@ -74,3 +74,37 @@
     <ul class="dropdown-menu dropdown-menu-right">{{ caller() }}</ul>
 </div>
 {% endmacro %}
+
+{# The timezone select with a live "now" in the chosen zone and a shortcut
+   to the browser's own zone (daterange.js zoneField; Go `ZoneSelect`).
+   follow_label adds a first "same as the app" option (stored as ""). #}
+{% macro zone_select(name, value, app_zone, follow_label='') %}
+<div x-data="zoneField" data-app-zone="{{ app_zone }}">
+    <select id="{{ name }}" name="{{ name }}" class="form-control" x-ref="select">
+        {% if follow_label %}<option value=""{% if not value %} selected{% endif %}>{{ follow_label }}</option>{% endif %}
+        {% for zone in timezone_names() %}<option value="{{ zone }}"{% if zone == value %} selected{% endif %}>{{ zone }} ({{ zone|zone_offset }})</option>{% endfor %}
+    </select>
+    <p class="help-block zone-field" x-cloak x-show="now || device">
+        <span x-show="now"><i class="fa fa-clock-o" aria-hidden="true"></i> {{ t('ui.timezone.now') }} <span class="text-mono" x-text="now"></span></span>
+        <button type="button" class="btn btn-link btn-xs" x-show="device" x-on:click="use()" title="{{ t('ui.timezone.detect_hint') }}">
+            <i class="fa fa-globe" aria-hidden="true"></i> <span x-text='{{ t('ui.timezone.detect')|tojson }}.replace(":zone", device)'></span>
+        </button>
+    </p>
+</div>
+{% endmacro %}
+
+{# The language select, or a hidden field while the site is locked to one
+   language (Go `LocaleField`). #}
+{% macro locale_field(name, label, value, error_key='') %}
+{% if locale_locked %}
+<input type="hidden" name="{{ name }}" value="{{ value or locale }}">
+{% else %}
+<div class="form-group{% if error_key %} has-error{% endif %}">
+    <label class="control-label" for="{{ name }}">{{ label }}</label>
+    <select id="{{ name }}" name="{{ name }}" class="form-control">
+        {% for code in ['en', 'id'] %}<option value="{{ code }}"{% if code == value %} selected{% endif %}>{{ t('app.locale.' ~ code) }}</option>{% endfor %}
+    </select>
+    {% if error_key %}<p class="help-block">{{ t(error_key) }}</p>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}

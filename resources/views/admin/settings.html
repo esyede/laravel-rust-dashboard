@@ -1,6 +1,7 @@
 {% extends "layouts.app" %}
 {% from "components.breadcrumb" import breadcrumb %}
 {% from "components.setting_inputs" import setting_inputs %}
+{% from "components.inputs" import zone_select %}
 {% macro text_field(field, label, type="text", hint=none) %}
 <div class="form-group{% if error(field) %} has-error{% endif %}">
     <label for="{{ field }}">{{ label }}</label>
@@ -40,9 +41,7 @@
                     {{ switch('lock_locale', t('admin.settings.field_lock_locale'), t('admin.settings.field_lock_locale_hint')) }}
                     <div class="form-group{% if error('timezone') %} has-error{% endif %}">
                         <label for="timezone">{{ t('admin.settings.field_timezone') }}</label>
-                        <select id="timezone" name="timezone" class="form-control">
-                            {% for zone in timezones %}<option value="{{ zone }}"{% if old('timezone', values.timezone) == zone %} selected{% endif %}>{{ zone }}</option>{% endfor %}
-                        </select>
+                        {{ zone_select('timezone', old('timezone', values.timezone), values.timezone) }}
                         <p class="help-block">{% if error('timezone') %}{{ t(error('timezone')) }}{% else %}{{ t('admin.settings.field_timezone_hint') }}{% endif %}</p>
                     </div>
                 </div>

@@ -1,4 +1,5 @@
 {% extends "layouts.guest" %}
+{% from "components.inputs" import locale_field %}
 {% block title %}{{ t('auth.onboarding.title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <p class="login-box-msg">
@@ -13,13 +14,7 @@
         <input id="name" name="name" class="form-control" maxlength="255" value="{{ old('name', '') }}" required autofocus>
         {% if error('name') %}<p class="help-block">{{ t(error('name')) }}</p>{% endif %}
     </div>
-    <div class="form-group">
-        <label for="locale">{{ t('app.locale.label') }}</label>
-        <select id="locale" name="locale" class="form-control">
-            <option value="en"{% if user_locale == 'en' %} selected{% endif %}>English</option>
-            <option value="id"{% if user_locale == 'id' %} selected{% endif %}>Bahasa Indonesia</option>
-        </select>
-    </div>
+    {{ locale_field('locale', t('app.locale.label'), user_locale) }}
     <div class="form-group{% if error('terms') %} has-error{% endif %}">
         <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400">
             <input type="checkbox" name="terms" value="1" required>

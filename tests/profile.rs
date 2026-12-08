@@ -69,3 +69,23 @@ async fn an_htmx_save_navigates_with_hx_location(app: Application) -> laravel::R
         .assert_session_has("flash.success", "settings.profile.updated");
     Ok(())
 }
+
+#[laravel::test]
+async fn the_zone_select_shows_offsets_and_a_locked_locale_hides_the_language(app: Application) -> laravel::Result<()> {
+    let user = member().await?;
+    app.get("/settings/profile")
+        .acting_as(&user)
+        .await
+        .assert_see(r#"x-data="zoneField""#)
+        .assert_see("Asia/Jakarta (UTC+07:00)")
+        .assert_see(r#"<select id="locale""#);
+    app::services::settings::update(&[("app.lock_locale".into(), "true".into())])
+        .await?
+        .ok();
+    app.get("/settings/profile")
+        .acting_as(&user)
+        .await
+        .assert_dont_see(r#"<select id="locale""#)
+        .assert_see(r#"type="hidden" name="locale""#);
+    Ok(())
+}

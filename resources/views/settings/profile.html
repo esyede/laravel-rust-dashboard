@@ -1,5 +1,6 @@
 {% extends "layouts.app" %}
 {% from "components.breadcrumb" import breadcrumb %}
+{% from "components.inputs" import zone_select, locale_field %}
 {% block title %}{{ t('settings.profile.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.account.label'), ''], [t('settings.profile.title')]]) }}{% endblock %}
 {% block actions %}<div class="content-header-actions">{% if features.two_factor %}<a href="/settings/two-factor" class="btn btn-default btn-sm"><i class="fa fa-shield"></i> {{ t('settings.profile.two_factor_manage') }}</a>{% endif %}</div>{% endblock %}
@@ -22,23 +23,14 @@
                             </div>
                         </div>
                         <div class="col-sm-5">
-                            <div class="form-group">
-                                <label class="control-label" for="locale">{{ t('settings.profile.locale') }}</label>
-                                <select id="locale" name="locale" class="form-control">
-                                    <option value="en"{% if user_locale == 'en' %} selected{% endif %}>English</option>
-                                    <option value="id"{% if user_locale == 'id' %} selected{% endif %}>Bahasa Indonesia</option>
-                                </select>
-                            </div>
+                            {{ locale_field('locale', t('settings.profile.locale'), old('locale', user_locale), error('locale')) }}
                         </div>
                     </div>
                     <div class="row">
                         <div class="col-sm-7">
                             <div class="form-group{% if error('timezone') %} has-error{% endif %}">
                                 <label class="control-label" for="timezone">{{ t('settings.profile.timezone') }}</label>
-                                <select id="timezone" name="timezone" class="form-control">
-                                    <option value="">{{ t('settings.profile.timezone_follow', zone=app_zone) }}</option>
-                                    {% for zone in timezones %}<option value="{{ zone }}"{% if zone == timezone %} selected{% endif %}>{{ zone }}</option>{% endfor %}
-                                </select>
+                                {{ zone_select('timezone', old('timezone', timezone), app_zone, t('settings.profile.timezone_follow', zone=app_zone ~ ' (' ~ app_zone|zone_offset ~ ')')) }}
                                 <p class="help-block">{% if error('timezone') %}{{ t(error('timezone')) }}{% else %}{{ t('settings.profile.timezone_help') }}{% endif %}</p>
                             </div>
                         </div>

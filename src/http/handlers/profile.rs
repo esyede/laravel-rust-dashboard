@@ -9,7 +9,7 @@ use laravel::validation::invalid;
 use crate::models::User;
 use crate::services::settings::Settings;
 use crate::services::{accounts, activity, admin_auth, mail};
-use crate::support::timezones::TIMEZONES;
+use crate::support::timezones::{self, TIMEZONES};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -23,7 +23,7 @@ pub struct UpdateProfile {
 }
 
 pub async fn edit(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
-    let app_zone = Settings::load().await?.string("app.display_timezone");
+    let app_zone = timezones::display_zone("", &Settings::load().await?.string("app.display_timezone"));
     Ok(view(
         "settings.profile",
         data! {
