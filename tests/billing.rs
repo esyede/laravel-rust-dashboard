@@ -151,6 +151,35 @@ async fn only_the_owner_manages_billing(app: Application) -> laravel::Result<()>
         .acting_as(&stranger)
         .await
         .assert_forbidden();
+
+    // A member who is not the owner sees the page refused, and an action
+    // explained.
+    let mut member = create!(User {
+        name: "Mo",
+        email: "mo@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    create!(app::models::TeamUser {
+        team_id: team.id,
+        user_id: member.id,
+        role: "admin"
+    })
+    .await?;
+    laravel::model::update!(member {
+        current_team_id: team.id
+    })
+    .await?;
+    app.get(format!("/teams/{}/billing", team.id))
+        .acting_as(&member)
+        .await
+        .assert_forbidden();
+    app.post(format!("/teams/{}/billing/cancel", team.id))
+        .acting_as(&member)
+        .await
+        .assert_redirect_to(format!("/teams/{}/billing", team.id))
+        .assert_session_has("flash.error", "billing.errors.forbidden");
     Ok(())
 }
 

@@ -1,7 +1,9 @@
 {% extends "layouts.app" %}
 {% from "components.lists" import filter_bar, filter_select, pager as list_pager, empty_state %}
 {% from "components.billing" import state_label, invoice_table %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% block title %}{{ t('billing.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('billing.title')]]) }}{% endblock %}
 {% block heading %}{{ t('billing.title') }} <small>{{ t('billing.subtitle') }}</small>{% endblock %}
 {% block content %}
 {% set s = current %}

@@ -67,6 +67,20 @@ pub async fn show(
     .into_response())
 }
 
+/// For an action: the member's team when they own it; another member is
+/// told only the owner manages billing and sent back (Go: the service's
+/// `billing.errors.forbidden`); a stranger gets 403.
+pub async fn owned_for_action(user: &User, team_id: u64, request: &Request) -> laravel::Result<Result<Team, Response>> {
+    match team::membership(user, team_id).await? {
+        Some((team, _)) if team.owner_id == user.id => Ok(Ok(team)),
+        Some((team, _)) => {
+            request.session()?.flash("flash.error", "billing.errors.forbidden");
+            Ok(Err(Redirect::to(billing_path(&team)).into_response()))
+        }
+        None => laravel::abort!(403),
+    }
+}
+
 /// The member's team when they own it; others get 403.
 pub async fn owned_team(user: &User, team_id: u64) -> laravel::Result<Team> {
     match team::membership(user, team_id).await? {

@@ -3,7 +3,7 @@
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
 
-use super::billing::{billing_path, flash_error, owned_team};
+use super::billing::{billing_path, flash_error, owned_for_action};
 use super::invoices::find;
 use crate::models::User;
 use crate::services::billing;
@@ -13,7 +13,10 @@ pub async fn store(
     Params((team_id, invoice_id)): Params<(u64, u64)>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let team = owned_team(&user, team_id).await?;
+    let team = match owned_for_action(&user, team_id, &request).await? {
+        Ok(team) => team,
+        Err(refused) => return Ok(refused),
+    };
     let invoice = find(&team, invoice_id).await?;
     if let Err(error) = billing::cancel_invoice(&user, &team, &invoice).await? {
         flash_error(&request, error)?;

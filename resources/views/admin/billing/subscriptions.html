@@ -1,4 +1,5 @@
 {% extends "layouts.app" %}
+{% from "components.time" import when %}
 {% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, pager as list_pager, empty_state %}
 {% from "components.billing" import state_label %}
@@ -31,7 +32,7 @@
                         <td><a href="/admin/teams/{{ row.team_id }}">{{ row.team }}</a></td>
                         <td>{{ row.plan }} <small class="text-muted">· {{ t('billing.periods.' ~ row.period) }}</small></td>
                         <td>{{ state_label(row.state) }}{% if row.cancel %} <small class="text-muted"> {{ t('billing.admin.not_renewing') }}</small>{% endif %}</td>
-                        <td class="hidden-xs text-mono">{{ row.ends_at|date('%d-%m-%Y', tz=tz) if row.ends_at else '—' }}</td>
+                        <td class="hidden-xs text-mono">{% if row.ends_at %}{{ when(row.ends_at, tz, '%d-%m-%Y') }}{% else %}—{% endif %}</td>
                         <td style="white-space:nowrap" x-data>
                             <button type="button" class="btn btn-success btn-xs" x-on:click='$dispatch("grant-plan", {{ {"team": row.team_id, "name": row.team}|tojson }})'>{{ t('billing.admin.grant') }}</button>
                             {% if row.state != 'free' %}

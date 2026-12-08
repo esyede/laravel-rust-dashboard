@@ -5,7 +5,7 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
-use super::billing::{billing_path, flash_error, log, owned_team};
+use super::billing::{billing_path, flash_error, log, owned_for_action};
 use crate::models::User;
 use crate::services::billing;
 
@@ -22,7 +22,10 @@ pub async fn store(
     input: ValidRequest<Choice>,
 ) -> laravel::Result<Response> {
     let (choice, request) = input.into_parts();
-    let team = owned_team(&user, team_id).await?;
+    let team = match owned_for_action(&user, team_id, &request).await? {
+        Ok(team) => team,
+        Err(refused) => return Ok(refused),
+    };
     let plan = choice.plan.and_then(|plan| plan.parse().ok()).unwrap_or(0);
     let period = choice.period.unwrap_or_default();
     Ok(match billing::checkout(&user, &team, plan, &period).await? {

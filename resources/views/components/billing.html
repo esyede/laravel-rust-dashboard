@@ -1,3 +1,4 @@
+{% from "components.time" import when %}
 {# Billing pieces shared by the member and admin pages (Go views/billing.templ). #}
 
 {% macro state_label(state) %}<span class="label {{ {'active': 'label-success', 'trialing': 'label-info', 'grace': 'label-warning'}[state] or 'label-default' }}">{{ t('billing.states.' ~ state) }}</span>{% endmacro %}
@@ -25,7 +26,7 @@
                 <td>{{ row.plan_name }} <small class="text-muted">· {{ t('billing.periods.' ~ row.period) }}</small></td>
                 <td class="text-right text-mono">{{ row.amount }}</td>
                 <td>{{ invoice_status_label(row.status) }}</td>
-                <td class="hidden-xs text-muted text-mono">{{ row.created_at|date('%d-%m-%Y', tz=tz) }}</td>
+                <td class="hidden-xs text-muted text-mono">{{ when(row.created_at, tz, '%d-%m-%Y') }}</td>
             </tr>
             {% endfor %}
         </tbody>
