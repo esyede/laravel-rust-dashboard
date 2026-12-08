@@ -696,7 +696,7 @@ async fn notify_members(row: &News, mut cursor: u64) -> laravel::Result<(u64, bo
                     "type": "news.published",
                     title: title,
                     body: &body,
-                    data: data.to_string(),
+                    data: data.clone(),
                     created_at: laravel::now().timestamp(),
                 }
             })

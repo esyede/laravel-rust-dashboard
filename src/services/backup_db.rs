@@ -228,6 +228,7 @@ fn restore_value(values: Values, column: &str, kind: Kind, value: &Value) -> Res
             Kind::Float => values.set(column, None::<f64>),
             Kind::Time => values.set(column, None::<Timestamp>),
             Kind::Binary => values.set(column, None::<Vec<u8>>),
+            Kind::Json => values.set(column, None::<Value>),
             _ => values.set(column, None::<String>),
         });
     }
@@ -256,7 +257,12 @@ fn restore_value(values: Values, column: &str, kind: Kind, value: &Value) -> Res
             column,
             STANDARD.decode(&text).map_err(|_| format!("not base64: {column}"))?,
         ),
-        Kind::Decimal | Kind::Json | Kind::Text => values.set(column, text),
+        // Bound as JSON: PostgreSQL refuses text for a jsonb column.
+        Kind::Json => values.set(
+            column,
+            serde_json::from_str::<Value>(&text).map_err(|_| format!("not JSON: {column}"))?,
+        ),
+        Kind::Decimal | Kind::Text => values.set(column, text),
     })
 }
 
