@@ -41,7 +41,7 @@ async fn suppressed_addresses_are_listed_searched_and_removed(app: Application) 
     let gone = MailSuppression::first_where(MailSuppression::email.eq("gone@example.com"))
         .await?
         .unwrap();
-    app.delete(&format!("/admin/mail-suppressions/{}", gone.id))
+    app.delete(format!("/admin/mail-suppressions/{}", gone.id))
         .acting_as(&admin)
         .header("HX-Request", "true")
         .await
@@ -54,7 +54,7 @@ async fn suppressed_addresses_are_listed_searched_and_removed(app: Application) 
         json!({ "action": "admin.mail_suppression_removed", "actor_id": admin.id }),
     )
     .await;
-    app.delete(&format!("/admin/mail-suppressions/{}", gone.id))
+    app.delete(format!("/admin/mail-suppressions/{}", gone.id))
         .acting_as(&admin)
         .await
         .assert_not_found();
