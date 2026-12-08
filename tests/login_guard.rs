@@ -151,7 +151,9 @@ async fn reaching_the_daily_cap_is_logged_once(app: Application) -> laravel::Res
 }
 
 fn app_with_database_queue() -> Application {
-    app::testing::configure().with_env("QUEUE_CONNECTION", "database").create()
+    app::testing::configure()
+        .with_env("QUEUE_CONNECTION", "database")
+        .create()
 }
 
 #[laravel::test(app = app_with_database_queue)]
