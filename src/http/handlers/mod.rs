@@ -35,6 +35,7 @@ pub mod onboarding;
 pub mod passkey_challenges;
 pub mod payment_callbacks;
 pub mod profile;
+pub mod readiness;
 pub mod received_invitations;
 pub mod team_activities;
 pub mod teams;

@@ -139,6 +139,15 @@ async fn maintenance_closes_the_member_app_but_not_the_panel(app: Application) -
     app.get("/up").await.assert_ok();
     app.get("/admin/login").await.assert_ok();
     app.get("/admin/dashboard").acting_as(&admin).await.assert_ok();
+    let now = laravel::now().timestamp().as_second();
+    app.get("/login/2fa")
+        .with_session(json!({ "pending_2fa": format!("admin:{}:{now}", admin.id) }))
+        .await
+        .assert_ok();
+    app.get("/login/2fa")
+        .with_session(json!({ "pending_2fa": format!("user:{}:{now}", member.id) }))
+        .await
+        .assert_status(503);
     Ok(())
 }
 

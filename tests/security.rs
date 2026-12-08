@@ -119,3 +119,12 @@ async fn a_wrong_secret_reads_as_unavailable_not_as_the_visitors_fault(app: Appl
     mail.assert_nothing_sent();
     Ok(())
 }
+
+#[laravel::test]
+async fn readiness_checks_the_database(app: Application) {
+    app.get("/ready")
+        .await
+        .assert_ok()
+        .assert_json_path("status", "ok")
+        .assert_json_path("database", "ok");
+}

@@ -5,6 +5,7 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
 use crate::models::{Team, TeamInvitation, User};
+use crate::services::entitlements;
 use crate::services::team::{self, ROLE_EDITOR};
 use crate::services::{activity, invitations, mail};
 
@@ -29,9 +30,7 @@ pub async fn store(
     input: ValidRequest<StoreInvitation>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
-    let Some((team, role)) = team::membership(&user, team_id).await? else {
-        laravel::abort!(403);
-    };
+    let (team, role) = entitled_membership(&user, team_id).await?;
     let invite_role = if form.role.is_empty() {
         ROLE_EDITOR
     } else {
@@ -58,9 +57,7 @@ pub async fn destroy(
     Params((team_id, invitation_id)): Params<(u64, u64)>,
     request: Request,
 ) -> laravel::Result<Redirect> {
-    let Some((team, role)) = team::membership(&user, team_id).await? else {
-        laravel::abort!(403);
-    };
+    let (team, role) = entitled_membership(&user, team_id).await?;
     let Some(invitation) = find_in(&team, invitation_id).await? else {
         session.flash("flash.error", invitations::InvitationError::NotFound.to_string());
         return Ok(members_page(team_id));
@@ -75,6 +72,18 @@ pub async fn destroy(
         Err(error) => session.flash("flash.error", error.to_string()),
     }
     Ok(members_page(team_id))
+}
+
+/// The member's team and role, when the team's plan includes invitations;
+/// 403 otherwise (Go `TeamCapability("invitations")`).
+pub async fn entitled_membership(user: &User, team_id: u64) -> laravel::Result<(Team, String)> {
+    let Some((team, role)) = team::membership(user, team_id).await? else {
+        laravel::abort!(403);
+    };
+    if !entitlements::team_allows(&team, "invitations").await? {
+        laravel::abort!(403);
+    }
+    Ok((team, role))
 }
 
 pub async fn find_in(team: &Team, invitation_id: u64) -> laravel::Result<Option<TeamInvitation>> {

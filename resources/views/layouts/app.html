@@ -12,7 +12,7 @@
             <a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button" aria-label="{{ t('ui.nav.toggle') }}"></a>
             <div class="navbar-custom-menu">
                 <ul class="nav navbar-nav">
-                    {% if not is_admin %}
+                    {% if not is_admin and features.notifications %}
                     <li class="dropdown notifications-menu" data-unread="{{ unread }}">
                         <a href="#" class="dropdown-toggle" data-toggle="dropdown" aria-label="{{ t('ui.account.notifications') }}">
                             <i class="fa fa-bell"></i>
@@ -25,13 +25,10 @@
                                 <ul class="menu">
                                     {% for n in latest_notifications %}
                                     <li>
-                                        <form method="post" action="/notifications/{{ n.id }}/read" style="margin:0">
-                                            {{ csrf_field() }}
-                                            <button type="submit" class="btn btn-link btn-block text-left" style="white-space:normal">
-                                                <i class="fa {% if n.read_at %}fa-circle-o text-muted{% else %}fa-circle text-primary{% endif %}"></i> {{ n.title }}
-                                                {% if n.body %}<br><small class="text-muted">{{ n.body }}</small>{% endif %}
-                                            </button>
-                                        </form>
+                                        <a href="{{ (n.data.url if n.data and n.data.url) or '/notifications' }}">
+                                            <i class="fa {% if n.read_at %}fa-circle-o text-muted{% else %}fa-circle text-primary{% endif %}"></i> {{ n.title }}
+                                            {% if n.body %}<br><small class="text-muted">{{ n.body }}</small>{% endif %}
+                                        </a>
                                     </li>
                                     {% endfor %}
                                 </ul>

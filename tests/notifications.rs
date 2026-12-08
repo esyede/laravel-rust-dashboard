@@ -127,3 +127,26 @@ async fn the_inbox_filters_by_type_state_and_day(app: Application) -> laravel::R
         .assert_see("No notifications");
     Ok(())
 }
+
+#[laravel::test]
+async fn the_bell_hides_while_notifications_are_off(app: Application) -> laravel::Result<()> {
+    let user = create!(User {
+        name: "Taylor",
+        email: "bell@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    app.get("/settings/profile")
+        .acting_as(&user)
+        .await
+        .assert_see("notifications-menu");
+    app::services::settings::update(&[("features.notifications".into(), "false".into())])
+        .await?
+        .ok();
+    app.get("/settings/profile")
+        .acting_as(&user)
+        .await
+        .assert_dont_see("notifications-menu");
+    Ok(())
+}

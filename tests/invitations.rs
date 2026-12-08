@@ -372,3 +372,40 @@ async fn heading_a_team_cancels_pending_invitations_and_tells_the_inviter(_app: 
     assert!(declined);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_plan_without_invitations_closes_the_invitation_routes(app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let invitation = {
+        let raw = invitations::invite(&owner, "owner", &team, "a@example.com", "editor")
+            .await?
+            .expect("invite");
+        invitations::find_by_token(&raw).await?.expect("stored")
+    };
+    app::services::settings::update(&[("features.billing".into(), "true".into())])
+        .await?
+        .ok();
+    create!(app::models::Plan {
+        code: "free",
+        name: "Free",
+        is_active: true,
+        is_default: true,
+        entitlements: Some(r#"{"allows":{"invitations":false}}"#.to_string())
+    })
+    .await?;
+
+    app.post(format!("/teams/{}/invitations", team.id))
+        .acting_as(&owner)
+        .form([("email", "b@example.com"), ("role", "editor")])
+        .await
+        .assert_forbidden();
+    app.post(format!("/teams/{}/invitations/{}/resend", team.id, invitation.id))
+        .acting_as(&owner)
+        .await
+        .assert_forbidden();
+    app.delete(format!("/teams/{}/invitations/{}", team.id, invitation.id))
+        .acting_as(&owner)
+        .await
+        .assert_forbidden();
+    Ok(())
+}

@@ -12,12 +12,13 @@ use crate::http::handlers::{
     data_exports, device_revocations, device_sign_outs, devices, email_changes, impersonations, invitation_acceptances,
     invitation_declines, invitation_links, invitation_resends, invitations, invoice_cancellations, invoice_payments,
     invoices, kyc, legal, locale, member_options, members, news, notification_bulk_reads, notification_reads,
-    notifications, onboarding, passkey_challenges, profile, received_invitations, team_activities, teams,
+    notifications, onboarding, passkey_challenges, profile, readiness, received_invitations, team_activities, teams,
     two_factor_challenges, two_factor_settings,
 };
 
 pub fn routes(route: &mut Router) {
     route.redirect("/", "/dashboard");
+    route.get("/ready", readiness::show);
     route.get("/locale/{locale}", locale::update);
     route.get("/terms", legal::terms);
     route.get("/privacy", legal::privacy);
