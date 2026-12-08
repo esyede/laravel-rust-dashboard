@@ -9,7 +9,8 @@ use laravel::time::ToSpan;
 use tower_http::compression::CompressionLayer;
 
 use crate::http::middleware::{
-    htmx_redirect, impersonation_audit, maintenance_mode, security_headers, share_page, static_cache, valid_input,
+    htmx_redirect, impersonation_audit, maintenance_mode, no_foreign_back, security_headers, share_page, static_cache,
+    valid_input,
 };
 use crate::routes;
 
@@ -66,6 +67,7 @@ pub fn configure() -> ApplicationBuilder {
                 middleware.append(layer(CompressionLayer::new()));
             }
             middleware.append(htmx_redirect);
+            middleware.append(no_foreign_back);
             middleware.web(|web| {
                 web.append(share_page);
                 web.append(maintenance_mode);

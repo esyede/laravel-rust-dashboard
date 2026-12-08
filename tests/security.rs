@@ -234,3 +234,24 @@ async fn control_characters_in_input_are_refused(app: Application) {
         .assert_status(400);
     app.get("/login?q=caf%C3%A9%20%F0%9F%99%82%0Aok").await.assert_ok();
 }
+
+#[laravel::test]
+async fn a_failed_form_never_bounces_off_the_site(app: Application) -> laravel::Result<()> {
+    use laravel::model::create;
+    let user = create!(app::models::User {
+        name: "Taylor",
+        email: "back@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    let response = app
+        .patch("/settings/profile")
+        .acting_as(&user)
+        .header("Referer", "https://evil.example/phish")
+        .form([("name", ""), ("locale", "xx")])
+        .await;
+    let location = response.header("location").unwrap_or_default().to_string();
+    assert!(!location.contains("evil.example"), "redirected to {location}");
+    Ok(())
+}
