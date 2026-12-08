@@ -25,7 +25,7 @@
                                 <ul class="menu">
                                     {% for n in latest_notifications %}
                                     <li>
-                                        <a href="{{ (n.data.url if n.data and n.data.url) or '/notifications' }}">
+                                        <a href="{{ (n.data.url if n.data and n.data.url) or '/notifications' }}" hx-post="/notifications/{{ n.id }}/read">
                                             <i class="fa {% if n.read_at %}fa-circle-o text-muted{% else %}fa-circle text-primary{% endif %}"></i> {{ n.title }}
                                             {% if n.body %}<br><small class="text-muted">{{ n.body }}</small>{% endif %}
                                         </a>

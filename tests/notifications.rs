@@ -38,6 +38,14 @@ async fn the_inbox_shows_only_my_notifications_and_the_bell_counts_them(app: App
         .assert_see("Mine")
         .assert_dont_see("Theirs")
         .assert_see("data-unread=\"1\"");
+    // A click in the bell marks it read on the way to its page.
+    let mine = Notification::first_where(Notification::user_id.eq(me.id))
+        .await?
+        .expect("mine");
+    app.get("/settings/profile")
+        .acting_as(&me)
+        .await
+        .assert_see(&format!(r#"hx-post="/notifications/{}/read""#, mine.id));
     Ok(())
 }
 
