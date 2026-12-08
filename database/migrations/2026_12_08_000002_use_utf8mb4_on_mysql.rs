@@ -9,8 +9,10 @@ pub async fn migrate(db: &AnyConnection) -> laravel::Result<()> {
     if !matches!(db.driver(), Driver::MySql | Driver::MariaDb) {
         return Ok(());
     }
+    // ALTER DATABASE and ALTER TABLE … CONVERT are not prepared-statement
+    // commands on MySQL 8: they are sent as written.
     db.query("ALTER DATABASE CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci")
-        .statement()
+        .unprepared()
         .await?;
     let rows = db
         .query(
@@ -26,7 +28,7 @@ pub async fn migrate(db: &AnyConnection) -> laravel::Result<()> {
             "ALTER TABLE `{}` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
             table.replace('`', "``")
         );
-        db.query(AssertSqlSafe(sql)).statement().await?;
+        db.query(AssertSqlSafe(sql)).unprepared().await?;
     }
     Ok(())
 }
