@@ -168,6 +168,7 @@ pub async fn destroy(
         return Ok(match team::leave_team(&user, &team).await? {
             Ok(()) => {
                 log_member(&request, &user, "member.left", user.id, team.id, None).await;
+                session.flash("flash.success", "team.member_removed");
                 Redirect::to("/dashboard")
             }
             Err(error) => {

@@ -260,7 +260,8 @@ async fn members_can_leave_but_the_owner_cannot(app: Application) -> laravel::Re
     app.delete(format!("/teams/{}/members/{}", team.id, members[0].id))
         .acting_as(&members[0])
         .await
-        .assert_redirect_to("/dashboard");
+        .assert_redirect_to("/dashboard")
+        .assert_session_has("flash.success", "team.member_removed");
     app.delete(format!("/teams/{}/members/{}", team.id, owner.id))
         .acting_as(&owner)
         .await

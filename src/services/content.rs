@@ -410,7 +410,7 @@ pub async fn cards(user: &User, rows: &[News], excerpt: usize) -> laravel::Resul
 /// The dashboard's latest news (`news.dashboard_count` articles).
 pub async fn latest_cards(user: &User) -> laravel::Result<Vec<serde_json::Value>> {
     let limit = Settings::load().await?.int("news.dashboard_count").max(1) as u64;
-    cards(user, &published(limit, 0).await?, 220).await
+    cards(user, &published(limit, 0).await?, 90).await
 }
 
 pub fn reading_minutes(text: &str) -> i64 {

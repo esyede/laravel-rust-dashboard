@@ -7,7 +7,7 @@ use laravel::prelude::*;
 use laravel::time::ToSpan;
 use laravel::validation::ValidRequest;
 
-use crate::models::{ActivityLog, TeamInvitation, TeamUser, User};
+use crate::models::{ActivityLog, TeamUser, User};
 use crate::services::activity;
 use crate::services::content;
 use crate::services::entitlements;
@@ -93,15 +93,12 @@ pub async fn dashboard(
         1 => "warning",
         _ => "success",
     };
-    let ever_invited = TeamInvitation::query()
-        .filter(TeamInvitation::team_id.eq(team.id))
-        .exists()
-        .await?;
     let mut checklist = Vec::new();
     if invitations_on {
         checklist.push(serde_json::json!({
             "key": "invite",
-            "done": ever_invited || memberships.len() > 1,
+            // A live invitation or a member besides the owner (Go `SlotsUsed > 0`).
+            "done": slots_used > 0,
             "label": "team.dashboard.checklist_invite",
             "href": format!("/teams/{}/settings/members", team.id),
         }));
