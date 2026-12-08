@@ -135,20 +135,11 @@ pub async fn dashboard(
                     &format!("team-activity.{}", team.id),
                     &zone,
                     "activity_logs",
-                    "created_at",
                     by_team(),
                     30,
                 )
                 .await?,
-                series::daily_counts(
-                    &format!("team-members.{}", team.id),
-                    &zone,
-                    "team_user",
-                    "created_at",
-                    by_team(),
-                    30,
-                )
-                .await?,
+                series::daily_counts(&format!("team-members.{}", team.id), &zone, "team_user", by_team(), 30).await?,
             ))
         },
     )

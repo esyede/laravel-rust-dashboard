@@ -174,55 +174,76 @@ fn short_day(day: Date) -> String {
     format!("{} {}", day.day(), MONTHS[day.month() as usize - 1])
 }
 
-/// Rows of `table` per day of `zone` over the last `days` days, today last.
-/// The closed days are cached until midnight under `key`; only today is
-/// counted on every call.
+/// Rows of `table` per day of `zone` over the last `days` days (by
+/// `created_at`), today last. The closed days are counted in one query and
+/// cached until midnight under `key`; only today is counted on every call.
 pub async fn daily_counts(
     key: &str,
     zone: &str,
     table: &'static str,
-    column: &'static str,
     filter: Option<Condition>,
     days: usize,
 ) -> laravel::Result<Series> {
     let today = laravel::now().in_tz(zone)?.date();
     let start = today.checked_sub((days as i64 - 1).days())?;
-    let day_start = |day: Date| -> laravel::Result<Timestamp> { Ok(day.in_tz(zone)?.into()) };
-    let count = |day: Date| {
-        let filter = filter.clone();
-        async move {
-            let from = day_start(day)?;
-            let to = day_start(day.tomorrow()?)?;
-            let n = db::table(table)
-                .filter(col(column).ge(from) & col(column).lt(to))
-                .filter(filter)
-                .count()
-                .await?;
-            Ok::<i64, laravel::Error>(n as i64)
-        }
-    };
+    let mut bounds = Vec::with_capacity(days + 1);
+    for i in 0..=days {
+        bounds.push(start.checked_add((i as i64).days())?.in_tz(zone)?.into());
+    }
 
     let cache_key = format!("series.{today}.{zone}.{key}");
-    let mut closed: Vec<i64> = cache::get(&cache_key).await?.unwrap_or_default();
-    if closed.len() != days - 1 {
-        closed.clear();
-        for i in 0..days - 1 {
-            closed.push(count(start.checked_add((i as i64).days())?).await?);
-        }
-        let midnight = day_start(today.tomorrow()?)?;
+    let mut counts: Vec<i64> = cache::get(&cache_key).await?.unwrap_or_default();
+    if counts.len() != days - 1 {
+        counts = count_days(table, filter.clone(), &bounds[..days]).await?;
+        let midnight: Timestamp = bounds[days];
         let ttl = (midnight.as_second() - laravel::now().timestamp().as_second()).max(0) + 60;
-        cache::put(&cache_key, &closed, ttl.seconds()).await?;
+        cache::put(&cache_key, &counts, ttl.seconds()).await?;
     }
-    closed.push(count(today).await?);
+    counts.extend(count_days(table, filter, &bounds[days - 1..]).await?);
 
     let mut series = Vec::with_capacity(days);
-    for (i, count) in closed.into_iter().enumerate() {
+    for (i, count) in counts.into_iter().enumerate() {
         series.push(DayCount {
             day: start.checked_add((i as i64).days())?,
             count,
         });
     }
     Ok(Series(series))
+}
+
+/// Rows per day between consecutive `bounds`, in one query: a
+/// `count(case …)` column per day over the whole range, instead of a query
+/// per day. Every series counts `created_at`, so it is written in the SQL.
+async fn count_days(table: &'static str, filter: Option<Condition>, bounds: &[Timestamp]) -> laravel::Result<Vec<i64>> {
+    let days = bounds.len().saturating_sub(1);
+    if days == 0 {
+        return Ok(Vec::new());
+    }
+    let columns: Vec<_> = bounds
+        .windows(2)
+        .enumerate()
+        .map(|(i, pair)| {
+            let (from, to) = (pair[0], pair[1]);
+            db::raw!("count(case when created_at >= {from} and created_at < {to} then 1 end)").alias(format!("d{i}"))
+        })
+        .collect();
+    let (first, last) = (bounds[0], bounds[days]);
+    let row = db::table(table)
+        .select(columns)
+        .filter(col("created_at").ge(first) & col("created_at").lt(last))
+        .filter(filter)
+        .into_query()
+        .select_one()
+        .await?;
+    let mut counts = Vec::with_capacity(days);
+    for i in 0..days {
+        let count = match &row {
+            Some(row) => row.try_get::<Option<i64>>(i)?.unwrap_or(0),
+            None => 0,
+        };
+        counts.push(count);
+    }
+    Ok(counts)
 }
 
 #[cfg(test)]

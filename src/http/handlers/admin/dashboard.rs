@@ -123,10 +123,10 @@ async fn aggregates(zone: &str) -> laravel::Result<Aggregates> {
         suspended: User::query().filter(User::suspended_at.is_not_null()).count().await?,
         total_teams: Team::query().count().await?,
         active_users: User::query().filter(User::last_login_at.ge(current)).count().await?,
-        signups: series::daily_counts("users", zone, "users", "created_at", None, DAYS).await?,
-        teams: series::daily_counts("teams", zone, "teams", "created_at", None, DAYS).await?,
-        sign_ins: series::daily_counts("sign-ins", zone, "activity_logs", "created_at", Some(sign_ins), DAYS).await?,
-        activity: series::daily_counts("activity", zone, "activity_logs", "created_at", None, DAYS).await?,
+        signups: series::daily_counts("users", zone, "users", None, DAYS).await?,
+        teams: series::daily_counts("teams", zone, "teams", None, DAYS).await?,
+        sign_ins: series::daily_counts("sign-ins", zone, "activity_logs", Some(sign_ins), DAYS).await?,
+        activity: series::daily_counts("activity", zone, "activity_logs", None, DAYS).await?,
         top_teams: top_teams().await?,
     })
 }
