@@ -1,0 +1,43 @@
+{% extends "layouts.app" %}
+{% block title %}{{ team.name }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ team.name }} <small>{{ t('admin.teams.show_subtitle', owner=(owner.name or owner.email) if owner else '—') }}</small>{% endblock %}
+{% block content %}
+<div class="row" data-admin-team="{{ team.id }}">
+    <div class="col-md-4">
+        <div class="box">
+            <div class="box-body">
+                <dl>
+                    <dt>{{ t('admin.teams.column_owner') }}</dt>
+                    <dd>{% if owner %}<a href="/admin/users/{{ owner.id }}">{{ owner.name or owner.email }}</a>{% else %}—{% endif %}</dd>
+                    <dt>{{ t('admin.teams.created') }}</dt>
+                    <dd>{{ team.created_at|date("%Y-%m-%d %H:%M", tz=tz) }}</dd>
+                    <dt>{{ t('admin.teams.column_pending') }}</dt>
+                    <dd data-pending="{{ pending }}">{{ t('admin.teams.pending', count=pending) }}</dd>
+                </dl>
+                <a href="/admin/activity-logs?team={{ team.id }}" class="btn btn-default btn-sm">{{ t('admin.activity.filter_by_team') }}</a>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-8">
+        <div class="box">
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('admin.teams.members_title') }}</h3>
+                <p class="text-muted" style="margin:4px 0 0">{{ t('admin.teams.members_desc') }}</p>
+            </div>
+            <div class="box-body no-padding">
+                <table class="table" data-members>
+                    <tbody>
+                        {% for m in members %}
+                        <tr>
+                            <td><a href="/admin/users/{{ m.user.id }}">{{ m.user.name or m.user.email }}</a><br><small class="text-muted">{{ m.user.email }}</small></td>
+                            <td><span class="label label-default">{{ t('team.roles.' ~ m.role) }}</span></td>
+                            <td class="text-muted text-right">{{ m.joined_at|date("%Y-%m-%d", tz=tz) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

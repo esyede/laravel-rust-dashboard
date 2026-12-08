@@ -1,7 +1,9 @@
 use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
-use crate::http::handlers::admin::{auth, dashboard};
+use crate::http::handlers::admin::{
+    auth, dashboard, impersonations, teams, user_data_exports, user_exports, user_suspensions, users,
+};
 use crate::http::middleware::{AdminSession, redirect_if_admin, require_admin};
 
 /// The platform panel (PRD §6 admin block). Its guard is the session's
@@ -20,5 +22,16 @@ pub fn routes(route: &mut Router) {
             route.redirect("/admin", "/admin/dashboard");
             route.post("/admin/logout", auth::logout);
             route.get("/admin/dashboard", dashboard::show);
+            route.get("/admin/users", users::index);
+            route.get("/admin/users/export", user_exports::index);
+            route.get("/admin/users/{user}", users::show);
+            route.patch("/admin/users/{user}", users::update);
+            route.delete("/admin/users/{user}", users::destroy);
+            route.post("/admin/users/{user}/suspend", user_suspensions::store);
+            route.post("/admin/users/{user}/unsuspend", user_suspensions::destroy);
+            route.post("/admin/users/{user}/impersonate", impersonations::store);
+            route.post("/admin/users/{user}/export", user_data_exports::store);
+            route.get("/admin/teams", teams::index);
+            route.get("/admin/teams/{team}", teams::show);
         });
 }

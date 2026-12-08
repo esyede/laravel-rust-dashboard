@@ -1,0 +1,289 @@
+use app::models::{Admin, AuthToken, Team, User};
+use app::services::{auth, team};
+use laravel::model::{create, update};
+use laravel::testing::prelude::*;
+
+async fn root() -> laravel::Result<Admin> {
+    create!(Admin {
+        name: "Root",
+        email: "root@example.com",
+        locale: "en"
+    })
+    .await
+}
+
+async fn member(name: &str, email: &str) -> laravel::Result<User> {
+    create!(User {
+        name: name,
+        email: email,
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await
+}
+
+#[laravel::test]
+async fn the_list_searches_and_filters(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    member("Taylor Otwell", "taylor@example.com").await?;
+    let mut frozen = member("Frozen Fred", "fred@example.com").await?;
+    update!(frozen {
+        suspended_at: laravel::now()
+    })
+    .await?;
+
+    app.get("/admin/users")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("taylor@example.com")
+        .assert_see("fred@example.com")
+        .assert_see("2 users total");
+    app.get("/admin/users?q=TAYLOR")
+        .acting_as(&admin)
+        .await
+        .assert_see("taylor@example.com")
+        .assert_dont_see("fred@example.com");
+    app.get("/admin/users?status=suspended")
+        .acting_as(&admin)
+        .await
+        .assert_see("fred@example.com")
+        .assert_dont_see("taylor@example.com");
+    app.get("/admin/users?inactive=never&status=bogus")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("taylor@example.com");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_export_is_the_filtered_set_as_csv(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    member("=Danger, Inc", "csv@example.com").await?;
+    member("Other", "other@example.com").await?;
+
+    let response = app.get("/admin/users/export?q=csv").acting_as(&admin).await;
+    response.assert_ok().assert_header("content-type", "text/csv");
+    let body = response.text();
+    assert!(body.starts_with("id,name,email,status,teams,last_login_at (UTC),created_at (UTC)\n"));
+    assert!(body.contains(",\"'=Danger, Inc\",csv@example.com,active,0,,"));
+    assert!(!body.contains("other@example.com"));
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_admin_edits_a_member_and_the_email_counts_as_verified(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let user = member("Old", "old@example.com").await?;
+    member("Taken", "taken@example.com").await?;
+    let path = format!("/admin/users/{}", user.id);
+
+    app.get(&path)
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("old@example.com");
+    app.patch(&path)
+        .acting_as(&admin)
+        .form([
+            ("name", "New"),
+            ("email", "New@Example.com"),
+            ("locale", "id"),
+            ("timezone", "Asia/Jakarta"),
+        ])
+        .await
+        .assert_redirect_to(&path)
+        .assert_session_has("flash.success", "admin.users.updated");
+    let user = User::find_or_fail(user.id).await?;
+    assert_eq!(
+        (user.name.as_str(), user.email.as_str(), user.locale.as_str()),
+        ("New", "new@example.com", "id")
+    );
+    assert_eq!(user.timezone, "Asia/Jakarta");
+    assert!(user.email_verified_at.is_some());
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "admin.user_edited", "actor_type": "admin", "actor_id": admin.id, "subject_id": user.id }),
+    )
+    .await;
+
+    app.patch(&path)
+        .acting_as(&admin)
+        .form([("name", "New"), ("email", "taken@example.com"), ("locale", "en")])
+        .await
+        .assert_session_has("flash.error", "admin.users.email_taken");
+    Ok(())
+}
+
+#[laravel::test]
+async fn suspension_blocks_the_session_and_login_links(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let user = member("Sam", "sam@example.com").await?;
+    let raw = auth::request_magic_link("sam@example.com").await?;
+
+    app.post(format!("/admin/users/{}/suspend", user.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.success", "admin.users.suspended");
+    assert!(User::find_or_fail(user.id).await?.suspended_at.is_some());
+    assert!(
+        AuthToken::first_where(AuthToken::email.eq("sam@example.com"))
+            .await?
+            .is_none()
+    );
+    app.post(format!("/login/magic/{raw}"))
+        .await
+        .assert_redirect_to("/login");
+    app.get("/dashboard")
+        .with_session(json!({ "_auth": { "web": { "id": user.id } } }))
+        .await
+        .assert_redirect_to("/login");
+
+    app.post(format!("/admin/users/{}/unsuspend", user.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.success", "admin.users.unsuspended");
+    assert!(User::find_or_fail(user.id).await?.suspended_at.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_is_refused_for_team_owners(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let mut owner = member("Owner", "owner@example.com").await?;
+    team::create_team(&mut owner, "Acme").await?.expect("team");
+    let loner = member("Loner", "loner@example.com").await?;
+
+    app.delete(format!("/admin/users/{}", owner.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.error", "admin.users.delete_owns_teams");
+    assert!(User::find(owner.id).await?.is_some());
+
+    app.delete(format!("/admin/users/{}", loner.id))
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/admin/users")
+        .assert_session_has("flash.success", "admin.users.deleted");
+    assert!(User::find(loner.id).await?.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn impersonation_swaps_the_session_and_logs_writes_as_the_admin(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let mut user = member("Viewed", "viewed@example.com").await?;
+    team::create_team(&mut user, "Acme").await?.expect("team");
+    let team = Team::first_where(Team::owner_id.eq(user.id)).await?.expect("team");
+
+    let started = app
+        .post(format!("/admin/users/{}/impersonate", user.id))
+        .with_session(json!({ "admin_id": admin.id }))
+        .await;
+    started
+        .assert_redirect_to("/dashboard")
+        .assert_session_has("impersonator_admin_id", admin.id)
+        .assert_session_missing("admin_id");
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "impersonation.start", "actor_type": "admin" }),
+    )
+    .await;
+
+    app.get(format!("/teams/{}/dashboard", team.id))
+        .with_cookies_from(&started)
+        .await
+        .assert_ok()
+        .assert_see("data-impersonation")
+        .assert_see("Viewing as Viewed (via Root)");
+    app.get("/admin/dashboard")
+        .with_cookies_from(&started)
+        .await
+        .assert_redirect_to("/admin/login");
+
+    let renamed = app
+        .patch(format!("/teams/{}", team.id))
+        .with_cookies_from(&started)
+        .form([("name", "Renamed")])
+        .await;
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "team.rename", "actor_type": "admin", "actor_id": admin.id }),
+    )
+    .await;
+    app.delete("/settings/profile")
+        .with_cookies_from(&renamed)
+        .form([("confirm", "DELETE")])
+        .await
+        .assert_session_has("flash.error", "settings.profile.delete_impersonating");
+
+    let exited = app.post("/impersonation/exit").with_cookies_from(&renamed).await;
+    exited
+        .assert_redirect_to("/admin/dashboard")
+        .assert_session_has("admin_id", admin.id)
+        .assert_session_missing("impersonator_admin_id");
+    app.get("/admin/dashboard").with_cookies_from(&exited).await.assert_ok();
+    app.get("/dashboard")
+        .with_cookies_from(&exited)
+        .await
+        .assert_redirect_to("/login");
+    Ok(())
+}
+
+#[laravel::test]
+async fn suspended_members_cannot_be_impersonated(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let mut user = member("Gone", "gone@example.com").await?;
+    update!(user {
+        suspended_at: laravel::now()
+    })
+    .await?;
+
+    app.post(format!("/admin/users/{}/impersonate", user.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.error", "admin.users.impersonate_suspended")
+        .assert_session_missing("impersonator_admin_id");
+    Ok(())
+}
+
+#[laravel::test]
+async fn teams_are_listed_with_owner_and_members(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let mut owner = member("Owner Olive", "olive@example.com").await?;
+    team::create_team(&mut owner, "Olive Co").await?.expect("team");
+    let mut solo = member("Solo", "solo@example.com").await?;
+    team::create_team(&mut solo, "Lonely").await?.expect("team");
+    let olive = Team::first_where(Team::name.eq("Olive Co")).await?.expect("team");
+    create!(app::models::TeamUser {
+        team_id: olive.id,
+        user_id: member("Guest", "guest@example.com").await?.id,
+        role: "viewer"
+    })
+    .await?;
+
+    app.get("/admin/teams")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Olive Co")
+        .assert_see("Lonely");
+    app.get("/admin/teams?q=olive@")
+        .acting_as(&admin)
+        .await
+        .assert_see("Olive Co")
+        .assert_dont_see("Lonely");
+    app.get("/admin/teams?members=solo")
+        .acting_as(&admin)
+        .await
+        .assert_see("Lonely")
+        .assert_dont_see("Olive Co");
+    app.get(format!("/admin/teams/{}", olive.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Owned by Owner Olive.")
+        .assert_see("guest@example.com");
+    Ok(())
+}

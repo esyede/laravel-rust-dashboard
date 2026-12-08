@@ -8,7 +8,7 @@ use laravel::validation::invalid;
 
 use crate::models::User;
 use crate::services::settings::Settings;
-use crate::services::{accounts, activity, mail};
+use crate::services::{accounts, activity, admin_auth, mail};
 use crate::support::timezones::TIMEZONES;
 
 #[laravel::input]
@@ -75,6 +75,10 @@ pub async fn destroy(
     let (form, request) = input.into_parts();
     if !Settings::load().await?.feature("account_deletion") {
         laravel::abort!(404);
+    }
+    if session.has(admin_auth::IMPERSONATOR_KEY) {
+        session.flash("flash.error", "settings.profile.delete_impersonating");
+        return Ok(Redirect::to("/settings/profile"));
     }
     if form.confirm != "DELETE" {
         session.flash("flash.error", "settings.profile.delete_confirm_error");

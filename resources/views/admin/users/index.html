@@ -1,0 +1,76 @@
+{% extends "layouts.app" %}
+{% from "components.pagination" import pagination %}
+{% block title %}{{ t('admin.users.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('admin.users.title') }} <small>{{ t('admin.users.subtitle') }}</small>{% endblock %}
+{% block content %}
+<div class="box">
+    <div class="box-header with-border">
+        <form method="get" action="/admin/users" class="form-inline" data-filters>
+            <input type="search" name="q" value="{{ filters.q or '' }}" class="form-control input-sm" placeholder="{{ t('admin.users.search_placeholder') }}" aria-label="{{ t('admin.users.search') }}">
+            <select name="status" class="form-control input-sm" aria-label="{{ t('admin.users.column_status') }}">
+                <option value="">{{ t('admin.users.status_all') }}</option>
+                <option value="active"{% if filters.status == 'active' %} selected{% endif %}>{{ t('admin.users.status_active') }}</option>
+                <option value="suspended"{% if filters.status == 'suspended' %} selected{% endif %}>{{ t('admin.users.status_suspended') }}</option>
+            </select>
+            <select name="verified" class="form-control input-sm" aria-label="{{ t('admin.users.filter_verified_any') }}">
+                <option value="">{{ t('admin.users.filter_verified_any') }}</option>
+                <option value="yes"{% if filters.verified == 'yes' %} selected{% endif %}>{{ t('admin.users.filter_verified_yes') }}</option>
+                <option value="no"{% if filters.verified == 'no' %} selected{% endif %}>{{ t('admin.users.filter_verified_no') }}</option>
+            </select>
+            <select name="inactive" class="form-control input-sm" aria-label="{{ t('admin.users.filter_inactive_any') }}">
+                <option value="">{{ t('admin.users.filter_inactive_any') }}</option>
+                {% for value in ['30', '90', 'never'] %}
+                <option value="{{ value }}"{% if filters.inactive == value %} selected{% endif %}>{{ t('admin.users.filter_inactive_' ~ value) }}</option>
+                {% endfor %}
+            </select>
+            <input type="date" name="from" value="{{ filters.from or '' }}" class="form-control input-sm" aria-label="{{ t('ui.daterange.fields.joined') }}">
+            <input type="date" name="to" value="{{ filters.to or '' }}" class="form-control input-sm" aria-label="{{ t('ui.daterange.fields.joined') }}">
+            {% if selected_team %}<input type="hidden" name="team" value="{{ selected_team.id }}">{% endif %}
+            <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-search"></i> {{ t('admin.users.search') }}</button>
+            {% if filters.q or filters.status or filters.verified or filters.inactive or filters.from or filters.to or filters.team %}
+            <a href="/admin/users" class="btn btn-link btn-sm">{{ t('admin.activity.filter_reset') }}</a>
+            {% endif %}
+        </form>
+        {% if selected_team %}<p class="text-muted" style="margin:8px 0 0"><i class="fa fa-briefcase"></i> {{ selected_team.name }}</p>{% endif %}
+        <div class="box-tools">
+            <a href="/admin/users/export{% if export_query %}?{{ export_query }}{% endif %}" class="btn btn-default btn-sm" hx-boost="false" data-export><i class="fa fa-download"></i> {{ t('admin.users.export') }}</a>
+        </div>
+    </div>
+    <div class="box-body no-padding table-responsive">
+        {% if users.data %}
+        <table class="table table-hover" data-users>
+            <thead>
+                <tr>
+                    <th>{{ t('admin.users.column_user') }}</th>
+                    <th>{{ t('admin.users.column_teams') }}</th>
+                    <th>{{ t('admin.users.column_status') }}</th>
+                    <th class="hidden-xs">{{ t('admin.users.column_joined') }}</th>
+                    <th class="hidden-xs">{{ t('admin.users.column_last_login') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in users.data %}
+                <tr data-user="{{ row.id }}">
+                    <td>
+                        <a href="/admin/users/{{ row.id }}"><strong>{{ row.name or row.email }}</strong></a>
+                        <br><small class="text-muted">{{ row.email }}</small>
+                        {% if not row.email_verified_at %}<span class="label label-default">{{ t('admin.users.unverified_short') }}</span>{% endif %}
+                    </td>
+                    <td>{% for team in row.teams %}<span class="label label-primary">{{ team.name }}</span> {% else %}<span class="text-muted">—</span>{% endfor %}</td>
+                    <td>{% if row.suspended_at %}<span class="label label-danger">{{ t('admin.users.status_suspended') }}</span>{% else %}<span class="label label-success">{{ t('admin.users.status_active') }}</span>{% endif %}</td>
+                    <td class="hidden-xs text-muted">{{ row.created_at|date("%Y-%m-%d %H:%M", tz=tz) }}</td>
+                    <td class="hidden-xs text-muted">{% if row.last_login_at %}{{ row.last_login_at|date("%Y-%m-%d %H:%M", tz=tz) }}{% else %}{{ t('admin.users.never') }}{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-muted text-center" style="padding:20px">{{ t('admin.users.empty') }}</p>
+        {% endif %}
+    </div>
+    <div class="box-footer clearfix">
+        <span class="text-muted">{{ t('admin.users.total', total=users.total) }}</span>
+        {{ pagination(users) }}
+    </div>
+</div>
+{% endblock %}

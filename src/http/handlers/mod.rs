@@ -3,6 +3,7 @@ pub mod auth;
 pub mod dashboard;
 pub mod data_exports;
 pub mod email_changes;
+pub mod impersonations;
 pub mod invitation_acceptances;
 pub mod invitation_declines;
 pub mod invitation_links;

@@ -1,0 +1,242 @@
+//! `/admin/users`: the member accounts (PRD M7-1, M7-2).
+
+use laravel::auth::Authenticated;
+use laravel::db::{self, Condition, col};
+use laravel::prelude::*;
+use laravel::time::civil::Date;
+use laravel::time::{Timestamp, ToSpan};
+use laravel::validation::{ValidRequest, invalid};
+use serde::Serialize;
+
+use crate::models::{ActivityLog, Admin, Team, TeamUser, User};
+use crate::services::settings::Settings;
+use crate::services::{accounts, activity, admin_users};
+use crate::support::{lang, timezones};
+
+pub const PER_PAGE: u64 = 25;
+
+/// The filters shared by the list and the CSV export (M7-1).
+#[laravel::query]
+#[derive(Serialize, Default)]
+pub struct Filters {
+    #[validate(max_length(255))]
+    pub q: Option<String>,
+    #[validate(one_of("active", "suspended"))]
+    pub status: Option<String>,
+    /// Joined on or after this day (display zone).
+    pub from: Option<Date>,
+    /// Joined on or before this day.
+    pub to: Option<Date>,
+    #[validate(one_of("yes", "no"))]
+    pub verified: Option<String>,
+    /// "30" | "90" days without a sign-in (never counts), or "never".
+    #[validate(one_of("30", "90", "never"))]
+    pub inactive: Option<String>,
+    pub team: Option<u64>,
+}
+
+impl Filters {
+    pub async fn conditions(&self) -> laravel::Result<Vec<Condition>> {
+        let zone = admin_zone().await?;
+        let day_start = |day: Date| day.in_tz(&zone).map(Timestamp::from);
+        let mut out = Vec::new();
+        if let Some(q) = self.q.as_deref().map(str::trim).filter(|q| !q.is_empty()) {
+            out.push(User::name.contains(q) | User::email.contains(q));
+        }
+        match self.status.as_deref() {
+            Some("active") => out.push(User::suspended_at.is_null()),
+            Some("suspended") => out.push(User::suspended_at.is_not_null()),
+            _ => {}
+        }
+        let (from, to) = match (self.from, self.to) {
+            (Some(from), Some(to)) if from > to => (Some(to), Some(from)),
+            range => range,
+        };
+        if let Some(from) = from {
+            out.push(User::created_at.ge(day_start(from)?));
+        }
+        if let Some(to) = to {
+            out.push(User::created_at.lt(day_start(to.tomorrow()?)?));
+        }
+        match self.verified.as_deref() {
+            Some("yes") => out.push(User::email_verified_at.is_not_null()),
+            Some("no") => out.push(User::email_verified_at.is_null()),
+            _ => {}
+        }
+        match self.inactive.as_deref() {
+            Some("never") => out.push(User::last_login_at.is_null()),
+            Some(days) => {
+                let days: i64 = days.parse().unwrap_or(30);
+                let since = Timestamp::from(laravel::now().minus(days.days()));
+                out.push(User::last_login_at.is_null() | User::last_login_at.lt(since));
+            }
+            None => {}
+        }
+        if let Some(team) = self.team {
+            let members = db::table("team_user")
+                .select(["user_id"])
+                .filter(col("team_id").eq(team));
+            out.push(User::id.is_in(members));
+        }
+        Ok(out)
+    }
+}
+
+/// The zone admin pages read times in (the app's display zone).
+pub async fn admin_zone() -> laravel::Result<String> {
+    Ok(timezones::display_zone(
+        "",
+        &Settings::load().await?.string("app.display_timezone"),
+    ))
+}
+
+#[derive(Serialize)]
+struct Row {
+    #[serde(flatten)]
+    user: User,
+    teams: Vec<Team>,
+}
+
+pub async fn index(
+    Authenticated(_admin): Authenticated<Admin>,
+    Query(filters): Query<Filters>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let users = User::query()
+        .filter(db::all(filters.conditions().await?))
+        .order_by(User::id)
+        .paginate(PER_PAGE)
+        .await?
+        .appends(&filters);
+    let ids: Vec<u64> = users.items().iter().map(|u| u.id).collect();
+    let memberships = TeamUser::query().filter(TeamUser::user_id.is_in(&ids)).get().await?;
+    let teams = Team::find_many(memberships.iter().map(|m| m.team_id).collect::<Vec<_>>()).await?;
+    let users = users.map(|user| Row {
+        teams: memberships
+            .iter()
+            .filter(|m| m.user_id == user.id)
+            .filter_map(|m| teams.iter().find(|t| t.id == m.team_id).cloned())
+            .collect(),
+        user,
+    });
+    let selected_team = match filters.team {
+        Some(id) => Team::find(id).await?,
+        None => None,
+    };
+    let export_query = request.uri().query().unwrap_or_default().to_string();
+    Ok(view(
+        "admin.users.index",
+        data! { users, filters, selected_team, export_query },
+    )
+    .into_response())
+}
+
+pub async fn show(
+    Authenticated(_admin): Authenticated<Admin>,
+    Params(user_id): Params<u64>,
+) -> laravel::Result<Response> {
+    let Some(user) = User::find(user_id).await? else {
+        laravel::abort!(404);
+    };
+    let memberships = TeamUser::query()
+        .filter(TeamUser::user_id.eq(user.id))
+        .order_by(TeamUser::id)
+        .get()
+        .await?;
+    let teams = Team::find_many(memberships.iter().map(|m| m.team_id).collect::<Vec<_>>()).await?;
+    let memberships: Vec<serde_json::Value> = memberships
+        .iter()
+        .filter_map(|m| {
+            let team = teams.iter().find(|t| t.id == m.team_id)?;
+            let role = if team.owner_id == user.id {
+                "owner"
+            } else {
+                m.role.as_str()
+            };
+            Some(serde_json::json!({ "team": team, "role": role }))
+        })
+        .collect();
+    let recent = ActivityLog::query()
+        .filter(
+            (ActivityLog::actor_type.eq("user") & ActivityLog::actor_id.eq(user.id))
+                | (ActivityLog::subject_type.eq("user") & ActivityLog::subject_id.eq(user.id)),
+        )
+        .order_by(ActivityLog::id.desc())
+        .limit(15)
+        .get()
+        .await?;
+    let activity = activity::feed(recent).await?;
+    let locales = lang::LOCALES;
+    let timezones = timezones::TIMEZONES;
+    Ok(view(
+        "admin.users.show",
+        data! { user, memberships, activity, locales, timezones },
+    )
+    .into_response())
+}
+
+#[laravel::input]
+#[validate(anyone)]
+pub struct UpdateUser {
+    #[validate(required, max_length(255))]
+    name: String,
+    #[transform(lowercase)]
+    #[validate(required, email, max_length(255))]
+    email: String,
+    #[validate(required, one_of("en", "id"))]
+    locale: String,
+    #[serde(default)]
+    timezone: String,
+}
+
+/// Edits name, email, language and timezone. An admin's email change is
+/// trusted: it is marked verified and logged (I6 exception).
+pub async fn update(
+    Authenticated(admin): Authenticated<Admin>,
+    session: Session,
+    Params(user_id): Params<u64>,
+    input: ValidRequest<UpdateUser>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+    let back = format!("/admin/users/{user_id}");
+    let Some(mut user) = User::find(user_id).await? else {
+        laravel::abort!(404);
+    };
+    let zone = form.timezone.trim();
+    if !zone.is_empty() && !timezones::TIMEZONES.contains(&zone) {
+        invalid!(timezone => "settings.profile.timezone_invalid");
+    }
+    match admin_users::update(&mut user, form.name.trim(), &form.email, &form.locale, zone).await? {
+        Ok(email_changed) => {
+            let entry = activity::Entry::on_user("admin.user_edited", user.id)
+                .with(serde_json::json!({ "email_changed": email_changed }));
+            activity::log_admin(&request, admin.id, entry).await;
+            session.flash("flash.success", "admin.users.updated");
+        }
+        Err(error) => session.flash("flash.error", error.to_string()),
+    }
+    Ok(Redirect::to(back))
+}
+
+/// Hard delete, refused while the member owns a team (I9).
+pub async fn destroy(
+    Authenticated(admin): Authenticated<Admin>,
+    session: Session,
+    Params(user_id): Params<u64>,
+    request: Request,
+) -> laravel::Result<Redirect> {
+    let Some(user) = User::find(user_id).await? else {
+        laravel::abort!(404);
+    };
+    match accounts::delete(user).await? {
+        Ok(()) => {
+            activity::log_admin(&request, admin.id, activity::Entry::on_user("user.deleted", user_id)).await;
+            session.flash("flash.success", "admin.users.deleted");
+            Ok(Redirect::to("/admin/users"))
+        }
+        Err(_) => {
+            session.flash("flash.error", "admin.users.delete_owns_teams");
+            Ok(Redirect::to(format!("/admin/users/{user_id}")))
+        }
+    }
+}

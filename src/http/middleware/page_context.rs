@@ -3,7 +3,8 @@ use laravel::prelude::*;
 
 use super::current_admin;
 use crate::config::site::Site;
-use crate::models::{Notification, User};
+use crate::models::{Admin, Notification, User};
+use crate::services::admin_auth;
 use crate::services::settings::Settings;
 use crate::services::team::{self, Permissions};
 use crate::support::{lang, nav, timezones};
@@ -88,6 +89,15 @@ pub async fn share_page(request: Request, next: Next) -> Response {
             laravel::view::share("current_role", role);
         }
         laravel::view::share("nav", nav::member(&path, unread, &features, team_nav.as_ref()));
+        if let Some(admin_id) = request
+            .session()
+            .ok()
+            .and_then(|session| session.get::<u64>(admin_auth::IMPERSONATOR_KEY))
+            && let Ok(Some(admin)) = Admin::find(admin_id).await
+        {
+            let admin_name = if admin.name.is_empty() { admin.email } else { admin.name };
+            laravel::view::share("impersonator", admin_name);
+        }
     }
 
     if let Ok(session) = request.session() {

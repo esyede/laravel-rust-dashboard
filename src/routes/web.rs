@@ -3,9 +3,9 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    auth, dashboard, data_exports, email_changes, invitation_acceptances, invitation_declines, invitation_links,
-    invitation_resends, invitations, legal, locale, members, notification_bulk_reads, notification_reads,
-    notifications, onboarding, profile, received_invitations, team_activities, teams,
+    auth, dashboard, data_exports, email_changes, impersonations, invitation_acceptances, invitation_declines,
+    invitation_links, invitation_resends, invitations, legal, locale, members, notification_bulk_reads,
+    notification_reads, notifications, onboarding, profile, received_invitations, team_activities, teams,
 };
 
 pub fn routes(route: &mut Router) {
@@ -20,6 +20,7 @@ pub fn routes(route: &mut Router) {
     });
     route.get("/login/magic/{token}", auth::confirm);
     route.post("/login/magic/{token}", auth::consume);
+    route.post("/impersonation/exit", impersonations::destroy);
     route.get("/invitations/{token}", invitation_links::show);
     route.post("/invitations/{token}/decline", invitation_declines::store);
 
