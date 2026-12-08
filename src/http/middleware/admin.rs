@@ -1,0 +1,69 @@
+//! The admin panel's own guard (PRD §4.3, M6-2): the admin lives under the
+//! session key `admin_id`, beside (never instead of) a signed-in member.
+
+use laravel::auth::RequestGuard;
+use laravel::container::singleton;
+use laravel::http::{Next, middleware};
+use laravel::prelude::*;
+
+use crate::models::Admin;
+use crate::services::admin_auth::SESSION_KEY;
+
+/// The admin `authenticate_admin` found, so the guard need not look again.
+#[derive(Clone)]
+struct FoundAdmin(Admin);
+
+/// The signed-in, unsuspended admin of this request, if any.
+pub async fn current_admin(request: &Request) -> Option<Admin> {
+    if let Some(FoundAdmin(admin)) = request.extension::<FoundAdmin>() {
+        return Some(admin.clone());
+    }
+    // A test's `acting_as(&admin)` presets the user without a session.
+    if let Ok(Some(admin)) = request.user::<Admin>().await {
+        return Some(admin);
+    }
+    let session = request.session().ok()?;
+    let id = session.get::<u64>(SESSION_KEY)?;
+    match Admin::find(id).await.ok().flatten() {
+        Some(admin) if admin.suspended_at.is_none() => Some(admin),
+        _ => {
+            session.forget(SESSION_KEY);
+            None
+        }
+    }
+}
+
+/// Resolves `Authenticated<Admin>` on panel routes.
+#[singleton]
+pub struct AdminSession;
+
+impl RequestGuard for AdminSession {
+    type User = Admin;
+
+    async fn user(&self, request: &Request) -> laravel::Result<Option<Admin>> {
+        Ok(current_admin(request).await)
+    }
+}
+
+/// Guests of the panel go to the admin login (JSON gets 401). Pair it with
+/// `Authenticate::via::<AdminSession>()` so `Authenticated<Admin>` resolves.
+#[middleware]
+pub async fn require_admin(mut request: Request, next: Next) -> Response {
+    let Some(admin) = current_admin(&request).await else {
+        if request.expects_json() {
+            return laravel::abort(401).into_response();
+        }
+        return Redirect::to("/admin/login").into_response();
+    };
+    request.extensions_mut().insert(FoundAdmin(admin));
+    next.run(request).await
+}
+
+/// The admin login pages are for guests of the panel only.
+#[middleware]
+pub async fn redirect_if_admin(request: Request, next: Next) -> Response {
+    if current_admin(&request).await.is_some() {
+        return Redirect::to("/admin/dashboard").into_response();
+    }
+    next.run(request).await
+}

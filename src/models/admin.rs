@@ -1,5 +1,7 @@
+use laravel::auth::Authenticatable;
 use laravel::crypt::Encrypted;
 use laravel::db::Json;
+use laravel::hash::PasswordHash;
 use laravel::model::model;
 use laravel::time::Timestamp;
 
@@ -26,4 +28,23 @@ pub struct Admin {
     pub totp_last_step: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+/// Admins are not the session guard's users: `middleware::admin` finds them
+/// by the session's `admin_id` so a member and an admin can be signed in
+/// side by side (§4.3).
+impl Authenticatable for Admin {
+    type Id = u64;
+
+    fn auth_id(&self) -> u64 {
+        self.id
+    }
+
+    fn auth_password(&self) -> Option<&PasswordHash> {
+        None
+    }
+
+    fn remember_token(&self) -> Option<&str> {
+        None
+    }
 }

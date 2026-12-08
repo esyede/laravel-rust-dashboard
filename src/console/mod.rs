@@ -1,3 +1,4 @@
+mod admin_create;
 mod inspire;
 
 use laravel::schedule::{self, Schedule};

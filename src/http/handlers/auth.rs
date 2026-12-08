@@ -11,7 +11,7 @@ use laravel::validation::ValidRequest;
 
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
-use crate::services::{activity, auth, login_guard, mail};
+use crate::services::{activity, admin_auth, auth, login_guard, mail};
 use crate::support::lang;
 
 #[laravel::input]
@@ -160,7 +160,13 @@ pub async fn logout(auth_guard: Auth<User>, request: Request) -> laravel::Result
         };
         activity::log(&request, id, entry).await;
     }
+    // An admin signed in alongside stays signed in (D7).
+    let session = request.session()?;
+    let admin_id = session.get::<u64>(admin_auth::SESSION_KEY);
     auth_guard.logout().await?;
+    if let Some(admin_id) = admin_id {
+        session.put(admin_auth::SESSION_KEY, admin_id);
+    }
     Ok(Redirect::to("/login"))
 }
 

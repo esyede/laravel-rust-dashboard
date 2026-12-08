@@ -8,6 +8,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::models::{ActivityLog, Admin, User};
+use crate::services::admin_auth;
 
 /// One audit row by the signed-in member `actor_id`. Failures are logged,
 /// never surfaced: the action itself already happened.
@@ -42,17 +43,51 @@ impl<'a> Entry<'a> {
         }
     }
 
+    /// An action of an admin on a member account (panel actions).
+    pub fn on_user(action: &'a str, user_id: u64) -> Self {
+        Self::user(action, user_id)
+    }
+
+    /// An action of an admin on itself or the panel.
+    pub fn admin(action: &'a str, admin_id: u64) -> Self {
+        Self {
+            action,
+            subject_type: "admin",
+            subject_id: admin_id,
+            team_id: None,
+            properties: None,
+        }
+    }
+
     pub fn with(mut self, properties: Value) -> Self {
         self.properties = Some(properties);
         self
     }
 }
 
+/// Records a member's action. While an admin views the app as the member,
+/// the admin is the actor (M7-3).
 pub async fn log(request: &Request, actor_id: u64, entry: Entry<'_>) {
+    let impersonator = request
+        .session()
+        .ok()
+        .and_then(|session| session.get::<u64>(admin_auth::IMPERSONATOR_KEY));
+    match impersonator {
+        Some(admin_id) => record(request, "admin", admin_id, entry).await,
+        None => record(request, "user", actor_id, entry).await,
+    }
+}
+
+/// Records an admin's action in the panel.
+pub async fn log_admin(request: &Request, admin_id: u64, entry: Entry<'_>) {
+    record(request, "admin", admin_id, entry).await;
+}
+
+async fn record(request: &Request, actor_type: &str, actor_id: u64, entry: Entry<'_>) {
     let user_agent = request.header("user-agent").unwrap_or_default();
     let category = entry.action.split('.').next().unwrap_or_default();
     let row = create!(ActivityLog {
-        actor_type: "user",
+        actor_type: actor_type,
         actor_id: actor_id,
         team_id: entry.team_id,
         action: entry.action,

@@ -1,0 +1,76 @@
+{% extends "layouts.app" %}
+{% block title %}{{ t('admin.dashboard.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('admin.dashboard.title') }} <small>{{ t('admin.dashboard.welcome', name=display_name) }}</small>{% endblock %}
+{% block content %}
+<div class="row row-equal" data-admin-dashboard>
+    <div class="col-lg-3 col-sm-6">
+        <div class="small-box bg-aqua" data-kpi="total_users" data-new-users="{{ new_users }}" data-new-users-delta="{{ 'null' if new_users_delta is none else new_users_delta }}">
+            <div class="inner">
+                <h3>{{ total_users }}</h3>
+                <p>{{ t('admin.dashboard.total_users') }}</p>
+                <small>{{ tc('admin.dashboard.kpi_new_caption', new_users) }}
+                    {% if new_users_delta is none %}
+                    {% if new_users > 0 %}<span class="label label-success" title="{{ t('ui.trend.month_new') }}">+{{ new_users }}</span>{% endif %}
+                    {% else %}
+                    <span class="label label-{{ 'warning' if new_users_delta < 0 else 'success' }}" title="{{ t('ui.trend.month') }}">{{ '+' if new_users_delta > 0 }}{{ new_users_delta }}%</span>
+                    {% endif %}
+                </small>
+            </div>
+            <div class="icon"><i class="fa fa-users"></i></div>
+            <a href="/admin/users" class="small-box-footer">{{ t('admin.dashboard.view_users') }} <i class="fa fa-arrow-circle-right"></i></a>
+        </div>
+    </div>
+    <div class="col-lg-3 col-sm-6">
+        <div class="small-box bg-purple" data-kpi="total_teams">
+            <div class="inner">
+                <h3>{{ total_teams }}</h3>
+                <p>{{ t('admin.dashboard.total_teams') }}</p>
+            </div>
+            <div class="icon"><i class="fa fa-briefcase"></i></div>
+            <a href="/admin/teams" class="small-box-footer">{{ t('ui.admin.teams') }} <i class="fa fa-arrow-circle-right"></i></a>
+        </div>
+    </div>
+    <div class="col-lg-3 col-sm-6">
+        <div class="small-box bg-green" data-kpi="active_users">
+            <div class="inner">
+                <h3>{{ active_users }}</h3>
+                <p>{{ t('admin.dashboard.active_users') }}</p>
+                <small>{{ t('admin.dashboard.kpi_30_days') }}</small>
+            </div>
+            <div class="icon"><i class="fa fa-sign-in"></i></div>
+            <a href="/admin/users" class="small-box-footer">{{ t('admin.dashboard.view_users') }} <i class="fa fa-arrow-circle-right"></i></a>
+        </div>
+    </div>
+    <div class="col-lg-3 col-sm-6">
+        <div class="small-box bg-red" data-kpi="suspended_users">
+            <div class="inner">
+                <h3>{{ suspended }}</h3>
+                <p>{{ t('admin.dashboard.suspended_users') }}</p>
+            </div>
+            <div class="icon"><i class="fa fa-ban"></i></div>
+            <a href="/admin/users?status=suspended" class="small-box-footer">{{ t('admin.dashboard.view_suspended') }} <i class="fa fa-arrow-circle-right"></i></a>
+        </div>
+    </div>
+</div>
+<div class="box" data-signup-chart>
+    <div class="box-header with-border">
+        <h3 class="box-title">{{ t('admin.dashboard.chart_title') }}</h3>
+        <p class="text-muted" style="margin:4px 0 0">{{ t('admin.dashboard.chart_subtitle') }}</p>
+    </div>
+    <div class="box-body">
+        {% if new_users > 0 %}
+        <div style="display:flex;align-items:flex-end;gap:3px;height:140px" role="img" aria-label="{{ t('admin.dashboard.chart_title') }}">
+            {% for bar in signups %}
+            {% set tip = t('admin.dashboard.chart_tooltip', count=bar.count, day=bar.day) %}
+            <div data-day="{{ bar.day }}" data-count="{{ bar.count }}" title="{{ tip }}" style="flex:1;height:{{ [bar.percent, 2]|max }}%;background:var(--accent, #2563eb);opacity:{{ '1' if bar.count else '.2' }};border-radius:2px 2px 0 0"></div>
+            {% endfor %}
+        </div>
+        <div class="clearfix text-muted" style="font-size:12px;margin-top:4px">
+            <span class="pull-left">{{ signups[0].day }}</span><span class="pull-right">{{ signups[-1].day }}</span>
+        </div>
+        {% else %}
+        <p class="text-muted text-center" style="padding:20px">{{ t('admin.dashboard.chart_empty') }}</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

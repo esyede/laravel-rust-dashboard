@@ -1,6 +1,7 @@
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
+use super::current_admin;
 use crate::config::site::Site;
 use crate::models::{Notification, User};
 use crate::services::settings::Settings;
@@ -12,12 +13,18 @@ use crate::support::{lang, nav, timezones};
 /// the page's locale.
 #[middleware]
 pub async fn share_page(request: Request, next: Next) -> Response {
-    let user = request.user::<User>().await.ok().flatten();
+    let path = request.path().to_string();
+    // The panel shows the admin, never a member signed in alongside (§4.3).
+    let in_panel = path == "/admin" || path.starts_with("/admin/");
+    let user = if in_panel {
+        None
+    } else {
+        request.user::<User>().await.ok().flatten()
+    };
     let locale = match &user {
         Some(user) => lang::normalize(&user.locale).to_string(),
         None => resolve_locale(&request),
     };
-    let path = request.path().to_string();
     let settings = Settings::load().await.unwrap_or_else(|error| {
         tracing::error!(%error, "settings could not be loaded; using defaults");
         Settings::default()
@@ -28,6 +35,24 @@ pub async fn share_page(request: Request, next: Next) -> Response {
     laravel::view::share("app_name", laravel::config().app.name.clone());
     laravel::view::share("path", &path);
     laravel::view::share("features", &features);
+
+    if in_panel && let Some(admin) = current_admin(&request).await {
+        let display_name = if admin.name.is_empty() {
+            admin.email.clone()
+        } else {
+            admin.name.clone()
+        };
+        laravel::view::share("is_admin", true);
+        laravel::view::share("user_email", &admin.email);
+        laravel::view::share("user_initials", nav::initials(&display_name));
+        laravel::view::share("display_name", &display_name);
+        laravel::view::share("unread", 0);
+        laravel::view::share(
+            "tz",
+            timezones::display_zone("", &settings.string("app.display_timezone")),
+        );
+        laravel::view::share("nav", nav::admin(&path));
+    }
 
     if let Some(user) = &user {
         let unread = if settings.feature("notifications") {

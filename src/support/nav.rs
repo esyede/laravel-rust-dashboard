@@ -104,6 +104,14 @@ pub fn member(path: &str, unread: i64, features: &HashMap<&str, bool>, team: Opt
     groups
 }
 
+/// The admin panel sidebar (Go `adminNav`); later milestones add their pages.
+pub fn admin(path: &str) -> Vec<NavGroup> {
+    vec![NavGroup {
+        label: "ui.admin.overview",
+        items: vec![item(path, "/admin/dashboard", "ui.admin.dashboard", "dashboard")],
+    }]
+}
+
 /// Up to two initials for the avatar (Go `initials`).
 pub fn initials(name: &str) -> String {
     let out: String = name

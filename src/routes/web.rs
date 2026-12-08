@@ -64,6 +64,8 @@ pub fn routes(route: &mut Router) {
         route.post("/notifications/{notification}/read", notification_reads::store);
     });
 
+    super::admin::routes(route);
+
     route
         .fallback(async || laravel::abort(404))
         .without_middleware::<PreventRequestForgery>();

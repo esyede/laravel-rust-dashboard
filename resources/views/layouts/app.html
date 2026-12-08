@@ -3,11 +3,16 @@
 {% block body %}
 <div class="wrapper">
     <header class="main-header">
+        {% if is_admin %}
+        <a href="/admin/dashboard" class="logo"><span><b>{{ app_name }}</b> <small class="label label-primary">{{ t('ui.admin.badge') }}</small></span></a>
+        {% else %}
         <a href="/dashboard" class="logo"><span><b>{% if current_team %}{{ current_team.name }}{% else %}{{ app_name }}{% endif %}</b></span></a>
+        {% endif %}
         <nav class="navbar">
             <a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button" aria-label="{{ t('ui.nav.toggle') }}"></a>
             <div class="navbar-custom-menu">
                 <ul class="nav navbar-nav">
+                    {% if not is_admin %}
                     <li class="dropdown notifications-menu" data-unread="{{ unread }}">
                         <a href="#" class="dropdown-toggle" data-toggle="dropdown" aria-label="{{ t('ui.account.notifications') }}">
                             <i class="fa fa-bell"></i>
@@ -35,6 +40,7 @@
                             <li class="footer"><a href="/notifications">{{ t('ui.notifications.view_all') }}</a></li>
                         </ul>
                     </li>
+                    {% endif %}
                     <li>
                         <a href="#" data-toggle="theme" aria-label="{{ t('ui.theme.toggle') }}">
                             <i class="fa fa-moon theme-light-only"></i><i class="fa fa-sun theme-dark-only"></i>
@@ -49,14 +55,16 @@
                         <ul class="dropdown-menu">
                             <li class="user-header">
                                 <span class="avatar avatar-lg bg-primary">{{ user_initials }}</span>
-                                <p>{{ display_name }}<small>{{ user_email }}{% if current_role %} · {{ t('team.roles.' ~ current_role) }}{% endif %}</small></p>
+                                <p>{{ display_name }}<small>{{ user_email }}{% if current_role and not is_admin %} · {{ t('team.roles.' ~ current_role) }}{% endif %}</small></p>
                             </li>
                             <li class="user-footer">
+                                {% if not is_admin %}
                                 <div class="pull-left">
                                     <a href="/settings/profile" class="btn btn-default btn-sm"><i class="fa fa-user"></i> {{ t('ui.account.profile') }}</a>
                                 </div>
+                                {% endif %}
                                 <div class="pull-right">
-                                    <form method="post" action="/logout" hx-boost="false">
+                                    <form method="post" action="{{ '/admin/logout' if is_admin else '/logout' }}" hx-boost="false">
                                         {{ csrf_field() }}
                                         <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-sign-out"></i> {{ t('ui.account.logout') }}</button>
                                     </form>

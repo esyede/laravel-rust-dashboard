@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod activity;
+pub mod admin_auth;
 pub mod auth;
 pub mod invitations;
 pub mod login_guard;
