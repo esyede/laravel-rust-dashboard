@@ -43,6 +43,16 @@ pub fn register(env: &mut Environment<'static>) {
         },
     );
     env.add_function("asset", |path: &str| asset_url(path));
+    env.add_filter("filesize", |bytes: u64| file_size(bytes));
+}
+
+/// A byte count for people: `512 B`, `1.5 KB`, `2.0 MB` (Go `formatSize`).
+pub fn file_size(bytes: u64) -> String {
+    match bytes {
+        b if b >= 1024 * 1024 => format!("{:.1} MB", b as f64 / (1024.0 * 1024.0)),
+        b if b >= 1024 => format!("{:.1} KB", b as f64 / 1024.0),
+        b => format!("{b} B"),
+    }
 }
 
 /// `/ui/app.css?v=<content hash>` so a changed file gets a new URL.

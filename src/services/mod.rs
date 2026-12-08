@@ -4,6 +4,7 @@ pub mod admin_auth;
 pub mod admin_users;
 pub mod auth;
 pub mod invitations;
+pub mod log_files;
 pub mod login_guard;
 pub mod mail;
 pub mod notifications;

@@ -105,7 +105,11 @@ pub fn member(path: &str, unread: i64, features: &HashMap<&str, bool>, team: Opt
 }
 
 /// The admin panel sidebar (Go `adminNav`); later milestones add their pages.
-pub fn admin(path: &str) -> Vec<NavGroup> {
+pub fn admin(path: &str, features: &HashMap<&str, bool>) -> Vec<NavGroup> {
+    let mut logs = vec![item(path, "/admin/activity-logs", "ui.admin.activity_logs", "history")];
+    if features.get("log_viewer").copied().unwrap_or(false) {
+        logs.push(item(path, "/admin/logs", "ui.admin.logs", "file-text-o"));
+    }
     vec![
         NavGroup {
             label: "ui.admin.overview",
@@ -117,6 +121,10 @@ pub fn admin(path: &str) -> Vec<NavGroup> {
                 item(path, "/admin/users", "ui.admin.users", "users"),
                 item(path, "/admin/teams", "ui.admin.teams", "briefcase"),
             ],
+        },
+        NavGroup {
+            label: "ui.admin.logs_group",
+            items: logs,
         },
     ]
 }

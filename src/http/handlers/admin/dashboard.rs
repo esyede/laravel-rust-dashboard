@@ -1,11 +1,13 @@
 //! `GET /admin/dashboard`: KPIs and the signup chart (PRD M6-3).
 
 use laravel::auth::Authenticated;
+use laravel::db::{self, col};
 use laravel::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
 use serde::Serialize;
 
-use crate::models::{Admin, Team, User};
+use crate::models::{ActivityLog, Admin, Team, User};
+use crate::services::activity;
 use crate::services::settings::Settings;
 use crate::support::timezones;
 
@@ -37,6 +39,16 @@ pub async fn show(Authenticated(admin): Authenticated<Admin>) -> laravel::Result
     let total_teams = Team::query().count().await?;
 
     let signups = signup_chart(&zone, current).await?;
+    let recent_signups = User::query().order_by(User::id.desc()).limit(5).get().await?;
+    let recent_activity = activity::feed(
+        ActivityLog::query()
+            .order_by(ActivityLog::id.desc())
+            .limit(10)
+            .get()
+            .await?,
+    )
+    .await?;
+    let top_teams = top_teams().await?;
 
     Ok(view(
         "admin.dashboard",
@@ -49,6 +61,9 @@ pub async fn show(Authenticated(admin): Authenticated<Admin>) -> laravel::Result
             active_users,
             total_teams,
             signups,
+            recent_signups,
+            recent_activity,
+            top_teams,
         },
     )
     .into_response())
@@ -78,4 +93,30 @@ async fn signup_chart(zone: &str, since: Timestamp) -> laravel::Result<Vec<Bar>>
         });
     }
     Ok(bars)
+}
+
+#[derive(db::FromRow)]
+struct TeamSize {
+    team_id: u64,
+    members: i64,
+}
+
+/// The five biggest teams by members, the owner included.
+async fn top_teams() -> laravel::Result<Vec<serde_json::Value>> {
+    let sizes: Vec<TeamSize> = db::table("team_user")
+        .select(("team_id", col("id").count().alias("members")))
+        .group_by(["team_id"])
+        .order_by(col("id").count().desc())
+        .order_by("team_id")
+        .limit(5)
+        .get()
+        .await?;
+    let teams = Team::find_many(sizes.iter().map(|s| s.team_id).collect::<Vec<_>>()).await?;
+    Ok(sizes
+        .iter()
+        .filter_map(|size| {
+            let team = teams.iter().find(|t| t.id == size.team_id)?;
+            Some(serde_json::json!({ "id": team.id, "name": team.name, "members": size.members }))
+        })
+        .collect())
 }

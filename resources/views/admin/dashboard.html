@@ -1,4 +1,5 @@
 {% extends "layouts.app" %}
+{% from "components.activity" import activity_table %}
 {% block title %}{{ t('admin.dashboard.title') }} · {{ app_name }}{% endblock %}
 {% block heading %}{{ t('admin.dashboard.title') }} <small>{{ t('admin.dashboard.welcome', name=display_name) }}</small>{% endblock %}
 {% block content %}
@@ -71,6 +72,56 @@
         {% else %}
         <p class="text-muted text-center" style="padding:20px">{{ t('admin.dashboard.chart_empty') }}</p>
         {% endif %}
+    </div>
+</div>
+<div class="row">
+    <div class="col-lg-4">
+        <div class="box" data-recent-signups>
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('admin.dashboard.recent_signups_title') }}</h3>
+                <p class="text-muted" style="margin:4px 0 0">{{ t('admin.dashboard.recent_signups_desc') }}</p>
+            </div>
+            <div class="box-body no-padding">
+                {% if recent_signups %}
+                <ul class="nav nav-stacked">
+                    {% for user in recent_signups %}
+                    <li><a href="/admin/users/{{ user.id }}">{{ user.name or user.email }} <span class="pull-right text-muted"><small>{{ user.created_at|date("%Y-%m-%d %H:%M", tz=tz) }}</small></span></a></li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted" style="padding:10px 15px;margin:0">{{ t('admin.dashboard.recent_signups_empty') }}</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="box" data-top-teams>
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('admin.dashboard.top_teams_title') }}</h3>
+                <p class="text-muted" style="margin:4px 0 0">{{ t('admin.dashboard.top_teams_subtitle') }}</p>
+            </div>
+            <div class="box-body no-padding">
+                {% if top_teams %}
+                <ul class="nav nav-stacked">
+                    {% for team in top_teams %}
+                    <li><a href="/admin/teams/{{ team.id }}">{{ team.name }} <span class="pull-right badge bg-purple">{{ team.members }}</span></a></li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted" style="padding:10px 15px;margin:0">{{ t('admin.dashboard.top_teams_empty') }}</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-8">
+        <div class="box" data-recent-activity>
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('admin.dashboard.recent_activity_title') }}</h3>
+                <p class="text-muted" style="margin:4px 0 0">{{ t('admin.dashboard.recent_activity_desc') }}</p>
+                <div class="box-tools"><a href="/admin/activity-logs" class="btn btn-box-tool">{{ t('admin.dashboard.recent_activity_all') }}</a></div>
+            </div>
+            <div class="box-body no-padding">
+                {% if recent_activity %}{{ activity_table(recent_activity, tz, headings=false) }}{% else %}<p class="text-muted" style="padding:10px 15px;margin:0">{{ t('admin.dashboard.recent_activity_empty') }}</p>{% endif %}
+            </div>
+        </div>
     </div>
 </div>
 {% endblock %}

@@ -139,9 +139,10 @@ impl Actors {
         })
     }
 
-    pub fn entry(&self, row: ActivityLog) -> FeedEntry {
+    /// The actor's name, else their email; "" when the actor is gone.
+    pub fn name(&self, row: &ActivityLog) -> String {
         let display = |name: &str, email: &str| if name.is_empty() { email } else { name }.to_string();
-        let actor_name = match (row.actor_type.as_str(), row.actor_id) {
+        match (row.actor_type.as_str(), row.actor_id) {
             ("user", Some(id)) => self
                 .users
                 .iter()
@@ -153,11 +154,15 @@ impl Actors {
                 .find(|a| a.id == id)
                 .map(|a| display(&a.name, &a.email)),
             _ => None,
-        };
+        }
+        .unwrap_or_default()
+    }
+
+    pub fn entry(&self, row: ActivityLog) -> FeedEntry {
         FeedEntry {
+            actor_name: self.name(&row),
             action: row.action,
             actor_type: row.actor_type,
-            actor_name: actor_name.unwrap_or_default(),
             created_at: row.created_at,
         }
     }

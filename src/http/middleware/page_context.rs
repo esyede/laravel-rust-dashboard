@@ -52,7 +52,7 @@ pub async fn share_page(request: Request, next: Next) -> Response {
             "tz",
             timezones::display_zone("", &settings.string("app.display_timezone")),
         );
-        laravel::view::share("nav", nav::admin(&path));
+        laravel::view::share("nav", nav::admin(&path, &features));
     }
 
     if let Some(user) = &user {

@@ -1,6 +1,10 @@
+pub mod activity_logs;
 pub mod auth;
 pub mod dashboard;
 pub mod impersonations;
+pub mod log_downloads;
+pub mod log_selections;
+pub mod logs;
 pub mod teams;
 pub mod user_data_exports;
 pub mod user_exports;

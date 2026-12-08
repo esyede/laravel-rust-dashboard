@@ -2,7 +2,8 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    auth, dashboard, impersonations, teams, user_data_exports, user_exports, user_suspensions, users,
+    activity_logs, auth, dashboard, impersonations, log_downloads, log_selections, logs, teams, user_data_exports,
+    user_exports, user_suspensions, users,
 };
 use crate::http::middleware::{AdminSession, redirect_if_admin, require_admin};
 
@@ -33,5 +34,11 @@ pub fn routes(route: &mut Router) {
             route.post("/admin/users/{user}/export", user_data_exports::store);
             route.get("/admin/teams", teams::index);
             route.get("/admin/teams/{team}", teams::show);
+            route.get("/admin/activity-logs", activity_logs::index);
+            route.get("/admin/logs", logs::index);
+            route.delete("/admin/logs", log_selections::destroy);
+            route.get("/admin/logs/{file}/download", log_downloads::show);
+            route.get("/admin/logs/{file}", logs::show);
+            route.delete("/admin/logs/{file}", logs::destroy);
         });
 }

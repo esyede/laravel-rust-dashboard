@@ -1,0 +1,43 @@
+{% extends "layouts.app" %}
+{% block title %}{{ t('admin.logs.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('admin.logs.title') }} <small>{{ t('admin.logs.subtitle') }}</small>{% endblock %}
+{% block content %}
+<div class="box">
+    <div class="box-header with-border"><h3 class="box-title">{{ t('admin.logs.files_title') }}</h3></div>
+    {% if files %}
+    <form method="post" action="/admin/logs" hx-boost="false" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('admin.logs.delete_many_title') }}?">
+        {{ csrf_field() }}
+        <input type="hidden" name="_method" value="DELETE">
+        <div class="box-body no-padding table-responsive">
+            <table class="table table-hover" data-log-files>
+                <thead>
+                    <tr>
+                        <th style="width:30px"></th>
+                        <th>{{ t('admin.logs.column_file') }}</th>
+                        <th>{{ t('admin.logs.column_size') }}</th>
+                        <th class="hidden-xs">{{ t('admin.logs.column_modified') }}</th>
+                        <th class="text-right">{{ t('admin.logs.column_actions') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for file in files %}
+                    <tr data-log="{{ file.name }}">
+                        <td><input type="checkbox" name="files[]" value="{{ file.name }}" aria-label="{{ file.name }}"></td>
+                        <td><a href="/admin/logs/{{ file.name }}"><code>{{ file.name }}</code></a></td>
+                        <td>{{ file.size|filesize }}</td>
+                        <td class="hidden-xs text-muted">{% if file.modified %}{{ file.modified|date("%Y-%m-%d %H:%M", tz=tz) }}{% endif %}</td>
+                        <td class="text-right"><a href="/admin/logs/{{ file.name }}/download" class="btn btn-default btn-xs" hx-boost="false"><i class="fa fa-download"></i> {{ t('admin.logs.download') }}</a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <div class="box-footer">
+            <button type="submit" class="btn btn-danger btn-sm"><i class="fa fa-trash"></i> {{ t('admin.logs.delete_selected') }}</button>
+        </div>
+    </form>
+    {% else %}
+    <div class="box-body"><p class="text-muted text-center" style="padding:20px">{{ t('admin.logs.empty') }}</p></div>
+    {% endif %}
+</div>
+{% endblock %}
