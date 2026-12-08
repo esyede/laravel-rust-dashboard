@@ -1,43 +1,143 @@
 {% extends "layouts.app" %}
-{% block title %}{{ t('admin.logs.title') }} · {{ app_name }}{% endblock %}
+{% from "components.lists" import filter_bar, filter_search, filter_select, date_range, range_label, pager as list_pager, empty_state %}
+{% set tones = {'error': 'danger', 'warning': 'warning', 'info': 'info'} %}
+{% block title %}{{ file or t('admin.logs.title') }} · {{ app_name }}{% endblock %}
 {% block heading %}{{ t('admin.logs.title') }} <small>{{ t('admin.logs.subtitle') }}</small>{% endblock %}
 {% block content %}
-<div class="box">
-    <div class="box-header with-border"><h3 class="box-title">{{ t('admin.logs.files_title') }}</h3></div>
-    {% if files %}
-    <form method="post" action="/admin/logs" hx-boost="false" data-confirm="{{ t('admin.logs.delete_many_title') }}?">
-        {{ csrf_field() }}
-        <input type="hidden" name="_method" value="DELETE">
-        <div class="box-body no-padding table-responsive">
-            <table class="table table-hover" data-log-files>
-                <thead>
-                    <tr>
-                        <th style="width:30px"></th>
-                        <th>{{ t('admin.logs.column_file') }}</th>
-                        <th>{{ t('admin.logs.column_size') }}</th>
-                        <th class="hidden-xs">{{ t('admin.logs.column_modified') }}</th>
-                        <th class="text-right">{{ t('admin.logs.column_actions') }}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for file in files %}
-                    <tr data-log="{{ file.name }}">
-                        <td><input type="checkbox" name="files[]" value="{{ file.name }}" aria-label="{{ file.name }}"></td>
-                        <td><a href="/admin/logs/{{ file.name }}"><code>{{ file.name }}</code></a></td>
-                        <td>{{ file.size|filesize }}</td>
-                        <td class="hidden-xs text-muted">{% if file.modified %}{{ file.modified|date("%Y-%m-%d %H:%M", tz=tz) }}{% endif %}</td>
-                        <td class="text-right"><a href="/admin/logs/{{ file.name }}/download" class="btn btn-default btn-xs" hx-boost="false"><i class="fa fa-download"></i> {{ t('admin.logs.download') }}</a></td>
-                    </tr>
+{% if file %}
+<div class="clearfix" style="margin-bottom:10px">
+    <div class="pull-right">
+        <a href="{{ filters.self_url }}" class="btn btn-default btn-sm" title="{{ t('admin.logs.follow') }}"><i class="fa fa-refresh"></i> {{ t('admin.logs.follow') }}</a>
+        <a href="{{ base }}/download" class="btn btn-default btn-sm" hx-boost="false" download><i class="fa fa-download"></i> {{ t('admin.logs.download') }}</a>
+        <form method="post" action="{{ base }}" hx-boost="false" style="display:inline" data-confirm="{{ t('admin.logs.delete_confirm', file=file) }}" data-confirm-title="{{ t('admin.logs.delete_title') }}" data-confirm-label="{{ t('admin.logs.delete') }}">
+            {{ csrf_field() }}
+            <input type="hidden" name="_method" value="DELETE">
+            <button type="submit" class="btn btn-danger btn-sm"><i class="fa fa-trash"></i> {{ t('admin.logs.delete') }}</button>
+        </form>
+    </div>
+    <h4 style="margin:6px 0"><code>{{ file }}</code></h4>
+</div>
+{% endif %}
+<div class="row">
+    <div class="col-md-3">
+        <div class="box" x-data="{ selecting: false, count: 0 }" data-log-files>
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('admin.logs.files_title') }}</h3>
+                {% if files %}
+                <div class="box-tools">
+                    <button type="button" class="btn btn-default btn-xs" x-on:click="selecting = !selecting" x-bind:class="selecting && 'active'">{{ t('admin.logs.delete_multiple') }}</button>
+                </div>
+                {% endif %}
+            </div>
+            <div class="box-body no-padding">
+                {% if not files %}
+                {{ empty_state('terminal', t('admin.logs.empty')) }}
+                {% else %}
+                <form method="post" action="/admin/logs" hx-boost="false" data-confirm="{{ t('admin.logs.delete_many_confirm') }}" x-bind:data-confirm='{{ t('admin.logs.delete_many_confirm')|tojson }}.replace(":count", count)' data-confirm-title="{{ t('admin.logs.delete_many_title') }}" data-confirm-label="{{ t('admin.logs.delete') }}" x-on:change="count = $el.querySelectorAll('input:checked').length">
+                    {{ csrf_field() }}
+                    <input type="hidden" name="_method" value="DELETE">
+                    <div class="list-group no-margin log-file-list" x-init="$el.querySelector('.active')?.scrollIntoView({ block: 'nearest' })">
+                        {% for f in files %}
+                        <div class="list-group-item{% if f.name == file %} active{% endif %}" data-log="{{ f.name }}">
+                            <input type="checkbox" name="files[]" value="{{ f.name }}" x-show="selecting" x-cloak aria-label="{{ f.name }}">
+                            <div class="log-file-info">
+                                <a href="/admin/logs/{{ f.name|urlencode }}" class="log-file-name text-mono" data-full="{{ f.name }}">{{ f.name }}</a>
+                                {% if f.first and f.first != f.last %}
+                                <small class="text-muted" data-span="{{ f.first }}/{{ f.last }}">{{ f.size|filesize }} · {{ range_label(f.first, f.last) }}</small>
+                                {% else %}
+                                <small class="text-muted">{{ f.size|filesize }}{% if f.modified %} · {{ f.modified|date("%Y-%m-%d %H:%M:%S", tz=tz) }}{% endif %}</small>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    <div class="box-footer" x-show="selecting" x-cloak>
+                        <button type="submit" class="btn btn-danger btn-sm btn-block" x-bind:disabled="count === 0">
+                            <i class="fa fa-trash"></i> {{ t('admin.logs.delete_selected') }} (<span x-text="count">0</span>)
+                        </button>
+                    </div>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-9">
+        <div class="box">
+            <div class="box-header with-border">
+                {% call filter_bar(base if file else '/admin/logs', filters.active, filters.per_page) %}
+                    {% if filters.levels %}<input type="hidden" name="levels" value="{{ filters.levels_joined }}">{% endif %}
+                    {{ filter_search('q', filters.query, t('admin.logs.search_file_placeholder', file=file) if file else t('admin.logs.search_all_placeholder')) }}
+                    {{ date_range('log', filters.window.from, filters.window.to) }}
+                    {{ filter_select('hour_from', t('admin.logs.hour_from'), [['', t('admin.logs.hour_from_any')]] + filters.hours, filters.window.hour_from) }}
+                    {{ filter_select('hour_to', t('admin.logs.hour_to'), [['', t('admin.logs.hour_to_any')]] + filters.hours, filters.window.hour_to) }}
+                {% endcall %}
+            </div>
+            {% if file %}
+            <div class="box-body" style="border-bottom:1px solid var(--border)">
+                <div class="btn-group btn-group-sm" role="group" aria-label="{{ t('admin.logs.all_levels') }}">
+                    <a href="{{ all_levels_url }}" class="btn btn-default{% if not filters.levels %} active{% endif %}">{{ t('admin.logs.all_levels') }}</a>
+                    {% for b in level_buttons %}
+                    <a href="{{ b.url }}" class="btn btn-default{% if b.active %} active{% endif %}" data-level="{{ b.group }}" data-count="{{ b.count }}">
+                        {{ t('admin.logs.level_' ~ b.group) }} <span class="label label-{{ tones[b.group] or 'default' }}">{{ b.count }}</span>
+                    </a>
                     {% endfor %}
-                </tbody>
-            </table>
+                </div>
+            </div>
+            {% if truncated %}<p class="text-muted small" style="padding:8px 16px;margin:0" data-log-truncated>{{ t('admin.logs.truncated_notice') }}</p>{% endif %}
+            <div class="box-body no-padding">
+                {% if not entries %}
+                {% if filters.query %}{{ empty_state('search', t('admin.logs.no_results', query=filters.query)) }}{% else %}{{ empty_state('file-text-o', t('admin.logs.no_entries')) }}{% endif %}
+                {% else %}
+                <table class="table table-condensed table-hover">
+                    {% for entry in entries %}
+                    <tbody x-data="{ open: false }" data-entry="{{ entry.index }}">
+                        <tr x-on:click="open = !open" style="cursor:pointer">
+                            <td class="text-mono text-muted" style="width:1%;white-space:nowrap"><small title="{{ t('admin.logs.time_utc') }}">{{ entry.time }}</small></td>
+                            <td style="width:1%"><span class="label label-{{ tones[entry.group] or 'default' }}" data-entry-level="{{ entry.group }}">{{ entry.level }}</span></td>
+                            <td class="text-mono" style="word-break:break-word"><small>{{ entry.message }}</small></td>
+                        </tr>
+                        <tr x-show="open" x-cloak>
+                            <td colspan="3">
+                                {% if not entry.extra %}
+                                <small class="text-muted">{{ t('admin.logs.no_details') }}</small>
+                                {% else %}
+                                <pre class="no-margin" style="white-space:pre-wrap;max-height:400px;overflow:auto">{{ entry.message }}
+{{ entry.extra }}</pre>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    </tbody>
+                    {% endfor %}
+                </table>
+                {% endif %}
+            </div>
+            <div class="box-footer">{{ list_pager(pager, 'log', filters.window.from, filters.window.to) }}</div>
+            {% else %}
+            <div class="box-body no-padding">
+                {% if not filters.query %}
+                {{ empty_state('search', t('admin.logs.empty_select')) }}
+                {% elif not matches.rows %}
+                {{ empty_state('search', t('admin.logs.no_results', query=filters.query)) }}
+                {% else %}
+                <p class="text-muted" style="padding:10px 16px 0" data-matches="{{ matches.total }}">
+                    {{ t('admin.logs.results_title', count=matches.total, query=filters.query) }}
+                    {% if matches.capped %} · {{ t('admin.logs.results_capped', limit=limit) }}{% endif %}
+                </p>
+                <table class="table table-condensed">
+                    <tbody>
+                        {% for m in matches.rows %}
+                        <tr data-match="{{ m.file }}">
+                            <td style="width:1%;white-space:nowrap"><a href="/admin/logs/{{ m.file|urlencode }}?q={{ filters.query|urlencode }}" class="text-mono">{{ m.file }}:{{ m.line }}</a></td>
+                            <td class="text-mono" style="word-break:break-all"><small>{{ m.text }}</small></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% endif %}
+            </div>
+            {% if matches and matches.total %}<div class="box-footer">{{ list_pager(matches.pager, 'log', filters.window.from, filters.window.to) }}</div>{% endif %}
+            {% endif %}
         </div>
-        <div class="box-footer">
-            <button type="submit" class="btn btn-danger btn-sm"><i class="fa fa-trash"></i> {{ t('admin.logs.delete_selected') }}</button>
-        </div>
-    </form>
-    {% else %}
-    <div class="box-body"><p class="text-muted text-center" style="padding:20px">{{ t('admin.logs.empty') }}</p></div>
-    {% endif %}
+    </div>
 </div>
 {% endblock %}

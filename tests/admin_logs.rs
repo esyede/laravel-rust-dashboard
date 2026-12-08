@@ -123,24 +123,28 @@ async fn the_log_viewer_lists_reads_searches_and_deletes(app: Application) -> la
     let name = "viewer-test.log";
     write_log(
         name,
-        "[2026-12-08 10:00:00.000] local.INFO: booted\n[2026-12-08 10:00:01.000] local.ERROR: boom\n",
+        "[2026-12-08 10:00:00.000] local.INFO: booted\n[2026-12-08 10:00:01.000] local.ERROR: boom\n  at worker.rs:42\n",
     );
 
     app.get("/admin/logs")
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see(name);
+        .assert_see(r#"data-log="viewer-test.log""#);
     app.get(format!("/admin/logs/{name}"))
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("local.ERROR: boom");
-    app.get(format!("/admin/logs/{name}?q=ERROR"))
+        .assert_see("booted")
+        .assert_see("boom")
+        .assert_see("at worker.rs:42")
+        .assert_see(r#"data-level="error" data-count="1""#)
+        .assert_see(r#"data-level="info" data-count="1""#);
+    app.get(format!("/admin/logs/{name}?q=boom"))
         .acting_as(&admin)
         .await
-        .assert_see(r#"data-matches="1""#)
-        .assert_see("2:</span> [2026-12-08 10:00:01.000] local.ERROR: boom");
+        .assert_see("boom")
+        .assert_dont_see("booted");
     let download = app.get(format!("/admin/logs/{name}/download")).acting_as(&admin).await;
     download.assert_ok();
     assert!(download.text().contains("booted"));
@@ -156,6 +160,70 @@ async fn the_log_viewer_lists_reads_searches_and_deletes(app: Application) -> la
         json!({ "action": "admin.log_file_deleted", "actor_id": admin.id }),
     )
     .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_file_filters_by_level_day_and_hour(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let name = "filters-test.log";
+    write_log(
+        name,
+        "2026-12-07T23:30:00.100000Z INFO request{id=1}: app: late-night\n\
+         2026-12-08T09:15:00.200000Z WARN request{id=2}: app: morning-warning\n\
+         2026-12-08T14:00:00Z ERROR request{id=3}: laravel::errors: afternoon-failure\n",
+    );
+    let page = |query: &str| app.get(format!("/admin/logs/{name}?{query}")).acting_as(&admin);
+
+    page("levels=error,warning")
+        .await
+        .assert_see("afternoon-failure")
+        .assert_see("morning-warning")
+        .assert_dont_see("late-night");
+    page("levels=bogus").await.assert_see("late-night");
+    page("from=2026-12-08&to=2026-12-08")
+        .await
+        .assert_see("morning-warning")
+        .assert_dont_see("late-night")
+        .assert_see(r#"data-level="info" data-count="0""#);
+    page("hour_from=22&hour_to=10")
+        .await
+        .assert_see("late-night")
+        .assert_see("morning-warning")
+        .assert_dont_see("afternoon-failure");
+    page("levels=warning")
+        .await
+        .assert_see("2026-12-08 09:15:00.200")
+        .assert_see(r#"data-entry-level="warning""#);
+    std::fs::remove_file(log_files::dir().join(name)).ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn search_all_finds_lines_across_files(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    write_log("search-a.log", "[2026-12-08 10:00:00.000] local.INFO: needle-7f3 one\n");
+    write_log("search-b.log", "noise\n2026-12-01T10:00:00Z INFO app: needle-7f3 two\n");
+
+    app.get("/admin/logs")
+        .acting_as(&admin)
+        .await
+        .assert_see("Select a file or start searching");
+    app.get("/admin/logs?q=needle-7f3")
+        .acting_as(&admin)
+        .await
+        .assert_see(r#"data-matches="2""#)
+        .assert_see("search-a.log:1")
+        .assert_see("search-b.log:2");
+    app.get("/admin/logs?q=needle-7f3&from=2026-12-05")
+        .acting_as(&admin)
+        .await
+        .assert_see(r#"data-matches="1""#)
+        .assert_see("search-a.log:1")
+        .assert_dont_see("search-b.log:2");
+    for file in ["search-a.log", "search-b.log"] {
+        std::fs::remove_file(log_files::dir().join(file)).ok();
+    }
     Ok(())
 }
 

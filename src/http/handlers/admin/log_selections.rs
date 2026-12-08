@@ -31,6 +31,8 @@ pub async fn destroy(
     }
     if deleted > 0 {
         session.flash("flash.success", "admin.logs.deleted_many");
+    } else {
+        session.flash("flash.error", "admin.logs.not_found");
     }
     Ok(Redirect::to("/admin/logs"))
 }
