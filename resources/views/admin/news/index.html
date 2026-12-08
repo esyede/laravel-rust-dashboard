@@ -38,9 +38,11 @@
                         <td><span class="label {{ {'published': 'label-success', 'scheduled': 'label-info'}[row.status] or 'label-default' }}" data-news-status="{{ row.status }}">{{ t('news.status.' ~ row.status) }}</span></td>
                         <td class="hidden-xs text-muted text-mono">{% if row.published_at %}{{ row.published_at|date('%Y-%m-%d %H:%M', tz=tz) }}{% else %}—{% endif %}</td>
                         <td class="hidden-xs text-mono">{{ row.views }}</td>
-                        <td class="text-right" style="white-space:nowrap">
-                            <a href="/admin/news/{{ row.id }}/edit" class="btn-icon" title="{{ t('news.admin.edit') }}" aria-label="{{ t('news.admin.edit') }}"><i class="fa fa-pencil"></i></a>
+                        <td class="text-right">
+                            <div class="row-actions">
+                                <a href="/admin/news/{{ row.id }}/edit" class="btn-icon btn-icon-primary" title="{{ t('news.admin.edit') }}" aria-label="{{ t('news.admin.edit') }}"><i class="fa fa-edit"></i></a>
                             {{ row_delete(t('news.admin.delete'), '/admin/news/' ~ row.id, t('news.admin.delete_title'), t('news.admin.delete_body', title=row.title)) }}
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}

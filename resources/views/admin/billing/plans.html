@@ -52,7 +52,7 @@
                                 <td class="text-right text-mono">{{ row.monthly }}</td>
                                 <td class="text-right text-mono">{{ row.yearly }}</td>
                                 <td class="hidden-xs text-right">{{ row.subscribers }}</td>
-                                <td class="text-right"><a href="/admin/billing/plans/{{ row.id }}/edit" class="btn-icon" title="{{ t('billing.admin.edit') }}" aria-label="{{ t('billing.admin.edit') }}"><i class="fa fa-pencil"></i></a></td>
+                                <td class="text-right"><div class="row-actions"><a href="/admin/billing/plans/{{ row.id }}/edit" class="btn-icon btn-icon-primary" title="{{ t('billing.admin.edit') }}" aria-label="{{ t('billing.admin.edit') }}"><i class="fa fa-edit"></i></a></div></td>
                             </tr>
                             {% endfor %}
                         </tbody>

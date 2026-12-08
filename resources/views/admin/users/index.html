@@ -1,11 +1,13 @@
 {% extends "layouts.app" %}
 {% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, filter_select, filter_remote_select, date_range, pager as list_pager, empty_state %}
+{% from "components.impersonate" import impersonate_modal %}
 {% block title %}{{ t('admin.users.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.users.title')]]) }}{% endblock %}
 {% block actions %}<div class="content-header-actions"><a href="/admin/users/export{% if export_query %}?{{ export_query }}{% endif %}" class="btn btn-default btn-sm" hx-boost="false" download data-export><i class="fa fa-download"></i> {{ t('admin.users.export') }}</a></div>{% endblock %}
 {% block heading %}{{ t('admin.users.title') }} <small>{{ t('admin.users.subtitle') }}</small>{% endblock %}
 {% block content %}
+<div x-data="{ impersonate: '' }">
 <div class="box">
     {% call filter_bar('/admin/users', active, per_page) %}
             {{ filter_search('q', filters.q, t('admin.users.search_placeholder')) }}
@@ -90,10 +92,7 @@
                         <div class="row-actions">
                             <a href="/admin/users/{{ row.id }}" class="btn-icon btn-icon-primary" title="{{ t('admin.users.edit_action') }}" aria-label="{{ t('admin.users.edit_action') }}"><i class="fa fa-edit"></i></a>
                             {% if features.impersonation and not row.suspended_at %}
-                            <form method="post" action="/admin/users/{{ row.id }}/impersonate" hx-boost="false" style="display:inline" data-confirm="{{ t('admin.users.impersonate_confirm') }}" data-confirm-title="{{ t('admin.users.impersonate_action') }}" data-confirm-label="{{ t('admin.users.impersonate_action') }}" data-confirm-tone="primary">
-                                {{ csrf_field() }}
-                                <button type="submit" class="btn-icon btn-icon-warning" title="{{ t('admin.users.impersonate_action') }}" aria-label="{{ t('admin.users.impersonate_action') }}: {{ display }}"><i class="fa fa-sign-in"></i></button>
-                            </form>
+                            <button type="button" class="btn-icon btn-icon-warning" title="{{ t('admin.users.impersonate_action') }}" aria-label="{{ t('admin.users.impersonate_action') }}: {{ display }}" data-toggle="modal" data-target="#impersonate-modal" x-on:click="impersonate = '/admin/users/{{ row.id }}/impersonate'"><i class="fa fa-sign-in"></i></button>
                             {% endif %}
                         </div>
                     </td>
@@ -105,5 +104,7 @@
         {% endif %}
     </div>
     <div class="box-footer">{{ list_pager(pager, 'joined', filters.from, filters.to) }}</div>
+</div>
+{% if features.impersonation %}{{ impersonate_modal() }}{% endif %}
 </div>
 {% endblock %}

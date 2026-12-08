@@ -9,109 +9,97 @@
     {% if error(field) %}<p class="help-block">{{ t(error(field)) }}</p>{% elif hint %}<p class="help-block">{{ hint }}</p>{% endif %}
 </div>
 {% endmacro %}
-{% macro switch(field, label, hint=none) %}
-<div class="checkbox{% if error(field) %} has-error{% endif %}">
-    <label><input type="checkbox" name="{{ field }}" value="true"{% if values[field] == 'true' %} checked{% endif %} data-setting="{{ field }}"> <strong>{{ label }}</strong></label>
-    {% if hint %}<p class="help-block">{{ hint }}</p>{% endif %}
+{# A labelled switch row; an unchecked box is not posted and reads as false. #}
+{% macro switch(field, label, hint=none, attrs='') %}
+<div style="display:flex;gap:16px;align-items:flex-start;justify-content:space-between">
+    <div>
+        <label for="{{ field }}" class="control-label">{{ label }}</label>
+        {% if hint %}<p class="text-muted no-margin"><small>{{ hint }}</small></p>{% endif %}
+    </div>
+    <span class="switch"><input type="checkbox" id="{{ field }}" name="{{ field }}" value="true"{% if values[field] == 'true' %} checked{% endif %} data-setting="{{ field }}"{{ attrs }}><span></span></span>
+</div>
+{% if error(field) %}<p class="help-block text-danger" id="{{ field }}-error">{{ t(error(field)) }}</p>{% endif %}
+{% endmacro %}
+{% macro card(order, title, subtitle, tone='', body_attrs='') %}
+<div data-order="{{ order }}" style="order:{{ order }}">
+    <div class="box{% if tone %} box-{{ tone }}{% endif %}">
+        <div class="box-header with-border">
+            <div class="box-heading"><h3 class="box-title">{{ title }}</h3><p class="box-subtitle">{{ subtitle }}</p></div>
+        </div>
+        <div class="box-body"{{ body_attrs }}>{{ caller() }}</div>
+    </div>
 </div>
 {% endmacro %}
 {% block title %}{{ t('admin.settings.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('ui.admin.settings'), '/admin/settings'], [t('ui.admin.settings_system')]]) }}{% endblock %}
 {% block heading %}{{ t('admin.settings.title') }} <small>{{ t('admin.settings.subtitle') }}</small>{% endblock %}
 {% block content %}
-<form method="post" action="/admin/settings" data-settings-form>
+{% set on = values.two_factor_enabled == 'true' %}
+<form method="post" action="/admin/settings" data-settings-form novalidate x-data="{ twoFactor: {{ 'true' if on else 'false' }}, require2fa: {{ 'true' if values.require_admin_2fa == 'true' else 'false' }}, passkey: {{ 'true' if values.passkey_enabled == 'true' else 'false' }} }">
     {{ csrf_field() }}
     <input type="hidden" name="_method" value="PATCH">
-    <div class="row">
-        <div class="col-lg-6">
-            <div class="box box-primary">
-                <div class="box-header with-border">
-                    <div class="box-heading"><h3 class="box-title">{{ t('admin.settings.group_app') }}</h3><p class="box-subtitle">{{ t('admin.settings.group_app_desc') }}</p></div>
+    <div class="masonry" data-masonry>
+        <div class="masonry-column">
+            {% call card(0, t('admin.settings.group_app'), t('admin.settings.group_app_desc')) %}
+                {{ text_field('name', t('admin.settings.field_name')) }}
+                {{ text_field('support_email', t('admin.settings.field_support_email'), type="email") }}
+                <div class="form-group{% if error('default_locale') %} has-error{% endif %}">
+                    <label class="control-label" for="default_locale">{{ t('admin.settings.field_default_locale') }}</label>
+                    <select id="default_locale" name="default_locale" class="form-control">
+                        {% for code in locales %}<option value="{{ code }}"{% if old('default_locale', values.default_locale) == code %} selected{% endif %}>{{ t('app.locale.' ~ code) }}</option>{% endfor %}
+                    </select>
+                    {% if error('default_locale') %}<p class="help-block">{{ t(error('default_locale')) }}</p>{% endif %}
                 </div>
-                <div class="box-body">
-                    {{ text_field('name', t('admin.settings.field_name')) }}
-                    {{ text_field('support_email', t('admin.settings.field_support_email'), type="email") }}
-                    <div class="form-group{% if error('default_locale') %} has-error{% endif %}">
-                        <label for="default_locale">{{ t('admin.settings.field_default_locale') }}</label>
-                        <select id="default_locale" name="default_locale" class="form-control">
-                            {% for code in locales %}<option value="{{ code }}"{% if old('default_locale', values.default_locale) == code %} selected{% endif %}>{{ t('app.locale.' ~ code) }}</option>{% endfor %}
-                        </select>
-                        {% if error('default_locale') %}<p class="help-block">{{ t(error('default_locale')) }}</p>{% endif %}
-                    </div>
-                    {{ switch('lock_locale', t('admin.settings.field_lock_locale'), t('admin.settings.field_lock_locale_hint')) }}
-                    <div class="form-group{% if error('timezone') %} has-error{% endif %}">
-                        <label for="timezone">{{ t('admin.settings.field_timezone') }}</label>
-                        {{ zone_select('timezone', old('timezone', values.timezone), values.timezone) }}
-                        <p class="help-block">{% if error('timezone') %}{{ t(error('timezone')) }}{% else %}{{ t('admin.settings.field_timezone_hint') }}{% endif %}</p>
-                    </div>
+                <div class="form-group">{{ switch('lock_locale', t('admin.settings.field_lock_locale'), t('admin.settings.field_lock_locale_hint')) }}</div>
+                <div class="form-group{% if error('timezone') %} has-error{% endif %}">
+                    <label class="control-label" for="timezone">{{ t('admin.settings.field_timezone') }}</label>
+                    {{ zone_select('timezone', old('timezone', values.timezone), values.timezone) }}
+                    <p class="help-block">{% if error('timezone') %}{{ t(error('timezone')) }}{% else %}{{ t('admin.settings.field_timezone_hint') }}{% endif %}</p>
                 </div>
-            </div>
-            <div class="box">
-                <div class="box-header with-border">
-                    <div class="box-heading"><h3 class="box-title">{{ t('admin.settings.group_access') }}</h3><p class="box-subtitle">{{ t('admin.settings.group_access_desc') }}</p></div>
-                </div>
-                <div class="box-body">{{ switch('signup_enabled', t('admin.settings.field_signup_enabled'), t('admin.settings.field_signup_enabled_hint')) }}</div>
-            </div>
-            <div class="box box-warning">
-                <div class="box-header with-border">
-                    <div class="box-heading"><h3 class="box-title">{{ t('admin.settings.group_maintenance') }}</h3><p class="box-subtitle">{{ t('admin.settings.group_maintenance_desc') }}</p></div>
-                </div>
-                <div class="box-body">{{ switch('maintenance', t('admin.settings.field_maintenance'), t('admin.settings.field_maintenance_hint')) }}</div>
-            </div>
+            {% endcall %}
+            {% call card(1, t('admin.settings.group_access'), t('admin.settings.group_access_desc')) %}
+                {{ switch('signup_enabled', t('admin.settings.field_signup_enabled'), t('admin.settings.field_signup_enabled_hint')) }}
+            {% endcall %}
+            {% call card(2, t('admin.settings.group_maintenance'), t('admin.settings.group_maintenance_desc'), tone='warning' if values.maintenance == 'true' else '') %}
+                {{ switch('maintenance', t('admin.settings.field_maintenance'), t('admin.settings.field_maintenance_hint')) }}
+            {% endcall %}
+            {% call card(3, t('admin.settings.group_security'), t('admin.settings.group_security_desc')) %}
+                {{ switch('two_factor_enabled', t('admin.settings.field_two_factor_enabled'), t('admin.settings.field_two_factor_enabled_hint'), ' x-model="twoFactor"'|safe) }}
+                <hr>
+                {{ switch('require_admin_2fa', t('admin.settings.field_require_admin_2fa'), t('admin.settings.field_require_admin_2fa_hint'), ' x-model="require2fa" x-bind:disabled="!twoFactor"'|safe) }}
+                <hr>
+                {{ switch('passkey_enabled', t('admin.settings.field_passkey_enabled'), t('admin.settings.field_passkey_enabled_hint'), ' x-model="passkey" x-bind:disabled="!twoFactor"'|safe) }}
+                {% if on %}
+                <hr>
+                <p class="text-muted"><small>{{ t('admin.settings.two_factor_manage_hint') }}</small></p>
+                <a href="/admin/settings/two-factor" class="btn btn-default btn-sm"><i class="fa fa-shield"></i> {{ t('admin.settings.two_factor_manage') }}</a>
+                {% endif %}
+            {% endcall %}
+            {% call card(4, t('admin.settings.group_retention'), t('admin.settings.group_retention_desc'), body_attrs=' data-card="retention"'|safe) %}
+                {{ setting_inputs(retention) }}
+            {% endcall %}
         </div>
-        <div class="col-lg-6">
-            <div class="box">
-                <div class="box-header with-border">
-                    <div class="box-heading"><h3 class="box-title">{{ t('admin.settings.group_security') }}</h3><p class="box-subtitle">{{ t('admin.settings.group_security_desc') }}</p></div>
+        <div class="masonry-column">
+            {% call card(5, t('admin.settings.group_mail'), t('admin.settings.group_mail_desc'), body_attrs=' data-card="mail"'|safe) %}
+                {{ setting_inputs(mail) }}
+                <div class="form-group no-margin">
+                    <button type="button" class="btn btn-default btn-sm" hx-post="/admin/settings/mail/test" hx-target="#mail-test-result" hx-swap="innerHTML" hx-disabled-elt="this" hx-include="this"><i class="fa fa-paper-plane"></i> {{ t('admin.settings.mail_test') }}</button>
+                    <p class="help-block">{{ t('admin.settings.mail_test_help') }}</p>
+                    <div id="mail-test-result" aria-live="polite"></div>
                 </div>
-                <div class="box-body">
-                    {{ switch('two_factor_enabled', t('admin.settings.field_two_factor_enabled'), t('admin.settings.field_two_factor_enabled_hint')) }}
-                    {{ switch('require_admin_2fa', t('admin.settings.field_require_admin_2fa'), t('admin.settings.field_require_admin_2fa_hint')) }}
-                    {{ switch('passkey_enabled', t('admin.settings.field_passkey_enabled'), t('admin.settings.field_passkey_enabled_hint')) }}
-                    {% if values.two_factor_enabled == 'true' %}
-                    <hr>
-                    <p class="text-muted"><small>{{ t('admin.settings.two_factor_manage_hint') }}</small></p>
-                    <a href="/admin/settings/two-factor" class="btn btn-default btn-sm"><i class="fa fa-shield"></i> {{ t('admin.settings.two_factor_manage') }}</a>
-                    {% endif %}
+                <hr>
+                <div class="form-group no-margin">
+                    <a href="/admin/mail-suppressions" class="btn btn-default btn-sm"><i class="fa fa-ban"></i> {{ t('admin.settings.suppressions_link', count=suppressed) }}</a>
+                    <p class="help-block">{{ t('admin.settings.suppressions_help') }}</p>
                 </div>
-            </div>
-            <div class="box">
-                <div class="box-header with-border">
-                    <div class="box-heading"><h3 class="box-title">{{ t('admin.settings.group_retention') }}</h3><p class="box-subtitle">{{ t('admin.settings.group_retention_desc') }}</p></div>
-                </div>
-                <div class="box-body" data-card="retention">{{ setting_inputs(retention) }}</div>
-            </div>
-            <div class="box">
-                <div class="box-header with-border">
-                    <div class="box-heading"><h3 class="box-title">{{ t('admin.settings.group_mail') }}</h3><p class="box-subtitle">{{ t('admin.settings.group_mail_desc') }}</p></div>
-                </div>
-                <div class="box-body" data-card="mail">
-                    {{ setting_inputs(mail) }}
-                    <div class="form-group no-margin">
-                        <button type="button" class="btn btn-default btn-sm" hx-post="/admin/settings/mail/test" hx-target="#mail-test-result" hx-swap="innerHTML" hx-disabled-elt="this" hx-include="this"><i class="fa fa-paper-plane"></i> {{ t('admin.settings.mail_test') }}</button>
-                        <p class="help-block">{{ t('admin.settings.mail_test_help') }}</p>
-                        <div id="mail-test-result" aria-live="polite"></div>
-                    </div>
-                    <hr>
-                    <div class="form-group no-margin">
-                        <a href="/admin/mail-suppressions" class="btn btn-default btn-sm"><i class="fa fa-ban"></i> {{ t('admin.settings.suppressions_link', count=suppressed) }}</a>
-                        <p class="help-block">{{ t('admin.settings.suppressions_help') }}</p>
-                    </div>
-                </div>
-            </div>
-            <div class="box">
-                <div class="box-header with-border">
-                    <div class="box-heading"><h3 class="box-title">{{ t('admin.settings.group_login_guard') }}</h3><p class="box-subtitle">{{ t('admin.settings.group_login_guard_desc') }}</p></div>
-                </div>
-                <div class="box-body" data-card="login_guard">{{ setting_inputs(login) }}</div>
-            </div>
+            {% endcall %}
+            {% call card(6, t('admin.settings.group_login_guard'), t('admin.settings.group_login_guard_desc'), body_attrs=' data-card="login_guard"'|safe) %}
+                {{ setting_inputs(login) }}
+            {% endcall %}
         </div>
     </div>
-    <div class="box box-solid">
-        <div class="box-body">
-            <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('admin.settings.save') }}</button>
-            <span class="text-muted" style="margin-left:8px">{{ t('admin.settings.save_hint') }}</span>
-        </div>
+    <div class="form-actions">
+        <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('admin.settings.save') }}</button>
     </div>
 </form>
 {% endblock %}

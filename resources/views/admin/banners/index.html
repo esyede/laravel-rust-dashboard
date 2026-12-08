@@ -42,9 +42,11 @@
                         </td>
                         <td class="hidden-xs text-mono">{{ row.sort_order }}</td>
                         <td>{% if row.active %}<span class="label label-success">{{ t('banners.admin.active') }}</span>{% else %}<span class="label label-default">{{ t('banners.admin.hidden') }}</span>{% endif %}</td>
-                        <td class="text-right" style="white-space:nowrap">
-                            <a href="/admin/banners/{{ row.id }}/edit" class="btn-icon" title="{{ t('banners.admin.edit') }}" aria-label="{{ t('banners.admin.edit') }}"><i class="fa fa-pencil"></i></a>
+                        <td class="text-right">
+                            <div class="row-actions">
+                                <a href="/admin/banners/{{ row.id }}/edit" class="btn-icon btn-icon-primary" title="{{ t('banners.admin.edit') }}" aria-label="{{ t('banners.admin.edit') }}"><i class="fa fa-edit"></i></a>
                             {{ row_delete(t('banners.admin.delete'), '/admin/banners/' ~ row.id, t('banners.admin.delete_title'), t('banners.admin.delete_body', title=row.title)) }}
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}

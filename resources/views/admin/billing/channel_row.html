@@ -10,8 +10,10 @@
             <span class="switch"><input type="checkbox" name="active" value="true"{% if row.active %} checked{% endif %} hx-patch="/admin/billing/channels/{{ row.id }}/toggle" hx-trigger="change" hx-target="#channel-{{ row.id }}" hx-swap="outerHTML"><span></span></span>
         </label>
     </td>
-    <td class="text-right" style="white-space:nowrap">
-        <button type="button" class="btn-icon" title="{{ t('billing.admin.edit') }}" aria-label="{{ t('billing.admin.edit') }}" hx-get="/admin/billing/channels/{{ row.id }}/edit" hx-target="#channel-modal-content" hx-swap="innerHTML" x-data x-on:click="AdminLTE.openModal('#channel-modal')" data-edit="{{ row.code }}"><i class="fa fa-pencil"></i></button>
+    <td class="text-right">
+        <div class="row-actions">
+        <button type="button" class="btn-icon btn-icon-primary" title="{{ t('billing.admin.edit') }}" aria-label="{{ t('billing.admin.edit') }}" hx-get="/admin/billing/channels/{{ row.id }}/edit" hx-target="#channel-modal-content" hx-swap="innerHTML" x-data x-on:click="AdminLTE.openModal('#channel-modal')" data-edit="{{ row.code }}"><i class="fa fa-edit"></i></button>
         <button type="button" class="btn-icon btn-icon-danger" title="{{ t('billing.admin.delete') }}" aria-label="{{ t('billing.admin.delete') }}" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {"verb": "DELETE", "url": "/admin/billing/channels/" ~ row.id, "title": t("billing.admin.channel_delete_title"), "body": t("billing.admin.channel_delete_body", code=row.code), "label": t("billing.admin.delete")}|tojson }})'><i class="fa fa-trash"></i></button>
+        </div>
     </td>
 </tr>

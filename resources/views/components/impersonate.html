@@ -1,0 +1,23 @@
+{# Confirms an impersonation with a plain form post (Go `impersonateModal`):
+   the action is fixed on the user page, bound by Alpine on the list. #}
+{% macro impersonate_modal(action='') %}
+<div class="modal modal-warning" id="impersonate-modal" tabindex="-1" aria-hidden="true" aria-labelledby="impersonate-modal-title">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="modal-icon"><i class="fa fa-sign-in"></i></span>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                <h4 class="modal-title" id="impersonate-modal-title">{{ t('admin.users.impersonate_action') }}</h4>
+            </div>
+            <div class="modal-body">
+                <p>{{ t('admin.users.impersonate_confirm') }}</p>
+                <form method="post"{% if action %} action="{{ action }}"{% else %} x-bind:action="impersonate"{% endif %} hx-boost="false" class="text-right">
+                    {{ csrf_field() }}
+                    <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('admin.users.cancel') }}</button>
+                    <button type="submit" class="btn btn-warning"><i class="fa fa-sign-in"></i> {{ t('admin.users.impersonate_action') }}</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endmacro %}

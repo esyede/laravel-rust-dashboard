@@ -3,6 +3,7 @@
 {% from "components.devices" import device_list %}
 {% from "components.activity" import activity_table %}
 {% from "components.lists" import pager, empty_state %}
+{% from "components.impersonate" import impersonate_modal %}
 {% set display = user.name or user.email %}
 {% block title %}{{ display }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.users.title'), '/admin/users'], [display]]) }}{% endblock %}
@@ -184,13 +185,5 @@
 <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('admin.users.cancel') }}</button>
 <button type="button" class="btn btn-danger" hx-disabled-elt="this" hx-delete="/admin/users/{{ user.id }}"><i class="fa fa-trash"></i> {{ t('admin.users.delete_action') }}</button>
 {% endcall %}
-{% if features.impersonation and not user.suspended_at %}
-{% call confirm_modal('impersonate-modal', t('admin.users.impersonate_action'), 'sign-in', 'warning', t('admin.users.impersonate_confirm'), in_footer=false) %}
-<form method="post" action="/admin/users/{{ user.id }}/impersonate" hx-boost="false" class="text-right">
-    {{ csrf_field() }}
-    <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('admin.users.cancel') }}</button>
-    <button type="submit" class="btn btn-warning"><i class="fa fa-sign-in"></i> {{ t('admin.users.impersonate_action') }}</button>
-</form>
-{% endcall %}
-{% endif %}
+{% if features.impersonation and not user.suspended_at %}{{ impersonate_modal('/admin/users/' ~ user.id ~ '/impersonate') }}{% endif %}
 {% endblock %}
