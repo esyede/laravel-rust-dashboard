@@ -1,6 +1,7 @@
 mod admin_create;
 mod backups;
 mod billing_run;
+mod mail_preview;
 mod news_notify;
 mod prune;
 mod rotate_key;

@@ -22,6 +22,11 @@ pub struct Site {
     /// When the scheduler prunes old rows (a cron line).
     #[env("PRUNE_SCHEDULE", default = "0 3 * * *")]
     pub prune_schedule: String,
+
+    /// How long settings rows stay in the cache store; 0 reads the table
+    /// every time.
+    #[env("SETTINGS_CACHE_TTL", default = 30)]
+    pub settings_cache_ttl: u64,
 }
 
 /// Environment fallbacks of settings the admin panel has no value for yet

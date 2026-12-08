@@ -237,3 +237,26 @@ async fn the_test_mail_goes_to_the_admin_at_once(app: Application) -> laravel::R
     .await;
     Ok(())
 }
+
+#[laravel::test]
+async fn settings_are_read_through_the_cache_until_they_change(_app: Application) -> laravel::Result<()> {
+    assert_eq!(
+        Settings::load().await?.string("app.name"),
+        Settings::default().string("app.name")
+    );
+
+    // Written behind the service's back: the cached rows still answer.
+    create!(Setting {
+        key: "app.name",
+        value: json!("Sneaky"),
+        group: "app"
+    })
+    .await?;
+    assert_ne!(Settings::load().await?.string("app.name"), "Sneaky");
+
+    app::services::settings::update(&[("app.name".into(), "Acme".into())])
+        .await?
+        .ok();
+    assert_eq!(Settings::load().await?.string("app.name"), "Acme");
+    Ok(())
+}

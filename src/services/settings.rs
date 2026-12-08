@@ -4,9 +4,11 @@
 
 use std::collections::HashMap;
 
+use laravel::cache;
 use laravel::crypt;
 use laravel::db;
 use laravel::model::{create, update};
+use laravel::prelude::*;
 
 use crate::config::site::{SettingEnv, Site};
 use crate::models::Setting;
@@ -312,6 +314,25 @@ fn env_value(name: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+const CACHE_KEY: &str = "settings.rows";
+
+async fn read_rows() -> laravel::Result<HashMap<String, String>> {
+    Ok(Setting::all()
+        .await?
+        .into_iter()
+        .filter_map(|row| Some((row.key, decode(row.value?))))
+        .filter(|(_, value)| !value.is_empty())
+        .collect())
+}
+
+/// Drops the cached rows; call it after writing the settings table
+/// outside `update`.
+pub async fn forget_cache() {
+    if let Err(error) = cache::forget(CACHE_KEY).await {
+        tracing::warn!(%error, "settings cache: forget failed");
+    }
+}
+
 /// Every stored setting, read once (per request or job).
 #[derive(Clone, Debug, Default)]
 pub struct Settings {
@@ -319,13 +340,21 @@ pub struct Settings {
 }
 
 impl Settings {
+    /// Reads the rows through the cache store for `SETTINGS_CACHE_TTL`
+    /// seconds; with several replicas a change reaches the others within it.
     pub async fn load() -> laravel::Result<Self> {
-        let stored = Setting::all()
-            .await?
-            .into_iter()
-            .filter_map(|row| Some((row.key, decode(row.value?))))
-            .filter(|(_, value)| !value.is_empty())
-            .collect();
+        let ttl = laravel::config().section::<Site>().settings_cache_ttl;
+        let stored = if ttl == 0 {
+            read_rows().await?
+        } else {
+            match cache::remember(CACHE_KEY, (ttl as i64).seconds(), read_rows).await {
+                Ok(stored) => stored,
+                Err(error) => {
+                    tracing::error!(%error, "settings cache unavailable; reading the table");
+                    read_rows().await?
+                }
+            }
+        };
         Ok(Self { stored })
     }
 
@@ -517,6 +546,7 @@ pub async fn update(values: &[(String, String)]) -> laravel::Result<Result<(), E
         Ok(())
     })
     .await?;
+    forget_cache().await;
     Ok(Ok(()))
 }
 

@@ -135,6 +135,9 @@ impl Rotation {
                     .await?;
             }
         }
+        if !self.dry_run {
+            crate::services::settings::forget_cache().await;
+        }
         Ok(())
     }
 

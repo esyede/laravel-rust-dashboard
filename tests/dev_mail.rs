@@ -28,3 +28,14 @@ async fn the_dev_mailer_stores_the_html(_app: Application) -> laravel::Result<()
     assert!(html.contains("https://example.test/login/magic/abc"));
     Ok(())
 }
+
+#[laravel::test]
+async fn mail_preview_sends_a_sample_magic_link(app: Application) {
+    let mail = laravel::mail::fake();
+
+    app.command("mail:preview ops@example.com").await.assert_successful();
+
+    mail.assert_sent_where::<laravel::mail::Message>(|sent| {
+        sent.has_to("ops@example.com") && sent.html().is_some_and(|html| html.contains("/login/magic/sample"))
+    });
+}
