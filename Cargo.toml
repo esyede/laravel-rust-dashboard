@@ -34,6 +34,7 @@ ammonia = "4.2.6"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 url = "2"
 lettre = { version = "0.11.25", default-features = false, features = ["tokio1-rustls-tls", "smtp-transport", "builder"] }
+hickory-resolver = "0.26"
 
 # Line tables keep panic and backtrace locations while making builds faster and binaries smaller.
 [profile.dev]

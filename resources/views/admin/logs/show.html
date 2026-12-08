@@ -11,7 +11,7 @@
         <div class="box-tools">
             <a href="/admin/logs/{{ name }}{% if query %}?q={{ query|urlencode }}{% endif %}" class="btn btn-default btn-sm"><i class="fa fa-refresh"></i> {{ t('admin.logs.follow') }}</a>
             <a href="/admin/logs/{{ name }}/download" class="btn btn-default btn-sm" hx-boost="false"><i class="fa fa-download"></i> {{ t('admin.logs.download') }}</a>
-            <form method="post" action="/admin/logs/{{ name }}" hx-boost="false" style="display:inline" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('admin.logs.delete_confirm', file=name) }}">
+            <form method="post" action="/admin/logs/{{ name }}" hx-boost="false" style="display:inline" data-confirm="{{ t('admin.logs.delete_confirm', file=name) }}">
                 {{ csrf_field() }}
                 <input type="hidden" name="_method" value="DELETE">
                 <button type="submit" class="btn btn-danger btn-sm"><i class="fa fa-trash"></i> {{ t('admin.logs.delete') }}</button>

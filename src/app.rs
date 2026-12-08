@@ -2,7 +2,7 @@ use laravel::Application;
 use laravel::config::mail::MailerConfig;
 use laravel::foundation::ApplicationBuilder;
 
-use crate::http::middleware::{maintenance_mode, share_page};
+use crate::http::middleware::{maintenance_mode, security_headers, share_page};
 use crate::routes;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
@@ -38,6 +38,7 @@ pub fn configure() -> ApplicationBuilder {
                 .health("/up");
         })
         .with_middleware(|middleware, _| {
+            middleware.prepend(security_headers);
             middleware.web(|web| {
                 web.append(share_page);
                 web.append(maintenance_mode);

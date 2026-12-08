@@ -7,7 +7,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="htmx-config" content='{"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}],"scrollIntoViewOnBoost":false}'>
     <title>{% block title %}{{ app_name }}{% endblock %}</title>
-    <script>try{var r=document.documentElement,s=localStorage;r.setAttribute('data-theme',s.getItem('alte-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));['accent','density','skin','transparency','style'].forEach(function(k){var v=s.getItem('alte-'+k);if(v)r.setAttribute('data-'+k,v)})}catch(e){}</script>
+    <script nonce="{{ csp_nonce() }}">try{var r=document.documentElement,s=localStorage;r.setAttribute('data-theme',s.getItem('alte-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));['accent','density','skin','transparency','style'].forEach(function(k){var v=s.getItem('alte-'+k);if(v)r.setAttribute('data-'+k,v)})}catch(e){}</script>
     <link rel="stylesheet" href="{{ asset('/ui/vendor/adminlte-2.0.0/adminlte.min.css') }}">
     <link rel="stylesheet" href="{{ asset('/ui/app.css') }}">
     <script src="{{ asset('/ui/vendor/adminlte-2.0.0/adminlte.min.js') }}" defer></script>

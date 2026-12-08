@@ -108,7 +108,7 @@
             <div class="box-header with-border"><h3 class="box-title">{{ t('admin.users.tab_impersonate') }}</h3></div>
             <div class="box-body">
                 <p class="text-muted">{{ t('admin.users.impersonate_body') }}</p>
-                <form method="post" action="/admin/users/{{ user.id }}/impersonate" hx-boost="false" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('admin.users.impersonate_confirm') }}" style="display:inline">
+                <form method="post" action="/admin/users/{{ user.id }}/impersonate" hx-boost="false" data-confirm="{{ t('admin.users.impersonate_confirm') }}" style="display:inline">
                     {{ csrf_field() }}
                     <button type="submit" class="btn btn-default"{% if user.suspended_at %} disabled{% endif %}><i class="fa fa-user-secret"></i> {{ t('admin.users.impersonate_action') }}</button>
                 </form>
@@ -133,7 +133,7 @@
                     <button type="submit" class="btn btn-default">{{ t('admin.users.unsuspend_action') }}</button>
                 </form>
                 {% else %}
-                <form method="post" action="/admin/users/{{ user.id }}/suspend" hx-boost="false" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('admin.users.suspend_confirm') }}">
+                <form method="post" action="/admin/users/{{ user.id }}/suspend" hx-boost="false" data-confirm="{{ t('admin.users.suspend_confirm') }}">
                     {{ csrf_field() }}
                     <button type="submit" class="btn btn-warning">{{ t('admin.users.suspend_action') }}</button>
                 </form>
@@ -141,7 +141,7 @@
                 <hr>
                 <h4>{{ t('admin.users.delete_title') }}</h4>
                 <p class="text-muted">{{ t('admin.users.delete_body') }}</p>
-                <form method="post" action="/admin/users/{{ user.id }}" hx-boost="false" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('admin.users.delete_confirm') }}">
+                <form method="post" action="/admin/users/{{ user.id }}" hx-boost="false" data-confirm="{{ t('admin.users.delete_confirm') }}">
                     {{ csrf_field() }}
                     <input type="hidden" name="_method" value="DELETE">
                     <button type="submit" class="btn btn-danger">{{ t('admin.users.delete_action') }}</button>

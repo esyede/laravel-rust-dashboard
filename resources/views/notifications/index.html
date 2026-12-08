@@ -6,7 +6,7 @@
 <div class="box">
     <div class="box-header with-border">
         <form method="get" action="/notifications" class="form-inline" style="display:inline-block">
-            <select name="state" class="form-control input-sm" onchange="this.form.requestSubmit()" aria-label="{{ t('notifications.filter_state') }}">
+            <select name="state" class="form-control input-sm" data-autosubmit aria-label="{{ t('notifications.filter_state') }}">
                 <option value=""{% if not state %} selected{% endif %}>{{ t('notifications.state_any') }}</option>
                 <option value="unread"{% if state == 'unread' %} selected{% endif %}>{{ t('notifications.state_unread') }}</option>
                 <option value="read"{% if state == 'read' %} selected{% endif %}>{{ t('notifications.state_read') }}</option>

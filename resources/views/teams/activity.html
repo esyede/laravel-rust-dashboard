@@ -11,13 +11,13 @@
                 <form method="get" action="/teams/{{ team.id }}/activity" class="form-inline" data-filters>
                     <input type="date" name="from" value="{{ filters.from or '' }}" class="form-control input-sm" aria-label="{{ t('ui.daterange.label') }}">
                     <input type="date" name="to" value="{{ filters.to or '' }}" class="form-control input-sm" aria-label="{{ t('ui.daterange.label') }}">
-                    <select name="member" class="form-control input-sm" aria-label="{{ t('team.activity.filter_member') }}" onchange="this.form.requestSubmit()">
+                    <select name="member" class="form-control input-sm" aria-label="{{ t('team.activity.filter_member') }}" data-autosubmit>
                         <option value="">{{ t('team.activity.member_any') }}</option>
                         {% for member in members %}
                         <option value="{{ member.id }}"{% if filters.member == member.id %} selected{% endif %}>{{ member.label }}</option>
                         {% endfor %}
                     </select>
-                    <select name="category" class="form-control input-sm" aria-label="{{ t('team.activity.filter_category') }}" onchange="this.form.requestSubmit()">
+                    <select name="category" class="form-control input-sm" aria-label="{{ t('team.activity.filter_category') }}" data-autosubmit>
                         <option value="">{{ t('team.activity.category_any') }}</option>
                         {% for category in categories %}
                         {% set label = t('admin.activity.categories.' ~ category) %}

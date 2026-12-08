@@ -29,7 +29,7 @@
             <div class="box-header with-border"><h3 class="box-title">{{ t('team.settings.general.delete_title') }}</h3></div>
             <div class="box-body"><p class="text-muted">{{ t('team.settings.general.delete_body') }}</p></div>
             <div class="box-footer">
-                <form method="post" action="/teams/{{ team.id }}" hx-boost="false" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('team.settings.general.delete_confirm') }}">
+                <form method="post" action="/teams/{{ team.id }}" hx-boost="false" data-confirm="{{ t('team.settings.general.delete_confirm') }}">
                     {{ csrf_field() }}
                     <input type="hidden" name="_method" value="DELETE">
                     <button type="submit" class="btn btn-danger">{{ t('team.settings.general.delete_title') }}</button>

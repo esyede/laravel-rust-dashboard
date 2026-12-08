@@ -38,8 +38,10 @@ async fn an_instant_post_is_refused(app: Application) {
 }
 
 #[laravel::test(app = app_with_bot_checks)]
-async fn a_post_after_a_human_pause_is_accepted(app: Application) {
+async fn a_post_after_a_human_pause_is_accepted(app: Application) -> laravel::Result<()> {
     let mail = mail::fake();
+    // No real DNS in tests (example.com publishes a null MX).
+    laravel::cache::put("mx:example.com", &true, 1.hours()).await?;
     let form = app.get("/login").await;
     app.travel(5.seconds());
 
@@ -50,6 +52,7 @@ async fn a_post_after_a_human_pause_is_accepted(app: Application) {
         .assert_session_has("login.sent", "auth.magic_link_sent");
 
     mail.assert_queued::<Message>();
+    Ok(())
 }
 
 #[laravel::test]
@@ -103,5 +106,28 @@ async fn closed_signups_refuse_unknown_addresses(app: Application) -> laravel::R
         .assert_guest();
     app.assert_database_missing("users", json!({ "email": "stranger@example.com" }))
         .await;
+    Ok(())
+}
+
+#[laravel::test(app = app_with_bot_checks)]
+async fn a_domain_known_not_to_take_mail_gets_no_link(app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    laravel::cache::put("mx:no-mail.example", &false, 1.hours()).await?;
+    let form = app.get("/login").await;
+    app.travel(5.seconds());
+
+    let refused = app
+        .post("/login/magic-link")
+        .with_cookies_from(&form)
+        .form([("email", "someone@no-mail.example")])
+        .await;
+    refused.assert_redirect_to("/login");
+    app.get("/login")
+        .with_cookies_from(&refused)
+        .await
+        .assert_see("This email domain cannot receive mail");
+
+    mail.assert_nothing_sent();
+    app.assert_database_empty("auth_tokens").await;
     Ok(())
 }

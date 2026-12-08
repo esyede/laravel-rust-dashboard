@@ -6,7 +6,7 @@
 <div class="callout callout-success" data-invite-link>
     <h4>{{ t('team.members.link_title') }}</h4>
     <p>{{ t('team.members.link_body') }}</p>
-    <input class="form-control" value="{{ invite_link }}" readonly onfocus="this.select()">
+    <input class="form-control" value="{{ invite_link }}" readonly data-select-on-focus>
 </div>
 {% endif %}
 {% if can_invite %}
@@ -59,7 +59,7 @@
                         <form method="post" action="/teams/{{ team.id }}/members/{{ member.id }}" class="form-inline">
                             {{ csrf_field() }}
                             <input type="hidden" name="_method" value="PATCH">
-                            <select name="role" class="form-control input-sm" onchange="this.form.requestSubmit()" aria-label="{{ t('team.members.role') }}">
+                            <select name="role" class="form-control input-sm" data-autosubmit aria-label="{{ t('team.members.role') }}">
                                 {% for role in roles %}<option value="{{ role }}"{% if member.role == role %} selected{% endif %}>{{ t('team.roles.' ~ role) }}</option>{% endfor %}
                             </select>
                         </form>
@@ -69,13 +69,13 @@
                     </td>
                     <td class="text-right">
                         {% if member.can_manage %}
-                        <form method="post" action="/teams/{{ team.id }}/members/{{ member.id }}" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('team.members.confirm_remove_title', name=(member.name or member.email)) }}">
+                        <form method="post" action="/teams/{{ team.id }}/members/{{ member.id }}" data-confirm="{{ t('team.members.confirm_remove_title', name=(member.name or member.email)) }}">
                             {{ csrf_field() }}
                             <input type="hidden" name="_method" value="DELETE">
                             <button type="submit" class="btn btn-default btn-sm">{{ t('team.members.remove') }}</button>
                         </form>
                         {% elif member.is_self and member.role != 'owner' %}
-                        <form method="post" action="/teams/{{ team.id }}/members/{{ member.id }}" hx-boost="false" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('team.members.confirm_leave_title') }}">
+                        <form method="post" action="/teams/{{ team.id }}/members/{{ member.id }}" hx-boost="false" data-confirm="{{ t('team.members.confirm_leave_title') }}">
                             {{ csrf_field() }}
                             <input type="hidden" name="_method" value="DELETE">
                             <button type="submit" class="btn btn-default btn-sm">{{ t('team.members.leave') }}</button>
@@ -105,7 +105,7 @@
                             {{ csrf_field() }}
                             <button type="submit" class="btn btn-default btn-sm">{{ t('team.members.resend') }}</button>
                         </form>
-                        <form method="post" action="/teams/{{ team.id }}/invitations/{{ invitation.id }}" style="display:inline" onsubmit="return confirm(this.dataset.confirm)" data-confirm="{{ t('team.members.confirm_revoke_title') }}">
+                        <form method="post" action="/teams/{{ team.id }}/invitations/{{ invitation.id }}" style="display:inline" data-confirm="{{ t('team.members.confirm_revoke_title') }}">
                             {{ csrf_field() }}
                             <input type="hidden" name="_method" value="DELETE">
                             <button type="submit" class="btn btn-default btn-sm">{{ t('team.members.revoke') }}</button>

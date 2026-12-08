@@ -8,11 +8,11 @@ use crate::http::handlers::invitation_links::LOGIN_INTENT;
 use crate::http::handlers::two_factor_challenges;
 use crate::http::middleware::{resolve_locale, session_locale};
 use crate::models::User;
-use laravel::validation::ValidRequest;
+use laravel::validation::{InvalidInput, ValidRequest};
 
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
-use crate::services::{activity, admin_auth, auth, devices, login_guard, mail};
+use crate::services::{activity, admin_auth, auth, devices, email_domain, login_guard, mail, turnstile};
 use crate::support::lang;
 
 #[laravel::input]
@@ -23,22 +23,26 @@ pub struct MagicLinkRequest {
     email: String,
     #[serde(default)]
     contact_fax: String,
+    #[serde(default, rename = "cf-turnstile-response")]
+    turnstile: Option<String>,
 }
 
 #[laravel::auth::page(login)]
-pub async fn show(session: Session) -> View {
+pub async fn show(session: Session) -> laravel::Result<View> {
     login_guard::stamp_form(&session);
+    let settings = Settings::load().await?;
     let sent: Option<String> = session.get("login.sent");
     let locale = session.get::<String>("locale").unwrap_or_else(|| lang::FALLBACK.into());
-    view(
+    Ok(view(
         "auth.login",
         data! {
             prefix => "auth.login",
             action => "/login/magic-link",
             sent => sent.map(|key| lang::get(&locale, &key)),
             honeypot => login_guard::HONEYPOT_FIELD,
+            turnstile_site_key => turnstile::site_key(&settings),
         },
-    )
+    ))
 }
 
 /// Always answers "check your email" so the form never reveals which
@@ -56,6 +60,11 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
         Redirect::to("/login").into_response()
     };
 
+    // Before the rate limit, so a failed challenge never uses up the
+    // buckets of the address it names.
+    if let Err(key) = turnstile::verify(&settings, form.turnstile.as_deref(), &request.ip().to_string()).await {
+        return Ok(refuse(key));
+    }
     if !form.contact_fax.is_empty() {
         tracing::info!(ip = %request.ip(), "login: honeypot filled, no mail sent");
         return Ok(sent());
@@ -64,6 +73,11 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
         return Ok(refuse("auth.login.too_fast"));
     }
     login_guard::throttle(&form.email, &request.ip().to_string(), &settings).await??;
+    if !email_domain::accepts_mail(&form.email, &settings).await {
+        let mut errors = InvalidInput::new();
+        errors.add("email", "auth.login.domain_rejected");
+        return Ok(Redirect::to("/login").with_errors(errors).into_response());
+    }
     if login_guard::suppressed(&form.email).await? {
         return Ok(sent());
     }

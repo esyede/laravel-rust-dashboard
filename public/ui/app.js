@@ -385,6 +385,26 @@
     w.AdminLTE.toast({ type: 'danger', message: message(status === 419 ? 'expired' : status === 403 ? 'forbidden' : 'error') });
   });
 
+  // <form data-confirm="question">: a plain (or boosted) form asks in the
+  // same dialog before it is sent; confirmed, it submits again unasked.
+  d.addEventListener('submit', function (e) {
+    var form = e.target;
+    var question = form && form.getAttribute && form.getAttribute('data-confirm');
+    if (!question) return;
+    if (form._confirmed) { form._confirmed = false; return; }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    var submitter = e.submitter;
+    ask(form, question, function () {
+      form._confirmed = true;
+      form.requestSubmit(submitter && submitter.form === form ? submitter : undefined);
+    });
+  }, true);
+  // <input data-select-on-focus>: selects its text (a link to copy).
+  d.addEventListener('focusin', function (e) {
+    if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-select-on-focus')) e.target.select();
+  });
+
   d.addEventListener('htmx:sendError', function () {
     w.AdminLTE.toast({ type: 'danger', message: message('offline') });
   });

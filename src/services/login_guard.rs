@@ -12,7 +12,7 @@ use crate::services::settings::Settings;
 pub const HONEYPOT_FIELD: &str = "contact_fax";
 const FORM_STAMP_KEY: &str = "login.form_at";
 
-fn bot_checks() -> bool {
+pub fn bot_checks() -> bool {
     laravel::config().section::<Site>().bot_checks
 }
 
