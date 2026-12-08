@@ -54,3 +54,18 @@ jobs:
 
             - name: Test
               run: cargo test
+
+    audit:
+        name: Known vulnerabilities
+        runs-on: ubuntu-latest
+        timeout-minutes: 10
+        steps:
+            - uses: actions/checkout@v7
+
+            - uses: taiki-e/install-action@v2
+              with:
+                  tool: cargo-audit
+
+            # Fails on any RustSec advisory for a crate in Cargo.lock.
+            - name: cargo audit
+              run: cargo audit
