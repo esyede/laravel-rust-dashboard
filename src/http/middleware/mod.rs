@@ -5,6 +5,7 @@ mod features;
 mod headers;
 mod impersonation;
 mod maintenance;
+mod onboarding;
 mod page_context;
 mod throttles;
 
@@ -15,5 +16,6 @@ pub use features::feature;
 pub use headers::{TURNSTILE_ORIGIN, security_headers};
 pub use impersonation::not_impersonating;
 pub use maintenance::maintenance_mode;
+pub use onboarding::needs_onboarding;
 pub use page_context::{resolve_locale, session_locale, share_page};
 pub use throttles::{throttle_device_revoke, throttle_two_factor, throttle_two_factor_login};

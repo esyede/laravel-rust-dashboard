@@ -5,7 +5,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::invitation_links::LOGIN_INTENT;
 use crate::models::User;
-use crate::services::{activity, invitations};
+use crate::services::auth::normalize_email;
+use crate::services::{activity, invitations, team};
 
 pub async fn store(
     auth_guard: Auth<User>,
@@ -20,19 +21,25 @@ pub async fn store(
             return Ok(Redirect::to("/"));
         }
     };
-    if let Some(actor) = auth_guard.id().await? {
-        let entry = activity::Entry::team("invite.decline", invitation.team_id)
-            .with(serde_json::json!({ "email": invitation.email }));
-        activity::log(&request, actor, entry).await;
+    let entry = activity::Entry::team("invite.decline", invitation.team_id)
+        .with(serde_json::json!({ "email": invitation.email }));
+    let user = auth_guard.user().await?;
+    match &user {
+        Some(user) => activity::log(&request, user.id, entry).await,
+        None => activity::log_system(&request, entry).await,
     }
     // A dead link must never auto-accept after the next login (M3-2).
     if session.get::<String>(LOGIN_INTENT).as_deref() == Some(&format!("/invitations/{token}")) {
         session.forget(LOGIN_INTENT);
     }
     session.flash("flash.success", "invitation.declined");
-    Ok(Redirect::to(if auth_guard.check().await? {
-        "/dashboard"
-    } else {
-        "/login"
-    }))
+    let Some(mut user) = user else {
+        return Ok(Redirect::to("/login"));
+    };
+    // Only the invitee becomes a head user here, not someone holding a
+    // forwarded link, and not a suspended account.
+    if user.suspended_at.is_none() && normalize_email(&user.email) == normalize_email(&invitation.email) {
+        team::auto_create(&mut user).await?;
+    }
+    Ok(Redirect::to("/dashboard"))
 }

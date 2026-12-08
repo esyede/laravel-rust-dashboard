@@ -275,6 +275,16 @@ async fn a_guest_can_decline_and_the_seat_is_freed(app: Application) -> laravel:
 
     app.assert_database_missing("team_invitations", json!({ "email": "no@example.com" }))
         .await;
+    app.assert_database_has(
+        "notifications",
+        json!({ "user_id": owner.id, "type": "invite.declined" }),
+    )
+    .await;
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "invite.decline", "actor_type": "system", "team_id": team.id }),
+    )
+    .await;
     app.post(format!("/invitations/{raw}/decline"))
         .await
         .assert_session_has("flash.error", "invitation.not_found");
@@ -315,5 +325,50 @@ async fn the_invitee_answers_from_the_in_app_notification_link(app: Application)
         json!({ "action": "invite.accept", "actor_id": invitee.id, "team_id": team.id }),
     )
     .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_signed_in_invitee_who_declines_gets_a_team_of_their_own(app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let invitee = onboarded("solo@example.com").await?;
+    let raw = invitations::invite(&owner, "owner", &team, "solo@example.com", "editor")
+        .await?
+        .expect("invite");
+
+    app.post(format!("/invitations/{raw}/decline"))
+        .acting_as(&invitee)
+        .await
+        .assert_redirect_to("/dashboard");
+
+    let membership = TeamUser::first_where(TeamUser::user_id.eq(invitee.id))
+        .await?
+        .expect("own team");
+    assert_ne!(membership.team_id, team.id);
+    assert_eq!(membership.role, "owner");
+    Ok(())
+}
+
+#[laravel::test]
+async fn heading_a_team_cancels_pending_invitations_and_tells_the_inviter(_app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let mut invitee = onboarded("later@example.com").await?;
+    invitations::invite(&owner, "owner", &team, "later@example.com", "editor")
+        .await?
+        .expect("invite");
+
+    team::create_team(&mut invitee, "Mine").await?.expect("team");
+
+    assert!(
+        !TeamInvitation::query()
+            .filter(TeamInvitation::email.eq("later@example.com"))
+            .exists()
+            .await?
+    );
+    let declined = app::models::Notification::query()
+        .filter(app::models::Notification::user_id.eq(owner.id) & app::models::Notification::kind.eq("invite.declined"))
+        .exists()
+        .await?;
+    assert!(declined);
     Ok(())
 }

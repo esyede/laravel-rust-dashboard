@@ -211,11 +211,50 @@ pub async fn decline_invitation(invitation: TeamInvitation) -> Outcome<TeamInvit
     if expired(&invitation) {
         return Ok(Err(InvitationError::Expired));
     }
-    TeamInvitation::query()
+    if !drop(&invitation).await? {
+        return Ok(Err(InvitationError::Used));
+    }
+    Ok(Ok(invitation))
+}
+
+/// Deletes one pending invitation and tells its inviter (M11-1); false when
+/// a concurrent accept claimed it first (the inviter must not hear
+/// "declined", I3).
+async fn drop(invitation: &TeamInvitation) -> laravel::Result<bool> {
+    let deleted = TeamInvitation::query()
         .filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null())
         .delete()
         .await?;
-    Ok(Ok(invitation))
+    if deleted == 0 {
+        return Ok(false);
+    }
+    if let (Some(inviter), Some(team)) = (
+        User::find(invitation.invited_by).await?,
+        Team::find(invitation.team_id).await?,
+    ) {
+        let url = serde_json::json!({ "url": format!("/teams/{}/settings/members", team.id) });
+        notify(
+            &inviter,
+            "invite.declined",
+            &[("email", invitation.email.clone()), ("team", team.name.clone())],
+            Some(url),
+        )
+        .await;
+    }
+    Ok(true)
+}
+
+/// Whether a live invitation waits for `email` (such a user joins by link
+/// instead of getting a team of their own, D3).
+pub async fn has_pending_for(email: &str) -> laravel::Result<bool> {
+    TeamInvitation::query()
+        .filter(
+            TeamInvitation::email.eq(normalize_email(email))
+                & TeamInvitation::accepted_at.is_null()
+                & TeamInvitation::expires_at.gt(laravel::now()),
+        )
+        .exists()
+        .await
 }
 
 /// Joins `user` to the invitation's team (I3), claiming it atomically and
@@ -292,9 +331,7 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
         )
         .await;
     }
-    if invitation.invited_by != team.owner_id
-        && let Some(owner) = User::find(team.owner_id).await?
-    {
+    if let Some(owner) = User::find(team.owner_id).await? {
         let url = serde_json::json!({ "url": format!("/teams/{}/settings/members", team.id) });
         notify(
             &owner,
@@ -307,11 +344,22 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
     Ok(Ok(team))
 }
 
-/// Joining or creating a team ends every other open invitation (D3).
+/// Joining or creating a team ends every other open invitation (D3): live
+/// ones are dropped with a word to their inviter, expired ones quietly.
 pub async fn cancel_pending_for(email: &str) -> laravel::Result<()> {
-    TeamInvitation::query()
+    let pending = TeamInvitation::query()
         .filter(TeamInvitation::email.eq(normalize_email(email)) & TeamInvitation::accepted_at.is_null())
-        .delete()
+        .get()
         .await?;
+    for invitation in pending {
+        if expired(&invitation) {
+            TeamInvitation::query()
+                .filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null())
+                .delete()
+                .await?;
+        } else {
+            drop(&invitation).await?;
+        }
+    }
     Ok(())
 }

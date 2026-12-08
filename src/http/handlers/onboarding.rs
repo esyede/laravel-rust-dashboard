@@ -9,7 +9,7 @@ use laravel::view::View;
 use crate::http::handlers::invitation_links::LOGIN_INTENT;
 use crate::models::User;
 use crate::services::activity;
-use crate::services::auth;
+use crate::services::{auth, team};
 use crate::support::lang;
 
 #[laravel::input]
@@ -52,6 +52,11 @@ pub async fn store(
         activity::Entry::user("user.onboarding_completed", user.id),
     )
     .await;
+    // The head user gets their team right away (D2); invitees join by link.
+    if let Some(team) = team::auto_create(&mut user).await? {
+        activity::log(&request, user.id, activity::Entry::team("team.create", team.id)).await;
+        session.flash("flash.success", "team.created");
+    }
     Ok(Redirect::to(
         session
             .pull::<String>(LOGIN_INTENT)

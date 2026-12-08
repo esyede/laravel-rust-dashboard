@@ -3,7 +3,8 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::middleware::{
-    check_device, feature, not_impersonating, throttle_device_revoke, throttle_two_factor, throttle_two_factor_login,
+    check_device, feature, needs_onboarding, not_impersonating, throttle_device_revoke, throttle_two_factor,
+    throttle_two_factor_login,
 };
 
 use crate::http::handlers::{
@@ -48,120 +49,122 @@ pub fn routes(route: &mut Router) {
         route.post("/invitations/{token}/decline", invitation_declines::store);
     });
 
-    route.middleware((Authenticate, check_device)).group(|route| {
-        route.post("/logout", auth::logout);
-        route.get("/onboarding", onboarding::show);
-        route.post("/onboarding", onboarding::store);
-        route.get("/dashboard", dashboard::show);
-        route.get("/teams/create", teams::create);
-        route.post("/teams", teams::store);
-        route.get("/teams/{team}/dashboard", teams::dashboard);
-        route.get("/teams/{team}/activity", team_activities::index);
-        route.get("/teams/{team}/members/options", member_options::index);
-        route.get("/teams/{team}/settings/general", teams::edit);
-        route.patch("/teams/{team}", teams::update);
-        route.delete("/teams/{team}", teams::destroy);
-        route.middleware(feature("api")).group(|route| {
-            route.get("/teams/{team}/settings/api", api_tokens::index);
-            route
-                .post("/teams/{team}/settings/api", api_tokens::store)
-                .middleware(not_impersonating("", "team.api.impersonating"));
-            route.delete("/teams/{team}/settings/api/{token}", api_tokens::destroy);
-        });
-        route.get("/teams/{team}/settings/members", members::index);
-        route.patch("/teams/{team}/members/{user}", members::update);
-        route.delete("/teams/{team}/members/{user}", members::destroy);
-        route.middleware(feature("invitations")).group(|route| {
-            route.post("/teams/{team}/invitations", invitations::store);
-            route.delete("/teams/{team}/invitations/{invitation}", invitations::destroy);
-            route.post(
-                "/teams/{team}/invitations/{invitation}/resend",
-                invitation_resends::store,
-            );
-            route.post("/invitations/{token}/accept", invitation_acceptances::store);
-            route.get("/invitations/received/{invitation}", received_invitations::show);
-            route.post(
-                "/invitations/received/{invitation}/accept",
-                received_invitations::accept,
-            );
-            route.post(
-                "/invitations/received/{invitation}/decline",
-                received_invitations::decline,
-            );
-        });
-        route.get("/settings/profile", profile::edit);
-        route.patch("/settings/profile", profile::update);
-        route.post("/settings/email", email_changes::store).middleware((
-            feature("email_change"),
-            not_impersonating("/settings/profile", "auth.email_change.impersonating"),
-        ));
-        route
-            .delete("/settings/profile", profile::destroy)
-            .middleware(feature("account_deletion"));
-        route
-            .get("/settings/export", data_exports::show)
-            .middleware(feature("data_export"));
-        route.middleware(feature("billing")).group(|route| {
-            route.get("/teams/{team}/billing", billing::show);
-            route.post("/teams/{team}/billing/trial", billing_trials::store);
-            route.post("/teams/{team}/billing/checkout", billing_checkouts::store);
-            route.post("/teams/{team}/billing/cancel", billing_renewals::destroy);
-            route.post("/teams/{team}/billing/resume", billing_renewals::store);
-            route.get("/teams/{team}/billing/invoices/{invoice}", invoices::show);
-            route.post("/teams/{team}/billing/invoices/{invoice}/pay", invoice_payments::store);
-            route.post(
-                "/teams/{team}/billing/invoices/{invoice}/cancel",
-                invoice_cancellations::store,
-            );
-        });
-        route.middleware(feature("news")).group(|route| {
-            route.get("/news", news::index);
-            route.get("/news/{news}", news::show);
-        });
-        route
-            .get("/banners/{banner}/image", content_images::banner)
-            .middleware(feature("banners"));
-        route.middleware(feature("kyc")).group(|route| {
-            route.get("/settings/kyc", kyc::show);
-            route.post("/settings/kyc", kyc::store);
-        });
-        route.middleware(feature("devices")).group(|route| {
-            route.get("/settings/devices", devices::index);
-            route.delete("/settings/devices/{device}", devices::destroy);
-            route.post("/settings/devices/sign-out-others", device_sign_outs::store);
-        });
-        route.get("/settings/two-factor", two_factor_settings::member_show);
-        route
-            .middleware((
-                not_impersonating("/settings/two-factor", "settings.two_factor.impersonating"),
-                throttle_two_factor,
-            ))
-            .group(|route| {
-                route.post("/settings/two-factor/enable", two_factor_settings::member_enable);
-                route.post("/settings/two-factor/disable", two_factor_settings::member_disable);
+    route
+        .middleware((Authenticate, check_device, needs_onboarding))
+        .group(|route| {
+            route.post("/logout", auth::logout);
+            route.get("/onboarding", onboarding::show);
+            route.post("/onboarding", onboarding::store);
+            route.get("/dashboard", dashboard::show);
+            route.get("/teams/create", teams::create);
+            route.post("/teams", teams::store);
+            route.get("/teams/{team}/dashboard", teams::dashboard);
+            route.get("/teams/{team}/activity", team_activities::index);
+            route.get("/teams/{team}/members/options", member_options::index);
+            route.get("/teams/{team}/settings/general", teams::edit);
+            route.patch("/teams/{team}", teams::update);
+            route.delete("/teams/{team}", teams::destroy);
+            route.middleware(feature("api")).group(|route| {
+                route.get("/teams/{team}/settings/api", api_tokens::index);
+                route
+                    .post("/teams/{team}/settings/api", api_tokens::store)
+                    .middleware(not_impersonating("", "team.api.impersonating"));
+                route.delete("/teams/{team}/settings/api/{token}", api_tokens::destroy);
+            });
+            route.get("/teams/{team}/settings/members", members::index);
+            route.patch("/teams/{team}/members/{user}", members::update);
+            route.delete("/teams/{team}/members/{user}", members::destroy);
+            route.middleware(feature("invitations")).group(|route| {
+                route.post("/teams/{team}/invitations", invitations::store);
+                route.delete("/teams/{team}/invitations/{invitation}", invitations::destroy);
                 route.post(
-                    "/settings/two-factor/recovery-codes",
-                    two_factor_settings::member_recovery_codes,
+                    "/teams/{team}/invitations/{invitation}/resend",
+                    invitation_resends::store,
+                );
+                route.post("/invitations/{token}/accept", invitation_acceptances::store);
+                route.get("/invitations/received/{invitation}", received_invitations::show);
+                route.post(
+                    "/invitations/received/{invitation}/accept",
+                    received_invitations::accept,
                 );
                 route.post(
-                    "/settings/two-factor/passkeys/options",
-                    two_factor_settings::member_passkey_options,
-                );
-                route.post(
-                    "/settings/two-factor/passkeys",
-                    two_factor_settings::member_passkey_store,
-                );
-                route.post(
-                    "/settings/two-factor/passkeys/{id}/delete",
-                    two_factor_settings::member_passkey_destroy,
+                    "/invitations/received/{invitation}/decline",
+                    received_invitations::decline,
                 );
             });
-        route.middleware(feature("notifications")).group(|route| {
-            route.get("/notifications", notifications::index);
-            route.post("/notifications/read-all", notification_bulk_reads::store);
-            route.post("/notifications/{notification}/read", notification_reads::store);
+            route.get("/settings/profile", profile::edit);
+            route.patch("/settings/profile", profile::update);
+            route.post("/settings/email", email_changes::store).middleware((
+                feature("email_change"),
+                not_impersonating("/settings/profile", "auth.email_change.impersonating"),
+            ));
+            route
+                .delete("/settings/profile", profile::destroy)
+                .middleware(feature("account_deletion"));
+            route
+                .get("/settings/export", data_exports::show)
+                .middleware(feature("data_export"));
+            route.middleware(feature("billing")).group(|route| {
+                route.get("/teams/{team}/billing", billing::show);
+                route.post("/teams/{team}/billing/trial", billing_trials::store);
+                route.post("/teams/{team}/billing/checkout", billing_checkouts::store);
+                route.post("/teams/{team}/billing/cancel", billing_renewals::destroy);
+                route.post("/teams/{team}/billing/resume", billing_renewals::store);
+                route.get("/teams/{team}/billing/invoices/{invoice}", invoices::show);
+                route.post("/teams/{team}/billing/invoices/{invoice}/pay", invoice_payments::store);
+                route.post(
+                    "/teams/{team}/billing/invoices/{invoice}/cancel",
+                    invoice_cancellations::store,
+                );
+            });
+            route.middleware(feature("news")).group(|route| {
+                route.get("/news", news::index);
+                route.get("/news/{news}", news::show);
+            });
+            route
+                .get("/banners/{banner}/image", content_images::banner)
+                .middleware(feature("banners"));
+            route.middleware(feature("kyc")).group(|route| {
+                route.get("/settings/kyc", kyc::show);
+                route.post("/settings/kyc", kyc::store);
+            });
+            route.middleware(feature("devices")).group(|route| {
+                route.get("/settings/devices", devices::index);
+                route.delete("/settings/devices/{device}", devices::destroy);
+                route.post("/settings/devices/sign-out-others", device_sign_outs::store);
+            });
+            route.get("/settings/two-factor", two_factor_settings::member_show);
+            route
+                .middleware((
+                    not_impersonating("/settings/two-factor", "settings.two_factor.impersonating"),
+                    throttle_two_factor,
+                ))
+                .group(|route| {
+                    route.post("/settings/two-factor/enable", two_factor_settings::member_enable);
+                    route.post("/settings/two-factor/disable", two_factor_settings::member_disable);
+                    route.post(
+                        "/settings/two-factor/recovery-codes",
+                        two_factor_settings::member_recovery_codes,
+                    );
+                    route.post(
+                        "/settings/two-factor/passkeys/options",
+                        two_factor_settings::member_passkey_options,
+                    );
+                    route.post(
+                        "/settings/two-factor/passkeys",
+                        two_factor_settings::member_passkey_store,
+                    );
+                    route.post(
+                        "/settings/two-factor/passkeys/{id}/delete",
+                        two_factor_settings::member_passkey_destroy,
+                    );
+                });
+            route.middleware(feature("notifications")).group(|route| {
+                route.get("/notifications", notifications::index);
+                route.post("/notifications/read-all", notification_bulk_reads::store);
+                route.post("/notifications/{notification}/read", notification_reads::store);
+            });
         });
-    });
 
     super::admin::routes(route);
 

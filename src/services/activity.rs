@@ -73,17 +73,22 @@ pub async fn log(request: &Request, actor_id: u64, entry: Entry<'_>) {
         .ok()
         .and_then(|session| session.get::<u64>(admin_auth::IMPERSONATOR_KEY));
     match impersonator {
-        Some(admin_id) => record(request, "admin", admin_id, entry).await,
-        None => record(request, "user", actor_id, entry).await,
+        Some(admin_id) => record(request, "admin", Some(admin_id), entry).await,
+        None => record(request, "user", Some(actor_id), entry).await,
     }
 }
 
 /// Records an admin's action in the panel.
 pub async fn log_admin(request: &Request, admin_id: u64, entry: Entry<'_>) {
-    record(request, "admin", admin_id, entry).await;
+    record(request, "admin", Some(admin_id), entry).await;
 }
 
-async fn record(request: &Request, actor_type: &str, actor_id: u64, entry: Entry<'_>) {
+/// Records an action with no signed-in actor (a guest declining by link).
+pub async fn log_system(request: &Request, entry: Entry<'_>) {
+    record(request, "system", None, entry).await;
+}
+
+async fn record(request: &Request, actor_type: &str, actor_id: Option<u64>, entry: Entry<'_>) {
     let user_agent = request.header("user-agent").unwrap_or_default();
     let category = entry.action.split('.').next().unwrap_or_default();
     let row = create!(ActivityLog {

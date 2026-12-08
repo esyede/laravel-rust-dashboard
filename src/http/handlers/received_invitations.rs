@@ -6,7 +6,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::invitation_links::{self, LOGIN_INTENT};
 use crate::models::{Team, User};
-use crate::services::{activity, invitations};
+use crate::services::{activity, invitations, team};
 
 pub async fn show(
     Authenticated(user): Authenticated<User>,
@@ -47,7 +47,8 @@ pub async fn accept(
     request: Request,
 ) -> laravel::Result<Redirect> {
     let Some(invitation) = invitations::received(&user, id).await? else {
-        laravel::abort!(404);
+        session.flash("flash.error", "invitation.not_found");
+        return Ok(Redirect::to(format!("/invitations/received/{id}")));
     };
     match invitations::accept_invitation(&mut user, invitation).await? {
         Ok(team) => {
@@ -63,13 +64,14 @@ pub async fn accept(
 }
 
 pub async fn decline(
-    Authenticated(user): Authenticated<User>,
+    Authenticated(mut user): Authenticated<User>,
     session: Session,
     Params(id): Params<u64>,
     request: Request,
 ) -> laravel::Result<Redirect> {
     let Some(invitation) = invitations::received(&user, id).await? else {
-        laravel::abort!(404);
+        session.flash("flash.error", "invitation.not_found");
+        return Ok(Redirect::to("/"));
     };
     let invitation = match invitations::decline_invitation(invitation).await? {
         Ok(invitation) => invitation,
@@ -85,5 +87,8 @@ pub async fn decline(
         session.forget(LOGIN_INTENT);
     }
     session.flash("flash.success", "invitation.declined");
+    if user.suspended_at.is_none() {
+        team::auto_create(&mut user).await?;
+    }
     Ok(Redirect::to("/dashboard"))
 }

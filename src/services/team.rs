@@ -118,7 +118,29 @@ pub async fn create_team(user: &mut User, name: &str) -> laravel::Result<Result<
         Ok(team)
     })
     .await?;
+    // Heading a team voids every pending invitation (D3).
+    crate::services::invitations::cancel_pending_for(&user.email).await?;
     Ok(Ok(team))
+}
+
+/// The head user's own team, named after them (D2). Skipped while they are
+/// still unnamed (inside onboarding), already in a team, or invited
+/// somewhere (they join by link instead, D3).
+pub async fn auto_create(user: &mut User) -> laravel::Result<Option<Team>> {
+    if user.name.is_empty()
+        || has_team(user).await?
+        || crate::services::invitations::has_pending_for(&user.email).await?
+    {
+        return Ok(None);
+    }
+    let name = crate::support::lang::get_with(&user.locale, "team.default_name", &[("name", user.name.clone())]);
+    let name = if name.trim().is_empty() {
+        user.name.clone()
+    } else {
+        name
+    };
+    // A double submit races the first one to the team: it already exists.
+    Ok(create_team(user, &name).await?.ok())
 }
 
 /// The member's role in `team`, if they belong to it.

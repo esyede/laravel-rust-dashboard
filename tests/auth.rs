@@ -1,4 +1,4 @@
-use app::models::{AuthToken, User};
+use app::models::{AuthToken, Team, TeamUser, User};
 use app::services::auth;
 use laravel::mail::{self, Message};
 use laravel::model::create;
@@ -158,11 +158,14 @@ async fn completing_onboarding_opens_the_dashboard(app: Application) -> laravel:
     assert_eq!(user.locale, "id");
     assert!(user.terms_accepted_at.is_some());
 
-    app.get("/teams/create")
-        .acting_as(&user)
-        .await
-        .assert_ok()
-        .assert_see("Taylor");
+    let membership = TeamUser::first_where(TeamUser::user_id.eq(user.id))
+        .await?
+        .expect("own team");
+    let team = Team::find_or_fail(membership.team_id).await?;
+    assert_eq!(team.name, "Tim Taylor");
+    assert_eq!(team.owner_id, user.id);
+    app.assert_database_has("activity_logs", json!({ "action": "team.create", "team_id": team.id }))
+        .await;
     Ok(())
 }
 
@@ -237,5 +240,20 @@ async fn signing_out_ends_the_session(app: Application) -> laravel::Result<()> {
         .with_cookies_from(&logout)
         .await
         .assert_redirect_to("/login");
+    Ok(())
+}
+
+#[laravel::test]
+async fn member_pages_wait_for_onboarding(app: Application) -> laravel::Result<()> {
+    let user = create!(User {
+        email: "fresh@example.com",
+        locale: "en"
+    })
+    .await?;
+
+    for path in ["/teams/create", "/settings/profile", "/notifications"] {
+        app.get(path).acting_as(&user).await.assert_redirect_to("/onboarding");
+    }
+    app.get("/onboarding").acting_as(&user).await.assert_ok();
     Ok(())
 }
