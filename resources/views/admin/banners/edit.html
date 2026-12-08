@@ -1,0 +1,8 @@
+{% extends "layouts.app" %}
+{% block title %}{{ t('banners.admin.create') if not form.id else t('banners.admin.edit_title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('banners.admin.create') if not form.id else t('banners.admin.edit_title') }}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-lg-8">{% include "admin.banners.form" %}</div>
+</div>
+{% endblock %}

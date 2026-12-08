@@ -1,0 +1,54 @@
+{% extends "layouts.app" %}
+{% from "components.lists" import filter_bar, filter_search, filter_select, pager as list_pager, empty_state, row_delete %}
+{% block title %}{{ t('news.admin.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('news.admin.title') }} <small>{{ t('news.admin.subtitle') }}</small>
+<a href="/admin/news/create" class="btn btn-primary btn-sm pull-right"><i class="fa fa-plus"></i> {{ t('news.admin.create') }}</a>{% endblock %}
+{% block content %}
+<div class="box">
+    <div class="box-header with-border">
+        {% call filter_bar('/admin/news', active, per_page) %}
+            {{ filter_search('q', filters.q, t('news.admin.search_placeholder')) }}
+            {{ filter_select('status', t('news.admin.column_status'), [
+                ['', t('news.admin.status_all')],
+                ['published', t('news.status.published')],
+                ['scheduled', t('news.status.scheduled')],
+                ['draft', t('news.status.draft')],
+            ], filters.status or '') }}
+        {% endcall %}
+    </div>
+    <div class="box-body no-padding">
+        {% if not rows %}
+        {{ empty_state('megaphone', t('news.admin.empty')) }}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th>{{ t('news.admin.column_title') }}</th>
+                        <th>{{ t('news.admin.column_status') }}</th>
+                        <th class="hidden-xs">{{ t('news.admin.column_published') }}</th>
+                        <th class="hidden-xs">{{ t('news.views') }}</th>
+                        <th style="width:1%"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr data-news="{{ row.id }}">
+                        <td><a href="/admin/news/{{ row.id }}/edit"><strong>{{ row.title }}</strong></a></td>
+                        <td><span class="label {{ {'published': 'label-success', 'scheduled': 'label-info'}[row.status] or 'label-default' }}" data-news-status="{{ row.status }}">{{ t('news.status.' ~ row.status) }}</span></td>
+                        <td class="hidden-xs text-muted text-mono">{% if row.published_at %}{{ row.published_at|date('%Y-%m-%d %H:%M', tz=tz) }}{% else %}—{% endif %}</td>
+                        <td class="hidden-xs text-mono">{{ row.views }}</td>
+                        <td class="text-right" style="white-space:nowrap">
+                            <a href="/admin/news/{{ row.id }}/edit" class="btn-icon" title="{{ t('news.admin.edit') }}" aria-label="{{ t('news.admin.edit') }}"><i class="fa fa-pencil"></i></a>
+                            {{ row_delete(t('news.admin.delete'), '/admin/news/' ~ row.id, t('news.admin.delete_title'), t('news.admin.delete_body', title=row.title)) }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager) }}</div>
+</div>
+{% endblock %}

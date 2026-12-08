@@ -2,9 +2,9 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
-    activity_logs, auth, dashboard, feature_settings, features, impersonations, kyc, kyc_files, kyc_reviews,
-    log_downloads, log_selections, logs, mail_suppressions, mail_tests, settings, teams, user_data_exports,
-    user_device_sign_outs, user_exports, user_suspensions, users,
+    activity_logs, auth, banner_images, banners, dashboard, feature_settings, features, impersonations, kyc, kyc_files,
+    kyc_reviews, log_downloads, log_selections, logs, mail_suppressions, mail_tests, news, news_images, settings,
+    teams, user_data_exports, user_device_sign_outs, user_exports, user_suspensions, users,
 };
 use crate::http::handlers::two_factor_settings;
 use crate::http::middleware::{
@@ -51,6 +51,24 @@ pub fn routes(route: &mut Router) {
                 route.get("/admin/kyc/{kyc}/files/{kind}", kyc_files::show);
                 route.post("/admin/kyc/{kyc}/approve", kyc_reviews::approve);
                 route.post("/admin/kyc/{kyc}/reject", kyc_reviews::reject);
+            });
+            route.middleware(feature("banners")).group(|route| {
+                route.get("/admin/banners", banners::index);
+                route.get("/admin/banners/create", banners::create);
+                route.post("/admin/banners", banners::store);
+                route.get("/admin/banners/{banner}/edit", banners::edit);
+                route.get("/admin/banners/{banner}/image", banner_images::show);
+                route.patch("/admin/banners/{banner}", banners::update);
+                route.delete("/admin/banners/{banner}", banners::destroy);
+            });
+            route.middleware(feature("news")).group(|route| {
+                route.get("/admin/news", news::index);
+                route.get("/admin/news/create", news::create);
+                route.post("/admin/news", news::store);
+                route.post("/admin/news/images", news_images::store);
+                route.get("/admin/news/{news}/edit", news::edit);
+                route.patch("/admin/news/{news}", news::update);
+                route.delete("/admin/news/{news}", news::destroy);
             });
             route.get("/admin/teams", teams::index);
             route.get("/admin/teams/{team}", teams::show);

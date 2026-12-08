@@ -6,6 +6,7 @@ use laravel::validation::ValidRequest;
 
 use crate::models::{ActivityLog, TeamInvitation, TeamUser, User};
 use crate::services::activity;
+use crate::services::content;
 use crate::services::invitations;
 use crate::services::settings::Settings;
 use crate::services::team;
@@ -112,6 +113,16 @@ pub async fn dashboard(
         .get()
         .await?;
     let activity = activity::feed(activity).await?;
+    let banners = if settings.feature("banners") {
+        content::banner_slides().await?
+    } else {
+        Vec::new()
+    };
+    let news = if settings.feature("news") {
+        content::latest_cards(&user).await?
+    } else {
+        Vec::new()
+    };
 
     Ok(view(
         "teams.dashboard",
@@ -130,6 +141,8 @@ pub async fn dashboard(
             checklist,
             checklist_done,
             activity,
+            banners,
+            news,
         },
     )
     .into_response())

@@ -1,0 +1,58 @@
+{% extends "layouts.app" %}
+{% from "components.lists" import filter_bar, filter_search, filter_select, pager as list_pager, empty_state, row_delete %}
+{% block title %}{{ t('banners.admin.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('banners.admin.title') }} <small>{{ t('banners.admin.subtitle') }}</small>
+<a href="/admin/banners/create" class="btn btn-primary btn-sm pull-right"><i class="fa fa-plus"></i> {{ t('banners.admin.create') }}</a>{% endblock %}
+{% block content %}
+<div class="box">
+    <div class="box-header with-border">
+        {% call filter_bar('/admin/banners', active, per_page) %}
+            {{ filter_search('q', filters.q, t('banners.admin.search_placeholder')) }}
+            {{ filter_select('status', t('banners.admin.column_status'), [
+                ['', t('banners.admin.status_all')],
+                ['active', t('banners.admin.active')],
+                ['hidden', t('banners.admin.hidden')],
+            ], filters.status or '') }}
+        {% endcall %}
+    </div>
+    <div class="box-body no-padding">
+        {% if not rows %}
+        {% call empty_state('image', t('banners.admin.empty'), t('banners.admin.empty_body')) %}
+        <a href="/admin/banners/create" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> {{ t('banners.admin.create') }}</a>
+        {% endcall %}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table table-hover">
+                <thead>
+                    <tr>
+                        <th style="width:140px">{{ t('banners.admin.column_image') }}</th>
+                        <th>{{ t('banners.admin.column_title') }}</th>
+                        <th class="hidden-xs">{{ t('banners.admin.column_order') }}</th>
+                        <th>{{ t('banners.admin.column_status') }}</th>
+                        <th style="width:1%"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr data-banner="{{ row.id }}">
+                        <td><img class="banner-thumb" src="{{ row.image }}" alt="" loading="lazy" data-skeleton></td>
+                        <td>
+                            <a href="/admin/banners/{{ row.id }}/edit"><strong>{{ row.title }}</strong></a>
+                            {% if row.link %}<br><small class="text-muted"><i class="fa fa-link"></i> {{ row.link }}</small>{% endif %}
+                        </td>
+                        <td class="hidden-xs text-mono">{{ row.sort_order }}</td>
+                        <td>{% if row.active %}<span class="label label-success">{{ t('banners.admin.active') }}</span>{% else %}<span class="label label-default">{{ t('banners.admin.hidden') }}</span>{% endif %}</td>
+                        <td class="text-right" style="white-space:nowrap">
+                            <a href="/admin/banners/{{ row.id }}/edit" class="btn-icon" title="{{ t('banners.admin.edit') }}" aria-label="{{ t('banners.admin.edit') }}"><i class="fa fa-pencil"></i></a>
+                            {{ row_delete(t('banners.admin.delete'), '/admin/banners/' ~ row.id, t('banners.admin.delete_title'), t('banners.admin.delete_body', title=row.title)) }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager) }}</div>
+</div>
+{% endblock %}

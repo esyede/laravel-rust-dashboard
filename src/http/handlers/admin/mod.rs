@@ -1,5 +1,7 @@
 pub mod activity_logs;
 pub mod auth;
+pub mod banner_images;
+pub mod banners;
 pub mod dashboard;
 pub mod feature_settings;
 pub mod features;
@@ -12,6 +14,8 @@ pub mod log_selections;
 pub mod logs;
 pub mod mail_suppressions;
 pub mod mail_tests;
+pub mod news;
+pub mod news_images;
 pub mod settings;
 pub mod teams;
 pub mod user_data_exports;

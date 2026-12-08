@@ -1,0 +1,254 @@
+use app::models::{Admin, Banner, News, Team, User};
+use app::services::{content, settings, team};
+use laravel::http::client::Attachment;
+use laravel::model::create;
+use laravel::storage;
+use laravel::testing::prelude::*;
+
+async fn member() -> laravel::Result<(User, Team)> {
+    let mut user = create!(User {
+        name: "Taylor",
+        email: "taylor@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    let team = team::create_team(&mut user, "Acme").await?.expect("team");
+    Ok((user, team))
+}
+
+async fn admin() -> laravel::Result<Admin> {
+    create!(Admin {
+        name: "Root",
+        email: "root@example.com",
+        locale: "en"
+    })
+    .await
+}
+
+#[laravel::test]
+async fn admins_manage_the_dashboard_banners(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let admin = admin().await?;
+    let (user, team) = member().await?;
+
+    app.post("/admin/banners")
+        .acting_as(&admin)
+        .form([("title", "Spring"), ("link_url", "//evil.example"), ("sort_order", "1")])
+        .attach("image", Attachment::fake_image("a.png", 120, 50))
+        .await
+        .assert_status(422)
+        .assert_see(r#"id="link_url-error""#);
+    app.post("/admin/banners")
+        .acting_as(&admin)
+        .form([
+            ("title", "Spring"),
+            ("link_url", "/news"),
+            ("sort_order", "1"),
+            ("is_active", "true"),
+        ])
+        .await
+        .assert_status(422)
+        .assert_see(r#"id="image-error""#);
+    app.post("/admin/banners")
+        .acting_as(&admin)
+        .form([
+            ("title", "Spring"),
+            ("link_url", "/news"),
+            ("sort_order", "1"),
+            ("is_active", "true"),
+        ])
+        .attach("image", Attachment::fake_image("a.png", 120, 50))
+        .await
+        .assert_redirect_to("/admin/banners")
+        .assert_session_has("flash.success", "banners.admin.created");
+    let banner = Banner::first_where(Banner::title.eq("Spring")).await?.unwrap();
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "admin.banner_created", "subject_id": banner.id }),
+    )
+    .await;
+
+    app.get(format!("/teams/{}/dashboard", team.id))
+        .acting_as(&user)
+        .await
+        .assert_see(r#"data-banners="1""#)
+        .assert_see(&format!(r#"data-banner="{}""#, banner.id));
+    app.get(format!("/banners/{}/image", banner.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_header("Content-Type", "image/png");
+
+    app.patch(format!("/admin/banners/{}", banner.id))
+        .acting_as(&admin)
+        .form([("title", "Spring"), ("link_url", ""), ("sort_order", "2")])
+        .await
+        .assert_session_has("flash.success", "banners.admin.updated");
+    let hidden = Banner::find(banner.id).await?.unwrap();
+    assert!(!hidden.is_active && hidden.link_url.is_none());
+    assert_eq!(
+        hidden.image_file, banner.image_file,
+        "an edit without an image keeps it"
+    );
+    app.get(format!("/banners/{}/image", banner.id))
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+    app.get(format!("/admin/banners/{}/image", banner.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok();
+
+    app.delete(format!("/admin/banners/{}", banner.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.success", "banners.admin.deleted");
+    assert!(Banner::find(banner.id).await?.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn members_read_published_news(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    let (user, team) = member().await?;
+
+    app.post("/admin/news")
+        .acting_as(&admin)
+        .form([("title", ""), ("body", "<p></p>"), ("status", "published")])
+        .await
+        .assert_status(422)
+        .assert_see(r#"id="title-error""#)
+        .assert_see(r#"id="body-error""#);
+    app.post("/admin/news")
+        .acting_as(&admin)
+        .form([
+            ("title", "Launch"),
+            ("body", r#"<p>We <b>launched</b><script>alert(1)</script></p>"#),
+            ("status", "published"),
+        ])
+        .await
+        .assert_redirect_to("/admin/news")
+        .assert_session_has("flash.success", "news.admin.created");
+    app.post("/admin/news")
+        .acting_as(&admin)
+        .form([
+            ("title", "Later"),
+            ("body", "<p>Soon</p>"),
+            ("status", "published"),
+            ("published_at", "2999-01-01T10:00"),
+        ])
+        .await;
+    app.post("/admin/news")
+        .acting_as(&admin)
+        .form([("title", "Draft"), ("body", "<p>Wip</p>"), ("status", "draft")])
+        .await;
+    let launch = News::first_where(News::title.eq("Launch")).await?.unwrap();
+    let later = News::first_where(News::title.eq("Later")).await?.unwrap();
+    let draft = News::first_where(News::title.eq("Draft")).await?.unwrap();
+    assert!(!launch.body.contains("script"));
+    assert_eq!(
+        [
+            content::status(&launch),
+            content::status(&later),
+            content::status(&draft)
+        ],
+        ["published", "scheduled", "draft"]
+    );
+    app.get("/admin/news?status=scheduled")
+        .acting_as(&admin)
+        .await
+        .assert_see(&format!(r#"data-news="{}""#, later.id))
+        .assert_dont_see(&format!(r#"data-news="{}""#, launch.id));
+
+    app.get(format!("/teams/{}/dashboard", team.id))
+        .acting_as(&user)
+        .await
+        .assert_see(r#"id="dashboard-news""#)
+        .assert_see(&format!(r#"data-news="{}""#, launch.id))
+        .assert_dont_see(&format!(r#"data-news="{}""#, later.id));
+    app.get(format!("/news/{}", launch.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_see("<b>launched</b>")
+        .assert_see("1 reader");
+    app.get(format!("/news/{}", launch.id))
+        .acting_as(&user)
+        .await
+        .assert_see("1 reader");
+    for hidden in [later.id, draft.id] {
+        app.get(format!("/news/{hidden}"))
+            .acting_as(&user)
+            .await
+            .assert_not_found();
+    }
+
+    app.delete(format!("/admin/news/{}", launch.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.success", "news.admin.deleted");
+    app.get(format!("/news/{}", launch.id))
+        .acting_as(&user)
+        .await
+        .assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn editor_images_are_uploaded_and_served(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let admin = admin().await?;
+    app.post("/admin/news/images")
+        .acting_as(&admin)
+        .attach("image", Attachment::fake("x.pdf", 1))
+        .await
+        .assert_status(422)
+        .assert_json_path("error", "Use a JPG, PNG or WebP image.");
+    let response = app
+        .post("/admin/news/images")
+        .acting_as(&admin)
+        .attach("image", Attachment::fake_image("x.png", 10, 10))
+        .await;
+    response.assert_ok();
+    let url = response.json()["url"].as_str().unwrap().to_string();
+    assert!(url.starts_with("/media/news/") && url.ends_with(".png"));
+    app.get(&url)
+        .await
+        .assert_ok()
+        .assert_header("Content-Type", "image/png");
+    app.get("/media/news/..%2Fsecret.png").await.assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn published_news_is_announced_once(app: Application) -> laravel::Result<()> {
+    let admin = admin().await?;
+    let (user, _) = member().await?;
+    settings::update(&[("features.notifications".into(), "true".into())])
+        .await?
+        .ok();
+    app.post("/admin/news")
+        .acting_as(&admin)
+        .form([("title", "Launch"), ("body", "<p>Hello</p>"), ("status", "published")])
+        .await;
+
+    assert_eq!(content::notify_due().await?, (1, 1));
+    assert_eq!(content::notify_due().await?, (0, 0));
+    app.assert_database_has(
+        "notifications",
+        json!({ "user_id": user.id, "type": "news.published", "title": "News: Launch" }),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn news_is_gone_while_the_feature_is_off(app: Application) -> laravel::Result<()> {
+    let (user, _) = member().await?;
+    settings::update(&[("features.news".into(), "false".into())])
+        .await?
+        .ok();
+    app.get("/news").acting_as(&user).await.assert_not_found();
+    Ok(())
+}

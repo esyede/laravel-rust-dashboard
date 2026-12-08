@@ -1,5 +1,6 @@
 {% extends "layouts.app" %}
 {% from "components.activity" import activity_table %}
+{% from "components.content" import dashboard_content %}
 {% block title %}{{ team.name }} · {{ app_name }}{% endblock %}
 {% block heading %}{{ team.name }} <small>{{ t('team.dashboard.subtitle') }}</small>
 {% if permissions.manage_members and invitations_on %}<a href="/teams/{{ team.id }}/settings/members" class="btn btn-primary btn-sm pull-right"><i class="fa fa-user-plus"></i> {{ t('team.dashboard.invite_member') }}</a>{% endif %}
@@ -32,6 +33,7 @@
     </div>
     {% endif %}
 </div>
+{{ dashboard_content(banners, news) }}
 <div class="row">
     <div class="col-lg-8">
         <div class="box">

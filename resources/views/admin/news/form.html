@@ -1,0 +1,46 @@
+{% from "components.content" import rich_editor %}
+{% from "components.inputs" import date_picker %}
+{% set action = '/admin/news' if not form.id else '/admin/news/' ~ form.id %}
+<form id="news-form" method="post" action="{{ action }}" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate x-data="{ publish: {{ 'true' if form.publish else 'false' }} }">
+    {{ csrf_field() }}
+    {% if form.id %}<input type="hidden" name="_method" value="PATCH">{% endif %}
+    <div class="box">
+        <div class="box-header with-border">
+            <h3 class="box-title">{{ t('news.admin.form_title') }}</h3>
+            <p class="text-muted" style="margin:4px 0 0">{{ t('news.admin.form_subtitle') }}</p>
+        </div>
+        <div class="box-body">
+            <div class="form-group{% if errors.title %} has-error{% endif %}" x-on:input="$event.target.id === 'title' && $dispatch('news-title', $event.target.value)">
+                <label class="control-label" for="title">{{ t('news.admin.field_title') }}</label>
+                <input type="text" id="title" name="title" class="form-control" value="{{ form.title }}" maxlength="200" required{% if errors.title %} aria-invalid="true" aria-describedby="title-error"{% endif %}>
+                {% if errors.title %}<p class="help-block" id="title-error">{{ t(errors.title) }}</p>{% endif %}
+            </div>
+            <div class="form-group{% if errors.body %} has-error{% endif %}">
+                <label class="control-label">{{ t('news.admin.field_body') }}</label>
+                {{ rich_editor('body', form.body, '/admin/news/images', t(errors.body) if errors.body else '') }}
+            </div>
+            <div class="row">
+                <div class="col-sm-6">
+                    <div class="form-group">
+                        <label class="control-label" for="status">{{ t('news.admin.column_status') }}</label>
+                        <select id="status" name="status" class="form-control" x-on:change="publish = $event.target.value === 'published'">
+                            <option value="draft"{% if not form.publish %} selected{% endif %}>{{ t('news.status.draft') }}</option>
+                            <option value="published"{% if form.publish %} selected{% endif %}>{{ t('news.admin.publish') }}</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="col-sm-6" x-show="publish"{% if not form.publish %} x-cloak{% endif %}>
+                    <div class="form-group{% if errors.published_at %} has-error{% endif %}">
+                        <label class="control-label" for="published_at">{{ t('news.admin.field_published_at') }}</label>
+                        {{ date_picker('published_at', 'published_at', form.published_at, true, '', '', errors.published_at) }}
+                        {% if errors.published_at %}<p class="help-block" id="published_at-error">{{ t(errors.published_at) }}</p>{% else %}<p class="help-block">{{ t('news.admin.field_published_at_help', tz=zone) }}</p>{% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="box-footer">
+            <a href="/admin/news" class="btn btn-default">{{ t('banners.admin.cancel') }}</a>
+            <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('banners.admin.save') }}</button>
+        </div>
+    </div>
+</form>

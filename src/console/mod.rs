@@ -1,9 +1,10 @@
 mod admin_create;
-mod inspire;
+mod news_notify;
 
 use laravel::schedule::{self, Schedule};
 
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule) {
-    schedule.command("inspire").hourly();
+    // Each article is leased, so overlapping runs never notify twice.
+    schedule.command("news:notify").every_minute().without_overlapping();
 }

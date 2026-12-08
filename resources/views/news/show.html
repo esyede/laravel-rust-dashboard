@@ -1,0 +1,62 @@
+{% extends "layouts.app" %}
+{% block title %}{{ article.title }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('news.title') }}
+<a href="/news" class="btn btn-default btn-sm pull-right"><i class="fa fa-arrow-left"></i> {{ t('news.back') }}</a>{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="{{ 'col-lg-8' if others else 'col-lg-10' }}">
+        <article class="box news-article" data-article="{{ article.id }}">
+            <div class="box-body">
+                <span class="label label-primary news-kicker"><i class="fa fa-megaphone"></i> {{ t('news.announcement') }}</span>
+                <h2 class="news-article-title">{{ article.title }}</h2>
+                <p class="news-meta">
+                    <span><i class="fa fa-calendar"></i> {{ article.published_at|date('%d-%m-%Y %H:%M', tz=tz) }}</span>
+                    <span><i class="fa fa-clock-o"></i> {{ tc('news.reading_time', article.minutes, count=article.minutes) }}</span>
+                    <span><i class="fa fa-eye"></i> {{ tc('news.readers', article.views, count=article.views) }}</span>
+                </p>
+                {# Sanitized by content::body_html. #}
+                <div class="news-body">{{ article.body|safe }}</div>
+            </div>
+            {% if older or newer %}
+            <div class="box-footer news-pager">
+                {% if older %}
+                <a href="/news/{{ older.id }}" class="news-pager-link" rel="prev">
+                    <small><i class="fa fa-arrow-left"></i> {{ t('news.older') }}</small>
+                    <span>{{ older.title }}</span>
+                </a>
+                {% else %}<span></span>{% endif %}
+                {% if newer %}
+                <a href="/news/{{ newer.id }}" class="news-pager-link news-pager-next" rel="next">
+                    <small>{{ t('news.newer') }} <i class="fa fa-arrow-right"></i></small>
+                    <span>{{ newer.title }}</span>
+                </a>
+                {% endif %}
+            </div>
+            {% endif %}
+        </article>
+    </div>
+    {% if others %}
+    <div class="col-lg-4">
+        <div class="box">
+            <div class="box-header with-border">
+                <h3 class="box-title">{{ t('news.more') }}</h3>
+                <div class="box-tools"><a href="/news" class="btn btn-default btn-xs">{{ t('news.view_all') }}</a></div>
+            </div>
+            <div class="box-body">
+                <ul class="plain-list news-others">
+                    {% for other in others %}
+                    <li>
+                        <a href="/news/{{ other.id }}">{{ other.title }}</a>
+                        <small class="news-meta">
+                            <span><i class="fa fa-calendar"></i> {{ other.published_at|date('%d-%m-%Y %H:%M', tz=tz) }}</span>
+                            {% if not other.read %}<span class="label label-primary">{{ t('news.new') }}</span>{% endif %}
+                        </small>
+                    </li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

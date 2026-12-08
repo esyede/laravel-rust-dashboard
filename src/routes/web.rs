@@ -7,10 +7,10 @@ use crate::http::middleware::{
 };
 
 use crate::http::handlers::{
-    api_tokens, auth, dashboard, data_exports, device_revocations, device_sign_outs, devices, email_changes,
-    impersonations, invitation_acceptances, invitation_declines, invitation_links, invitation_resends, invitations,
-    kyc, legal, locale, members, notification_bulk_reads, notification_reads, notifications, onboarding,
-    passkey_challenges, profile, received_invitations, team_activities, teams, two_factor_challenges,
+    api_tokens, auth, content_images, dashboard, data_exports, device_revocations, device_sign_outs, devices,
+    email_changes, impersonations, invitation_acceptances, invitation_declines, invitation_links, invitation_resends,
+    invitations, kyc, legal, locale, members, news, notification_bulk_reads, notification_reads, notifications,
+    onboarding, passkey_challenges, profile, received_invitations, team_activities, teams, two_factor_challenges,
     two_factor_settings,
 };
 
@@ -39,6 +39,9 @@ pub fn routes(route: &mut Router) {
             route.post("/devices/revoke/{token}", device_revocations::store);
         });
     route.post("/impersonation/exit", impersonations::destroy);
+    route
+        .get("/media/news/{file}", content_images::news)
+        .middleware(feature("news"));
     route.middleware(feature("invitations")).group(|route| {
         route.get("/invitations/{token}", invitation_links::show);
         route.post("/invitations/{token}/decline", invitation_declines::store);
@@ -96,6 +99,13 @@ pub fn routes(route: &mut Router) {
         route
             .get("/settings/export", data_exports::show)
             .middleware(feature("data_export"));
+        route.middleware(feature("news")).group(|route| {
+            route.get("/news", news::index);
+            route.get("/news/{news}", news::show);
+        });
+        route
+            .get("/banners/{banner}/image", content_images::banner)
+            .middleware(feature("banners"));
         route.middleware(feature("kyc")).group(|route| {
             route.get("/settings/kyc", kyc::show);
             route.post("/settings/kyc", kyc::store);

@@ -1,0 +1,781 @@
+//! Banners (dashboard carousel slides) and news articles (PRD M19; Go
+//! `banner_service.go`, `news_service.go`, `news_html.go`). Their images
+//! are not secret, so they are stored as-is under a random name; a new
+//! image gets a new name, which keeps image URLs safe to cache forever.
+
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+use std::sync::LazyLock;
+
+use laravel::db::{self, col, values};
+use laravel::model::create;
+use laravel::storage;
+use laravel::time::Timestamp;
+use laravel::time::civil::DateTime;
+use regex::Regex;
+use serde_json::json;
+
+use crate::models::{Admin, Banner, News, NewsRead, User};
+use crate::services::settings::Settings;
+use crate::support::images::{self, Problem};
+use crate::support::{lang, timezones};
+
+pub const BANNER_FOLDER: &str = "banners";
+pub const NEWS_IMAGE_FOLDER: &str = "news-images";
+pub const NEWS_IMAGE_PATH: &str = "/media/news/";
+const IMAGE_MAX_BYTES: usize = 2 << 20;
+
+pub const DRAFT: &str = "draft";
+pub const SCHEDULED: &str = "scheduled";
+pub const PUBLISHED: &str = "published";
+pub const FORMAT_TEXT: &str = "text";
+pub const FORMAT_HTML: &str = "html";
+const TITLE_MAX: usize = 200;
+const BODY_MAX: usize = 20_000;
+const NEWS_TIME_LAYOUT: &str = "%Y-%m-%dT%H:%M";
+
+pub type Errors = HashMap<&'static str, &'static str>;
+
+// ---------------------------------------------------------------- banners
+
+/// The admin banner form; `image` `None` keeps the current image (edit).
+pub struct BannerInput {
+    pub title: String,
+    pub link_url: String,
+    pub sort_order: i64,
+    pub active: bool,
+    pub image: Option<Vec<u8>>,
+}
+
+pub fn validate_banner(input: &BannerInput, require_image: bool) -> Errors {
+    let mut errors = Errors::new();
+    let title = input.title.trim();
+    if title.is_empty() {
+        errors.insert("title", "banners.errors.title_required");
+    } else if title.chars().count() > 150 {
+        errors.insert("title", "banners.errors.title_too_long");
+    }
+    let link = input.link_url.trim();
+    if !link.is_empty() && !valid_banner_link(link) {
+        errors.insert("link_url", "banners.errors.link_invalid");
+    }
+    if !(0..=9999).contains(&input.sort_order) {
+        errors.insert("sort_order", "banners.errors.sort_order");
+    }
+    if (input.image.is_some() || require_image)
+        && let Err(problem) = sniff_banner(input.image.as_deref().unwrap_or_default())
+    {
+        errors.insert("image", problem);
+    }
+    errors
+}
+
+/// An absolute http(s) URL or a path inside the app ("/news/3"); never
+/// "//host", a javascript: URL, or whitespace and backslashes (browsers drop
+/// tabs and read "\" as "/", which would turn "/\t/evil" into "//evil").
+pub fn valid_banner_link(link: &str) -> bool {
+    if link.len() > 500 || link.chars().any(|c| c <= ' ' || c == '\\' || c == '\x7f') {
+        return false;
+    }
+    if let Some(rest) = link.strip_prefix('/') {
+        return !rest.starts_with('/');
+    }
+    let Some((scheme, rest)) = link.split_once("://") else {
+        return false;
+    };
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") && !host.is_empty()
+}
+
+fn sniff_banner(data: &[u8]) -> Result<&'static str, &'static str> {
+    images::sniff(data, IMAGE_MAX_BYTES).map_err(|problem| match problem {
+        Problem::Missing => "banners.errors.image_required",
+        Problem::TooLarge => "banners.errors.image_too_large",
+        Problem::BadType => "banners.errors.image_type",
+    })
+}
+
+/// The slides members see, in display order.
+pub async fn active_banners() -> laravel::Result<Vec<Banner>> {
+    Banner::query()
+        .filter(Banner::is_active.eq(true))
+        .order_by(Banner::sort_order)
+        .order_by(Banner::id)
+        .get()
+        .await
+}
+
+/// The dashboard carousel: `banners.dashboard_count` active slides.
+pub async fn banner_slides() -> laravel::Result<Vec<serde_json::Value>> {
+    let limit = Settings::load().await?.int("banners.dashboard_count").max(1) as usize;
+    Ok(active_banners()
+        .await?
+        .into_iter()
+        .take(limit)
+        .map(|row| {
+            let link = row.link_url.clone().unwrap_or_default();
+            json!({
+                "id": row.id, "title": row.title,
+                "image": format!("/banners/{}/image?v={}", row.id, image_version(&row)),
+                "external": link.starts_with("http://") || link.starts_with("https://"),
+                "link": link,
+            })
+        })
+        .collect())
+}
+
+pub fn image_version(row: &Banner) -> &str {
+    row.image_file.trim_end_matches(".img")
+}
+
+/// Stores a new banner; the input must have passed `validate_banner`.
+pub async fn create_banner(input: BannerInput) -> laravel::Result<Banner> {
+    let data = input.image.unwrap_or_default();
+    let mime = sniff_banner(&data).map_err(laravel::Error::msg)?;
+    let name = store(BANNER_FOLDER, &images::random_name("img"), data).await?;
+    let link = Some(input.link_url.trim().to_string()).filter(|link| !link.is_empty());
+    let created = create!(Banner {
+        title: input.title.trim(),
+        link_url: link,
+        image_file: &name,
+        image_mime: mime,
+        sort_order: input.sort_order as i32,
+        is_active: input.active
+    })
+    .await;
+    if created.is_err() {
+        remove(BANNER_FOLDER, &name).await;
+    }
+    created
+}
+
+/// Saves the form; a new image replaces (and deletes) the old one.
+pub async fn update_banner(row: &Banner, input: BannerInput) -> laravel::Result<()> {
+    let mut file = (row.image_file.clone(), row.image_mime.clone());
+    if let Some(data) = input.image {
+        let mime = sniff_banner(&data).map_err(laravel::Error::msg)?;
+        file = (
+            store(BANNER_FOLDER, &images::random_name("img"), data).await?,
+            mime.into(),
+        );
+    }
+    let link = Some(input.link_url.trim().to_string()).filter(|link| !link.is_empty());
+    let saved = db::table("banners")
+        .filter(col("id").eq(row.id))
+        .update(values! {
+            title: input.title.trim(),
+            link_url: link,
+            image_file: &file.0,
+            image_mime: &file.1,
+            sort_order: input.sort_order,
+            is_active: input.active,
+            updated_at: laravel::now().timestamp(),
+        })
+        .await;
+    let replaced = file.0 != row.image_file;
+    match saved {
+        Ok(_) if replaced => remove(BANNER_FOLDER, &row.image_file).await,
+        Err(error) => {
+            if replaced {
+                remove(BANNER_FOLDER, &file.0).await;
+            }
+            return Err(error);
+        }
+        Ok(_) => {}
+    }
+    Ok(())
+}
+
+pub async fn delete_banner(row: &Banner) -> laravel::Result<()> {
+    db::table("banners").filter(col("id").eq(row.id)).delete().await?;
+    remove(BANNER_FOLDER, &row.image_file).await;
+    Ok(())
+}
+
+pub async fn banner_image(row: &Banner) -> laravel::Result<Vec<u8>> {
+    Ok(storage::get(&format!("{BANNER_FOLDER}/{}", row.image_file))
+        .await?
+        .to_vec())
+}
+
+// ------------------------------------------------------------------- news
+
+/// The admin news form. The editor always posts HTML.
+pub struct NewsInput {
+    pub title: String,
+    pub body: String,
+    pub format: &'static str,
+    pub publish: bool,
+    pub published_at: String,
+}
+
+/// draft (no publication time), scheduled (in the future) or published.
+pub fn status(row: &News) -> &'static str {
+    match row.published_at {
+        None => DRAFT,
+        Some(at) if at > laravel::now().timestamp() => SCHEDULED,
+        Some(_) => PUBLISHED,
+    }
+}
+
+pub fn validate_news(input: &NewsInput, zone: &str) -> Errors {
+    let mut errors = Errors::new();
+    let title = input.title.trim();
+    if title.is_empty() {
+        errors.insert("title", "news.errors.title_required");
+    } else if title.chars().count() > TITLE_MAX {
+        errors.insert("title", "news.errors.title_too_long");
+    }
+    let plain = plain_text(&input.body, input.format);
+    let plain = plain.trim();
+    if plain.is_empty() && !HAS_IMAGE.is_match(&input.body) {
+        errors.insert("body", "news.errors.body_required");
+    } else if plain.chars().count() > BODY_MAX || input.body.len() > 5 * BODY_MAX {
+        errors.insert("body", "news.errors.body_too_long");
+    }
+    if input.publish && !input.published_at.trim().is_empty() && parse_time(&input.published_at, zone).is_none() {
+        errors.insert("published_at", "news.errors.published_at");
+    }
+    errors
+}
+
+/// A datetime-local value in the display zone.
+pub fn parse_time(value: &str, zone: &str) -> Option<Timestamp> {
+    let local = DateTime::strptime(NEWS_TIME_LAYOUT, value.trim()).ok()?;
+    local.in_tz(zone).ok().map(|at| at.timestamp())
+}
+
+pub fn format_time(at: Option<Timestamp>, zone: &str) -> String {
+    at.and_then(|at| at.in_tz(zone).ok())
+        .map(|at| at.strftime(NEWS_TIME_LAYOUT).to_string())
+        .unwrap_or_default()
+}
+
+fn now_second() -> Timestamp {
+    Timestamp::from_second(laravel::now().timestamp().as_second()).unwrap_or_default()
+}
+
+/// The fields `create_news` and `update_news` write.
+fn fill(
+    input: &NewsInput,
+    current: Option<Timestamp>,
+    zone: &str,
+) -> (String, String, &'static str, Option<Timestamp>) {
+    let (body, format) = if input.format == FORMAT_HTML {
+        (sanitize_html(&input.body), FORMAT_HTML)
+    } else {
+        (input.body.replace("\r\n", "\n").trim().to_string(), FORMAT_TEXT)
+    };
+    let published_at = if !input.publish {
+        None
+    } else {
+        parse_time(&input.published_at, zone)
+            .or(current)
+            .or_else(|| Some(now_second()))
+    };
+    (input.title.trim().to_string(), body, format, published_at)
+}
+
+pub async fn create_news(admin: &Admin, input: &NewsInput, zone: &str) -> laravel::Result<News> {
+    let (title, body, format, published_at) = fill(input, None, zone);
+    create!(News {
+        title: title,
+        body: body,
+        format: format,
+        published_at: published_at,
+        created_by: Some(admin.id)
+    })
+    .await
+}
+
+pub async fn update_news(row: &News, input: &NewsInput, zone: &str) -> laravel::Result<()> {
+    let (title, body, format, published_at) = fill(input, row.published_at, zone);
+    db::table("news")
+        .filter(col("id").eq(row.id))
+        .update(values! {
+            title: title,
+            body: body,
+            format: format,
+            published_at: published_at,
+            updated_at: laravel::now().timestamp(),
+        })
+        .await?;
+    Ok(())
+}
+
+pub async fn delete_news(row: &News) -> laravel::Result<()> {
+    db::table("news_reads")
+        .filter(col("news_id").eq(row.id))
+        .delete()
+        .await?;
+    db::table("news").filter(col("id").eq(row.id)).delete().await?;
+    Ok(())
+}
+
+/// Published articles, newest first.
+pub fn published_query() -> laravel::db::Builder<News> {
+    News::query()
+        .filter(News::published_at.le(now_second()))
+        .order_by(News::published_at.desc())
+        .order_by(News::id.desc())
+}
+
+pub async fn published(limit: u64, offset: u64) -> laravel::Result<Vec<News>> {
+    published_query().limit(limit).offset(offset).get().await
+}
+
+pub async fn published_count() -> laravel::Result<u64> {
+    News::query().filter(News::published_at.le(now_second())).count().await
+}
+
+pub async fn find_published(id: u64) -> laravel::Result<Option<News>> {
+    Ok(News::find(id).await?.filter(|row| status(row) == PUBLISHED))
+}
+
+/// Counts the member's first read of the article; true when it was new.
+pub async fn record_read(row: &mut News, user: &User) -> laravel::Result<bool> {
+    let seen = NewsRead::query()
+        .filter(NewsRead::news_id.eq(row.id) & NewsRead::user_id.eq(user.id))
+        .exists()
+        .await?;
+    if seen
+        || create!(NewsRead {
+            news_id: row.id,
+            user_id: user.id
+        })
+        .await
+        .is_err()
+    {
+        return Ok(false);
+    }
+    db::table("news")
+        .filter(col("id").eq(row.id))
+        .increment("views", 1)
+        .await?;
+    row.views += 1;
+    Ok(true)
+}
+
+/// The ids among `ids` the member has opened.
+pub async fn read_ids(user: &User, ids: &[u64]) -> laravel::Result<HashSet<u64>> {
+    if ids.is_empty() {
+        return Ok(HashSet::new());
+    }
+    Ok(NewsRead::query()
+        .filter(NewsRead::user_id.eq(user.id) & NewsRead::news_id.is_in(ids))
+        .get()
+        .await?
+        .into_iter()
+        .map(|read| read.news_id)
+        .collect())
+}
+
+/// The published articles just before and after this one.
+pub async fn neighbors(row: &News) -> laravel::Result<(Option<News>, Option<News>)> {
+    let Some(at) = row.published_at else {
+        return Ok((None, None));
+    };
+    let older = News::query()
+        .filter(News::published_at.lt(at) | (News::published_at.eq(at) & News::id.lt(row.id)))
+        .order_by(News::published_at.desc())
+        .order_by(News::id.desc())
+        .first()
+        .await?;
+    let newer = News::query()
+        .filter(News::published_at.gt(at) | (News::published_at.eq(at) & News::id.gt(row.id)))
+        .filter(News::published_at.le(now_second()))
+        .order_by(News::published_at)
+        .order_by(News::id)
+        .first()
+        .await?;
+    Ok((older, newer))
+}
+
+/// List cards: title, excerpt (`excerpt` characters, 0 = none), date,
+/// readers and whether the member has opened it.
+pub async fn cards(user: &User, rows: &[News], excerpt: usize) -> laravel::Result<Vec<serde_json::Value>> {
+    let read = read_ids(user, &rows.iter().map(|row| row.id).collect::<Vec<_>>()).await?;
+    Ok(rows
+        .iter()
+        .map(|row| {
+            json!({
+                "id": row.id, "title": row.title,
+                "excerpt": excerpt_of(&plain_text(&row.body, &row.format), excerpt),
+                "published_at": row.published_at, "views": row.views, "read": read.contains(&row.id),
+            })
+        })
+        .collect())
+}
+
+/// The dashboard's latest news (`news.dashboard_count` articles).
+pub async fn latest_cards(user: &User) -> laravel::Result<Vec<serde_json::Value>> {
+    let limit = Settings::load().await?.int("news.dashboard_count").max(1) as u64;
+    cards(user, &published(limit, 0).await?, 220).await
+}
+
+pub fn reading_minutes(text: &str) -> i64 {
+    ((text.split_whitespace().count() as i64 + 199) / 200).max(1)
+}
+
+/// The first `limit` characters cut at a word, with an ellipsis.
+pub fn excerpt_of(body: &str, limit: usize) -> String {
+    let text = body.split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.chars().count() <= limit {
+        return text;
+    }
+    let mut cut: String = text.chars().take(limit).collect();
+    if let Some(space) = cut.rfind(' ')
+        && cut[..space].chars().count() > limit / 2
+    {
+        cut.truncate(space);
+    }
+    // Never end inside an emoji sequence (joiner, variation selector, skin tone).
+    let emoji_part = |c: char| c == '\u{200d}' || c == '\u{fe0f}' || ('\u{1f3fb}'..='\u{1f3ff}').contains(&c);
+    loop {
+        let chars: Vec<char> = cut.chars().collect();
+        let n = chars.len();
+        if n == 0 || !(emoji_part(chars[n - 1]) || (n >= 2 && chars[n - 2] == '\u{200d}')) {
+            break;
+        }
+        cut = chars[..n - 1].iter().collect();
+    }
+    format!("{}…", cut.trim_end_matches([' ', ',', '.', ';', ':']))
+}
+
+// --------------------------------------------------------------- news html
+
+static HAS_IMAGE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<img\s").unwrap());
+static BLOCK_END: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)</(p|h[1-6]|li|div|blockquote)>|<br\s*/?>|<hr\s*/?>").unwrap());
+static ANY_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap());
+static IMAGE_SRC: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"^/media/news/[a-f0-9]{32}\.(png|jpg|webp)$").unwrap());
+static IMAGE_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-f0-9]{32}\.(png|jpg|webp)$").unwrap());
+static ABSOLUTE_LINK: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"<a href="(https?://[^"]*)" rel="nofollow">"#).unwrap());
+
+static POLICY: LazyLock<ammonia::Builder<'static>> = LazyLock::new(|| {
+    const ALIGNED: [&str; 6] = ["p", "h2", "h3", "h4", "li", "div"];
+    let mut policy = ammonia::Builder::empty();
+    policy
+        .add_tags([
+            "p",
+            "br",
+            "h2",
+            "h3",
+            "h4",
+            "strong",
+            "b",
+            "em",
+            "i",
+            "u",
+            "s",
+            "strike",
+            "del",
+            "ul",
+            "ol",
+            "li",
+            "blockquote",
+            "hr",
+            "div",
+            "span",
+            "a",
+            "img",
+        ])
+        .add_tag_attributes("a", ["href"])
+        .add_tag_attributes("img", ["src", "alt"])
+        .url_schemes(HashSet::from(["http", "https", "mailto"]))
+        .link_rel(Some("nofollow"))
+        .attribute_filter(|element, attribute, value| match attribute {
+            "style" => value.split(';').find_map(|declaration| {
+                let (property, align) = declaration.split_once(':')?;
+                let align = align.trim().to_ascii_lowercase();
+                (property.trim().eq_ignore_ascii_case("text-align")
+                    && ["left", "center", "right", "justify"].contains(&align.as_str()))
+                .then(|| Cow::Owned(format!("text-align: {align}")))
+            }),
+            "src" if element == "img" => IMAGE_SRC.is_match(value).then_some(Cow::Borrowed(value)),
+            _ => Some(Cow::Borrowed(value)),
+        });
+    for tag in ALIGNED.into_iter().chain(["blockquote"]) {
+        policy.add_tag_attributes(tag, ["style"]);
+    }
+    policy
+});
+
+/// Keeps the editor's formatting, links (nofollow; outside links open in a
+/// new tab) and uploaded images, and drops everything else.
+pub fn sanitize_html(raw: &str) -> String {
+    let clean = POLICY.clean(raw).to_string();
+    ABSOLUTE_LINK
+        .replace_all(&clean, r#"<a href="$1" rel="nofollow noopener" target="_blank">"#)
+        .trim()
+        .to_string()
+}
+
+pub fn plain_text(body: &str, format: &str) -> String {
+    if format != FORMAT_HTML {
+        return body.to_string();
+    }
+    let text = ANY_TAG.replace_all(&BLOCK_END.replace_all(body, "\n"), "").to_string();
+    unescape(&text).trim().to_string()
+}
+
+fn unescape(text: &str) -> String {
+    text.replace("&nbsp;", "\u{a0}")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&amp;", "&")
+}
+
+/// The article as HTML: sanitized again, or plain text as paragraphs.
+pub fn body_html(body: &str, format: &str) -> String {
+    if format == FORMAT_HTML {
+        return sanitize_html(body);
+    }
+    body.replace("\r\n", "\n")
+        .split("\n\n")
+        .map(str::trim)
+        .filter(|part| !part.is_empty())
+        .map(|part| format!("<p>{}</p>", escape(part).replace('\n', "<br>")))
+        .collect()
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&#34;")
+        .replace('\'', "&#39;")
+}
+
+/// Stores an editor image; returns its URL or a lang key.
+pub async fn store_news_image(data: Vec<u8>) -> laravel::Result<Result<String, &'static str>> {
+    let mime = match images::sniff(&data, IMAGE_MAX_BYTES) {
+        Ok(mime) => mime,
+        Err(Problem::Missing) => return Ok(Err("news.errors.image_missing")),
+        Err(Problem::TooLarge) => return Ok(Err("news.errors.image_too_large")),
+        Err(Problem::BadType) => return Ok(Err("news.errors.image_type")),
+    };
+    let ext = match mime {
+        "image/png" => "png",
+        "image/jpeg" => "jpg",
+        _ => "webp",
+    };
+    let name = store(NEWS_IMAGE_FOLDER, &images::random_name(ext), data).await?;
+    Ok(Ok(format!("{NEWS_IMAGE_PATH}{name}")))
+}
+
+/// An editor image and its content type; `None` for an unknown name.
+pub async fn news_image(name: &str) -> Option<(Vec<u8>, &'static str)> {
+    if !IMAGE_NAME.is_match(name) {
+        return None;
+    }
+    let data = storage::get(&format!("{NEWS_IMAGE_FOLDER}/{name}")).await.ok()?;
+    let mime = match name.rsplit('.').next() {
+        Some("png") => "image/png",
+        Some("jpg") => "image/jpeg",
+        _ => "image/webp",
+    };
+    Some((data.to_vec(), mime))
+}
+
+async fn store(folder: &str, name: &str, data: Vec<u8>) -> laravel::Result<String> {
+    storage::put(&format!("{folder}/{name}"), data).await?;
+    Ok(name.to_string())
+}
+
+async fn remove(folder: &str, name: &str) {
+    if let Err(error) = storage::delete(&format!("{folder}/{name}")).await {
+        tracing::warn!(%error, folder, "remove content image");
+    }
+}
+
+// ---------------------------------------------------------- notifications
+
+const NOTIFY_BATCH: u64 = 500;
+const NOTIFY_LEASE_SECONDS: i64 = 300;
+
+/// Tells every member about articles whose publication time has come
+/// (scheduler). Each article is leased so two runs never notify twice,
+/// and a cursor lets a crashed run resume. Returns (articles, notifications).
+pub async fn notify_due() -> laravel::Result<(u64, u64)> {
+    let due = News::query()
+        .filter(News::published_at.le(now_second()) & News::notified_at.is_null())
+        .order_by(News::published_at)
+        .limit(20)
+        .get()
+        .await?;
+    let settings = Settings::load().await?;
+    let notifying = settings.feature("news") && settings.feature("notifications");
+    let (mut articles, mut written) = (0, 0);
+    for row in due {
+        let Some(cursor) = lease(row.id).await? else {
+            continue;
+        };
+        if notifying {
+            match notify_members(&row, cursor).await? {
+                (count, true) => written += count,
+                (count, false) => {
+                    written += count;
+                    continue;
+                }
+            }
+        }
+        db::table("news")
+            .filter(col("id").eq(row.id))
+            .update(values! { notified_at: laravel::now().timestamp(), notify_lease_until: None::<Timestamp> })
+            .await?;
+        articles += 1;
+    }
+    Ok((articles, written))
+}
+
+fn lease_until() -> Timestamp {
+    laravel::now().timestamp() + laravel::time::SignedDuration::from_secs(NOTIFY_LEASE_SECONDS)
+}
+
+async fn lease(id: u64) -> laravel::Result<Option<u64>> {
+    let now = laravel::now().timestamp();
+    let taken = db::table("news")
+        .filter(
+            col("id").eq(id)
+                & col("notified_at").is_null()
+                & (col("notify_lease_until").is_null() | col("notify_lease_until").lt(now)),
+        )
+        .update(values! { notify_lease_until: lease_until() })
+        .await?;
+    if taken == 0 {
+        return Ok(None);
+    }
+    Ok(Some(
+        db::table("news")
+            .filter(col("id").eq(id))
+            .value::<u64>("notify_cursor")
+            .await?
+            .unwrap_or(0),
+    ))
+}
+
+/// Writes the notifications in batches; false when another run took the
+/// article over (the lease expired).
+async fn notify_members(row: &News, mut cursor: u64) -> laravel::Result<(u64, bool)> {
+    let data = json!({ "url": format!("/news/{}", row.id) });
+    let body = excerpt_of(&plain_text(&row.body, &row.format), 120);
+    let mut titles: HashMap<String, String> = HashMap::new();
+    let mut written = 0;
+    loop {
+        let members = User::query()
+            .filter(User::id.gt(cursor) & User::suspended_at.is_null() & User::terms_accepted_at.is_not_null())
+            .order_by(User::id)
+            .limit(NOTIFY_BATCH)
+            .get()
+            .await?;
+        let Some(last) = members.last() else {
+            return Ok((written, true));
+        };
+        let next = last.id;
+        let batch: Vec<_> = members
+            .iter()
+            .map(|member| {
+                let title = titles
+                    .entry(member.locale.clone())
+                    .or_insert_with(|| {
+                        lang::get_with(
+                            &member.locale,
+                            "notification.news.published.title",
+                            &[("title", row.title.clone())],
+                        )
+                    })
+                    .clone();
+                values! {
+                    user_id: member.id,
+                    "type": "news.published",
+                    title: title,
+                    body: &body,
+                    data: data.to_string(),
+                    created_at: laravel::now().timestamp(),
+                }
+            })
+            .collect();
+        let count = batch.len() as u64;
+        let from = cursor;
+        let moved = db::transaction(async |_| {
+            let moved = db::table("news")
+                .filter(col("id").eq(row.id) & col("notify_cursor").eq(from))
+                .update(values! { notify_cursor: next, notify_lease_until: lease_until() })
+                .await?;
+            if moved > 0 {
+                db::table("notifications").insert(batch).await?;
+            }
+            Ok::<_, laravel::Error>(moved > 0)
+        })
+        .await?;
+        if !moved {
+            return Ok((written, false));
+        }
+        written += count;
+        cursor = next;
+    }
+}
+
+/// The admin zone news times are entered in, with its offset.
+pub fn zone_label(zone: &str) -> String {
+    let offset = laravel::now()
+        .in_tz(zone)
+        .map(|now| now.strftime("%:z").to_string())
+        .unwrap_or_default();
+    format!("{zone} (UTC{offset})")
+}
+
+pub async fn display_zone() -> laravel::Result<String> {
+    Ok(timezones::display_zone(
+        "",
+        &Settings::load().await?.string("app.display_timezone"),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn banner_links_stay_inside_or_go_to_http() {
+        assert!(valid_banner_link("/news/3"));
+        assert!(valid_banner_link("https://example.com/a"));
+        assert!(!valid_banner_link("//evil.example"));
+        assert!(!valid_banner_link("/\t/evil.example"));
+        assert!(!valid_banner_link("javascript:alert(1)"));
+        assert!(!valid_banner_link("https://"));
+    }
+
+    #[test]
+    fn news_html_keeps_only_the_editor_formatting() {
+        let clean = sanitize_html(
+            r#"<p style="text-align: center; color: red">Hi <script>x()</script><b onclick="y()">there</b></p><a href="https://example.com">out</a><a href="/news/1">in</a><img src="https://evil/x.png"><img src="/media/news/0123456789abcdef0123456789abcdef.png" alt="a">"#,
+        );
+        assert!(!clean.contains("script") && !clean.contains("onclick") && !clean.contains("evil"));
+        assert!(
+            clean.contains(r#"<p style="text-align: center">Hi <b>there</b></p>"#),
+            "{clean}"
+        );
+        assert!(clean.contains(r#"<a href="https://example.com" rel="nofollow noopener" target="_blank">out</a>"#));
+        assert!(clean.contains(r#"<a href="/news/1" rel="nofollow">in</a>"#));
+        assert!(clean.contains("/media/news/0123456789abcdef0123456789abcdef.png"));
+    }
+
+    #[test]
+    fn excerpts_cut_at_a_word() {
+        assert_eq!(excerpt_of("short text", 50), "short text");
+        assert_eq!(excerpt_of("one two three four five six", 15), "one two three…");
+        assert_eq!(plain_text("<p>a &amp; b</p><p>c</p>", FORMAT_HTML), "a & b\nc");
+        assert_eq!(
+            body_html("a <b>\nb\n\nc", FORMAT_TEXT),
+            "<p>a &lt;b&gt;<br>b</p><p>c</p>"
+        );
+        assert_eq!(reading_minutes("word "), 1);
+    }
+}

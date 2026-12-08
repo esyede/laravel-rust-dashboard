@@ -1,0 +1,17 @@
+{% extends "layouts.app" %}
+{% from "components.lists" import pager as list_pager, empty_state %}
+{% from "components.content" import news_item %}
+{% block title %}{{ t('news.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('news.title') }} <small>{{ t('news.subtitle', app=app_name) }}</small>{% endblock %}
+{% block content %}
+<div class="box">
+    <div class="box-body">
+        {% if not items %}
+        {{ empty_state('megaphone', t('news.empty')) }}
+        {% else %}
+        <ul class="plain-list news-list">{% for item in items %}{{ news_item(item) }}{% endfor %}</ul>
+        {% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager) }}</div>
+</div>
+{% endblock %}

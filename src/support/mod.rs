@@ -1,4 +1,5 @@
 pub mod htmx;
+pub mod images;
 pub mod lang;
 pub mod nav;
 pub mod paging;

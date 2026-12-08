@@ -1,0 +1,120 @@
+{# Banners and news (Go views/news.templ, inputs.templ RichEditor). #}
+
+{# The row under the dashboard KPIs: carousel and latest news, each only with something to show. #}
+{% macro dashboard_content(banners, news) %}
+{% set show_banners = features.banners and banners %}
+{% set show_news = features.news and news %}
+{% if show_banners or show_news %}
+<div class="row dashboard-content">
+    {% if show_banners %}<div class="{{ 'col-lg-7' if show_news else 'col-lg-8' }}">{{ banner_carousel(banners) }}</div>{% endif %}
+    {% if show_news %}<div class="{{ 'col-lg-5' if show_banners else 'col-lg-12' }}">{{ news_box(news) }}</div>{% endif %}
+</div>
+{% endif %}
+{% endmacro %}
+
+{% macro banner_carousel(banners) %}
+{% set n = banners|length %}
+<div class="banner-carousel" role="region" aria-roledescription="carousel" aria-label="{{ t('banners.carousel') }}" data-banners="{{ n }}"
+    x-data="{ i: 0, n: {{ n }}, t: null,
+        go(k) { this.i = (k + this.n) % this.n },
+        play() { this.stop(); if (this.n > 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.t = setInterval(() => this.go(this.i + 1), 6000) },
+        stop() { clearInterval(this.t) },
+        destroy() { this.stop() } }"
+    x-init="play()" x-on:mouseenter="stop()" x-on:mouseleave="play()" x-on:focusin="stop()" x-on:focusout="play()">
+    <div class="banner-track" x-bind:style="'transform: translateX(' + (-100 * i) + '%)'">
+        {% for banner in banners %}
+        <div class="banner-slide" role="group" aria-roledescription="slide" aria-label="{{ loop.index }} / {{ n }}" x-bind:aria-hidden="i !== {{ loop.index0 }}" data-banner="{{ banner.id }}">
+            {% set image %}<img src="{{ banner.image }}" alt="{{ banner.title }}" data-skeleton{% if not loop.first %} loading="lazy"{% endif %}>{% endset %}
+            {% if banner.link %}
+            <a href="{{ banner.link }}"{% if banner.external %} target="_blank" rel="noopener" hx-boost="false"{% endif %} x-bind:tabindex="i === {{ loop.index0 }} ? 0 : -1">{{ image }}</a>
+            {% else %}{{ image }}{% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% if n > 1 %}
+    <button type="button" class="banner-nav banner-prev" x-on:click="go(i - 1)" aria-label="{{ t('banners.previous') }}"><i class="fa fa-angle-left"></i></button>
+    <button type="button" class="banner-nav banner-next" x-on:click="go(i + 1)" aria-label="{{ t('banners.next') }}"><i class="fa fa-angle-right"></i></button>
+    <div class="carousel-dots banner-dots">
+        {% for banner in banners %}
+        <button type="button" x-on:click="go({{ loop.index0 }})" x-bind:class="i === {{ loop.index0 }} && 'active'" x-bind:aria-current="i === {{ loop.index0 }}" aria-label="{{ t('banners.go_to', n=loop.index) }}"></button>
+        {% endfor %}
+    </div>
+    {% endif %}
+</div>
+{% endmacro %}
+
+{% macro news_box(news) %}
+<div class="box" id="dashboard-news">
+    <div class="box-header with-border">
+        <h3 class="box-title">{{ t('news.latest') }}</h3>
+        <div class="box-tools"><a href="/news" class="btn btn-default btn-xs">{{ t('news.view_all') }}</a></div>
+    </div>
+    <div class="box-body">
+        <ul class="plain-list news-list">{% for item in news %}{{ news_item(item) }}{% endfor %}</ul>
+    </div>
+</div>
+{% endmacro %}
+
+{% macro news_item(item) %}
+<li class="news-item" data-news="{{ item.id }}">
+    <a href="/news/{{ item.id }}" class="news-title" data-full="{{ item.title }}">
+        <i class="fa fa-megaphone"></i> {{ item.title }}
+        {% if not item.read %}<span class="label label-primary">{{ t('news.new') }}</span>{% endif %}
+    </a>
+    <p class="news-excerpt">
+        <span class="news-excerpt-text">{{ item.excerpt }}</span>
+        <a href="/news/{{ item.id }}">{{ t('news.read_more') }}</a>
+    </p>
+    <small class="news-meta">
+        <span><i class="fa fa-clock-o"></i> {{ item.published_at|date('%d-%m-%Y %H:%M', tz=tz) }}</span>
+        <span><i class="fa fa-eye" aria-label="{{ t('news.views') }}"></i> {{ item.views }}</span>
+    </small>
+</li>
+{% endmacro %}
+
+{% macro editor_button(icon, action, state='') %}
+<button type="button" class="rich-btn" x-on:mousedown.prevent x-on:click="{{ action }}"{% if state %} x-bind:class="{ active: state.{{ state }} }"{% endif %} title="{{ t('ui.editor.' ~ icon) }}" aria-label="{{ t('ui.editor.' ~ icon) }}"><i class="fa fa-{{ icon }}"></i></button>
+{% endmacro %}
+
+{# The news editor (public/ui/editor.js); value must already be sanitized HTML. #}
+{% macro rich_editor(name, value, upload, err='') %}
+<div class="rich-editor{% if err %} has-error{% endif %}" x-data="richEditor()" data-upload="{{ upload }}" data-msg-image="{{ t('ui.editor.image_failed') }}">
+    <div class="rich-toolbar" role="toolbar" aria-label="{{ t('ui.editor.toolbar') }}">
+        {{ editor_button('undo', "cmd('undo')") }}
+        {{ editor_button('redo', "cmd('redo')") }}
+        <span class="rich-sep"></span>
+        {{ editor_button('heading', 'heading()', 'heading') }}
+        <span class="rich-sep"></span>
+        {{ editor_button('bold', "cmd('bold')", 'bold') }}
+        {{ editor_button('italic', "cmd('italic')", 'italic') }}
+        {{ editor_button('underline', "cmd('underline')", 'underline') }}
+        {{ editor_button('strikethrough', "cmd('strikeThrough')", 'strikeThrough') }}
+        <span class="rich-sep"></span>
+        {{ editor_button('list-ul', "cmd('insertUnorderedList')", 'insertUnorderedList') }}
+        {{ editor_button('list-ol', "cmd('insertOrderedList')", 'insertOrderedList') }}
+        <span class="rich-sep"></span>
+        {{ editor_button('align-left', "cmd('justifyLeft')", 'justifyLeft') }}
+        {{ editor_button('align-center', "cmd('justifyCenter')", 'justifyCenter') }}
+        {{ editor_button('indent', "cmd('indent')") }}
+        {{ editor_button('outdent', "cmd('outdent')") }}
+        <span class="rich-sep"></span>
+        {{ editor_button('minus', "cmd('insertHorizontalRule')") }}
+        {{ editor_button('link', 'link()') }}
+        {% if upload %}{{ editor_button('image', 'pickImage()') }}{% endif %}
+    </div>
+    <div class="rich-link" x-show="linkOpen" x-cloak x-on:keydown.escape.stop="closeLink()">
+        <i class="fa fa-link"></i>
+        <div class="rich-link-field">
+            <input type="text" class="form-control input-sm" x-ref="linkInput" x-model="linkUrl" x-bind:class="linkError && 'is-invalid'" x-on:input="linkError = false" x-on:keydown.enter.prevent="applyLink()" placeholder="https://example.com" aria-label="{{ t('ui.editor.link_address') }}">
+            <small class="text-danger" x-show="linkError" x-cloak>{{ t('ui.editor.link_invalid') }}</small>
+        </div>
+        <button type="button" class="btn btn-primary btn-xs" x-on:click="applyLink()">{{ t('ui.editor.link_apply') }}</button>
+        <button type="button" class="btn btn-default btn-xs" x-show="linkAnchor" x-cloak x-on:click="removeLink()">{{ t('ui.editor.link_remove') }}</button>
+        <button type="button" class="btn btn-link btn-xs" x-on:click="closeLink()">{{ t('ui.editor.link_cancel') }}</button>
+    </div>
+    <div class="rich-area" contenteditable="true" role="textbox" aria-multiline="true" aria-label="{{ t('ui.editor.content') }}" x-ref="area" x-on:input="sync()" x-on:paste="paste($event)">{{ value|safe }}</div>
+    <textarea name="{{ name }}" x-ref="field" hidden>{{ value }}</textarea>
+    <input type="file" accept="image/png,image/jpeg,image/webp" x-ref="file" hidden x-on:change="upload($event)">
+    {% if err %}<p class="help-block" id="{{ name }}-error">{{ err }}</p>{% endif %}
+</div>
+{% endmacro %}

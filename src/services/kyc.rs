@@ -14,15 +14,13 @@ use serde_json::{Value, json};
 use crate::models::{Admin, KycSubmission, User};
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
+use crate::support::images::{self, Problem};
 
 pub const PENDING: &str = "pending";
 pub const APPROVED: &str = "approved";
 pub const REJECTED: &str = "rejected";
 
 const FOLDER: &str = "kyc";
-
-/// The image types accepted, sniffed from the bytes.
-const IMAGE_TYPES: [&str; 3] = ["image/jpeg", "image/png", "image/webp"];
 
 #[derive(Debug, PartialEq, thiserror::Error)]
 pub enum Error {
@@ -39,36 +37,11 @@ pub async fn max_bytes() -> laravel::Result<usize> {
 
 /// The content type of an upload, or the lang key of its problem.
 pub fn sniff(data: &[u8], max: usize) -> Result<&'static str, &'static str> {
-    if data.is_empty() {
-        return Err("kyc.errors.file_required");
-    }
-    if data.len() > max {
-        return Err("kyc.errors.file_too_large");
-    }
-    let mime = match data {
-        [0xFF, 0xD8, 0xFF, ..] => "image/jpeg",
-        [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, ..] => "image/png",
-        [
-            b'R',
-            b'I',
-            b'F',
-            b'F',
-            _,
-            _,
-            _,
-            _,
-            b'W',
-            b'E',
-            b'B',
-            b'P',
-            b'V',
-            b'P',
-            ..,
-        ] => "image/webp",
-        _ => return Err("kyc.errors.file_type"),
-    };
-    debug_assert!(IMAGE_TYPES.contains(&mime));
-    Ok(mime)
+    images::sniff(data, max).map_err(|problem| match problem {
+        Problem::Missing => "kyc.errors.file_required",
+        Problem::TooLarge => "kyc.errors.file_too_large",
+        Problem::BadType => "kyc.errors.file_type",
+    })
 }
 
 /// The member's newest submission: their current status.

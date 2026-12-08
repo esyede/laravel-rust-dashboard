@@ -1,0 +1,59 @@
+{% set action = '/admin/banners' if not form.id else '/admin/banners/' ~ form.id %}
+<form id="banner-form" method="post" action="{{ action }}" enctype="multipart/form-data" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate>
+    {{ csrf_field() }}
+    {% if form.id %}<input type="hidden" name="_method" value="PATCH">{% endif %}
+    <div class="box">
+        <div class="box-header with-border">
+            <h3 class="box-title">{{ t('banners.admin.form_title') }}</h3>
+            <p class="text-muted" style="margin:4px 0 0">{{ t('banners.admin.form_subtitle') }}</p>
+        </div>
+        <div class="box-body">
+            <div class="form-group{% if errors.title %} has-error{% endif %}">
+                <label class="control-label" for="title">{{ t('banners.admin.field_title') }}</label>
+                <input type="text" id="title" name="title" class="form-control" value="{{ form.title }}" maxlength="150" required{% if errors.title %} aria-invalid="true" aria-describedby="title-error"{% endif %}>
+                {% if errors.title %}<p class="help-block" id="title-error">{{ t(errors.title) }}</p>{% else %}<p class="help-block">{{ t('banners.admin.field_title_help') }}</p>{% endif %}
+            </div>
+            <div class="form-group{% if errors.image %} has-error{% endif %}" x-data='{ preview: {{ form.image|tojson }}, name: "" }'>
+                <label class="control-label" for="image">{{ t('banners.admin.field_image') }}</label>
+                <label class="file-drop banner-drop" x-bind:class="preview && 'has-file'">
+                    <input type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp" aria-describedby="image-hint" x-on:change="const f = $event.target.files[0]; if (f) { preview = URL.createObjectURL(f); name = f.name }">
+                    <img class="banner-preview" x-show="preview" x-cloak x-bind:src="preview" alt="">
+                    <span class="text-muted" x-show="!preview"><i class="fa fa-image fa-2x"></i></span>
+                    <small class="kyc-file-name" x-show="name" x-cloak x-text="name" x-bind:data-full="name"></small>
+                    <span class="btn btn-default btn-sm kyc-pick">
+                        <span x-show="!preview">{{ t('banners.admin.choose_image') }}</span>
+                        <span x-show="preview" x-cloak>{{ t('banners.admin.change_image') }}</span>
+                    </span>
+                </label>
+                {% if errors.image %}<p class="help-block" id="image-error">{{ t(errors.image) }}</p>{% else %}<p class="help-block" id="image-hint">{{ t('banners.admin.image_hint') }}</p>{% endif %}
+            </div>
+            <div class="form-group{% if errors.link_url %} has-error{% endif %}">
+                <label class="control-label" for="link_url">{{ t('banners.admin.field_link') }}</label>
+                <input type="text" id="link_url" name="link_url" class="form-control" value="{{ form.link_url }}" maxlength="500" placeholder="https://… /news/1">
+                {% if errors.link_url %}<p class="help-block" id="link_url-error">{{ t(errors.link_url) }}</p>{% else %}<p class="help-block">{{ t('banners.admin.field_link_help') }}</p>{% endif %}
+            </div>
+            <div class="row">
+                <div class="col-sm-6">
+                    <div class="form-group{% if errors.sort_order %} has-error{% endif %}">
+                        <label class="control-label" for="sort_order">{{ t('banners.admin.field_order') }}</label>
+                        <input type="number" id="sort_order" name="sort_order" class="form-control" value="{{ form.sort_order }}">
+                        {% if errors.sort_order %}<p class="help-block" id="sort_order-error">{{ t(errors.sort_order) }}</p>{% else %}<p class="help-block">{{ t('banners.admin.field_order_help') }}</p>{% endif %}
+                    </div>
+                </div>
+                <div class="col-sm-6">
+                    <div class="form-group">
+                        <label class="control-label">{{ t('banners.admin.field_active') }}</label>
+                        <div class="switch-line">
+                            <span class="switch"><input type="checkbox" name="is_active" value="true"{% if form.active %} checked{% endif %} aria-label="{{ t('banners.admin.field_active') }}"><span></span></span>
+                            <span class="text-muted">{{ t('banners.admin.field_active_help') }}</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="box-footer">
+            <a href="/admin/banners" class="btn btn-default">{{ t('banners.admin.cancel') }}</a>
+            <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('banners.admin.save') }}</button>
+        </div>
+    </div>
+</form>
