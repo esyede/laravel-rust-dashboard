@@ -22,6 +22,15 @@ laravel app:rotate-key                                 # after changing APP_KEY
   localhost, or `MAIL_MAILER` is `dev`. Plain http, a per-process cache or
   file sessions, and SQLite are logged as warnings.
 - SMTP, gateways, limits and features are set in Admin, Settings, not in env.
+- Logs: `LOG_CHANNEL` picks the channels (`stderr`, `stdout`, `daily` in
+  `storage/logs`); `LOG_FORMAT=json` for a log collector. One line per
+  request (method, path, status, duration, request id) shows in local;
+  elsewhere add it with `LOG_LEVEL=info,laravel::request=debug`.
+- Stopping: on SIGTERM the server stops taking new connections at once and
+  lets running requests finish for up to `SERVER_SHUTDOWN_TIMEOUT` (20 s).
+  Behind a load balancer, give it time to stop routing to the instance
+  first: a pre-stop delay (Kubernetes `preStop: sleep 5`) or the balancer's
+  deregistration delay.
 
 ---
 
