@@ -3,7 +3,7 @@
 
 {% macro trend_hint(trend) %}{% if trend.hint %}{{ t(trend.hint, count=trend.hint_count) }}{% endif %}{% endmacro %}
 
-{% macro kpi(key, title, value, caption, icon, tone, trend=none, spark=none, href='', link_label='', attrs='') %}
+{% macro kpi(key, title, value, caption, icon, tone, trend=none, spark=none, href='', link_label='', attrs='', progress=none) %}
 <div class="small-box bg-{{ tone }}"{{ attrs }}>
     <div class="inner">
         <h3 data-stat="{{ key }}">{{ value }}</h3>
@@ -12,7 +12,12 @@
             {% if trend %}<span class="delta{% if trend.down %} down{% endif %}"{% if trend.hint %} title="{{ trend_hint(trend) }}"{% endif %}>{% if trend.up %}<i class="fa fa-arrow-up"></i>{% elif trend.down %}<i class="fa fa-arrow-down"></i>{% endif %} {{ trend.text }}</span>{% endif %}
             {{ caption }}
         </div>
-        {% if spark %}
+        {% if progress %}
+        <div class="kpi-progress">
+            <small>{{ progress.caption }}</small>
+            <div class="progress xs"><div class="progress-bar progress-bar-{{ progress.tone }}" style="width: {{ progress.percent }}%"></div></div>
+        </div>
+        {% elif spark %}
         <svg class="sparkline" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">
             <path d="{{ spark[0] }}" fill="currentColor" fill-opacity=".08"></path>
             <path d="{{ spark[1] }}" fill="none" stroke="currentColor" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>

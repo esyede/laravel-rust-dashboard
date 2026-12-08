@@ -1,42 +1,51 @@
 {% extends "layouts.app" %}
 {% from "components.activity" import activity_table %}
 {% from "components.content" import dashboard_content %}
+{% from "components.widgets" import kpi, stat_bands, line_chart %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% block title %}{{ team.name }} · {{ app_name }}{% endblock %}
-{% block actions %}<div class="content-header-actions">{% if permissions.manage_members and invitations_on %}<a href="/teams/{{ team.id }}/settings/members" class="btn btn-primary btn-sm"><i class="fa fa-user-plus"></i> {{ t('team.dashboard.invite_member') }}</a>{% endif %}</div>{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions">{% if permissions.manage_members and invitations_on %}<a href="/teams/{{ team.id }}/settings/members" class="btn btn-default btn-sm"><i class="fa fa-user-plus"></i> {{ t('team.dashboard.invite_member') }}</a>{% endif %}</div>{% endblock %}
 {% block heading %}{{ team.name }} <small>{{ t('team.dashboard.subtitle') }}</small>
 {% endblock %}
 {% block content %}
 <div class="row row-equal" data-team-dashboard="{{ team.id }}">
     <div class="col-lg-4 col-sm-6">
-        <div class="small-box bg-green" data-kpi="members">
-            <div class="inner">
-                <h3>{{ member_total }}</h3>
-                <p>{{ t('team.dashboard.members_label') }}</p>
-            </div>
-            <div class="icon"><i class="fa fa-user"></i></div>
-            <a href="/teams/{{ team.id }}/settings/members" class="small-box-footer">{{ t('team.dashboard.view_members') }} <i class="fa fa-arrow-circle-right"></i></a>
-        </div>
+        {{ kpi('activity', t('team.dashboard.kpi_activity'), activity_total, tc('team.dashboard.kpi_activity_caption', activity_week), 'bolt', 'info',
+               trend=activity_trend, spark=activity_spark, href='/teams/' ~ team.id ~ '/activity', link_label=t('team.activity.view_all')) }}
+    </div>
+    <div class="col-lg-4 col-sm-6">
+        {{ kpi('members', t('team.dashboard.members_label'), member_total, tc('team.dashboard.kpi_members_caption', member_added), 'user', 'success',
+               trend=member_trend, spark=member_spark, href='/teams/' ~ team.id ~ '/settings/members', link_label=t('team.dashboard.view_members')) }}
     </div>
     {% if invitations_on %}
     <div class="col-lg-4 col-sm-6">
-        <div class="info-box" data-kpi="seats" data-members="{{ member_total }}">
-            <span class="info-box-icon bg-yellow"><i class="fa fa-users"></i></span>
-            <div class="info-box-content">
-                <span class="info-box-text">{{ t('team.dashboard.kpi_seats') }}</span>
-                <span class="info-box-number">{{ slots_used }} / {{ invite_limit }}
-                    <small class="label label-{{ seats_tone }}">{% if seats_left == 0 %}{{ t('team.dashboard.full') }}{% else %}{{ tc('team.dashboard.seats_left', seats_left) }}{% endif %}</small>
-                </span>
-                <div class="progress"><div class="progress-bar progress-bar-{{ seats_tone }}" style="width: {{ seats_percent }}%"></div></div>
-                <span class="progress-description">{{ t('team.dashboard.slots_hint', used=slots_used, limit=invite_limit) }}</span>
-            </div>
-        </div>
+        {% set seats_text = t('team.dashboard.full') if seats_left == 0 else tc('team.dashboard.seats_left', seats_left) %}
+        {{ kpi('seats', t('team.dashboard.kpi_seats'), slots_used ~ ' / ' ~ invite_limit, t('team.dashboard.kpi_seats_desc', limit=invite_limit), 'users', 'warning',
+               trend={'tone': seats_tone, 'text': seats_text}, href='/teams/' ~ team.id ~ '/settings/members', link_label=t('team.dashboard.view_members'),
+               attrs=(' data-members="' ~ member_total ~ '" data-pending="' ~ pending ~ '"')|safe,
+               progress={'percent': seats_percent, 'tone': seats_tone, 'caption': t('team.dashboard.slots_hint', used=slots_used, limit=invite_limit)}) }}
     </div>
     {% endif %}
 </div>
 {{ dashboard_content(banners, news) }}
-<div class="row">
+<div class="box" data-activity-chart>
+    <div class="box-header with-border">
+        <div class="box-heading"><h3 class="box-title">{{ t('team.dashboard.activity_chart_title') }}</h3><p class="box-subtitle">{{ t('team.dashboard.activity_chart_subtitle') }}</p></div>
+    </div>
+    <div class="box-body">
+        {{ stat_bands([
+            {'label': t('team.dashboard.band_events'), 'value': activity_total},
+            {'label': t('ui.chart.this_week'), 'value': activity_week, 'trend': activity_trend},
+            {'label': t('team.dashboard.band_busiest'), 'value': activity_busiest},
+            {'label': t('team.dashboard.band_average'), 'value': activity_average},
+        ]) }}
+        {{ line_chart('team-activity-chart', activity_chart, activity_series, 240) }}
+    </div>
+</div>
+<div class="row row-stretch">
     <div class="col-lg-8">
-        <div class="box">
+        <div class="box{% if activity_full %} box-fill{% endif %}">
             <div class="box-header with-border">
                 <div class="box-heading"><h3 class="box-title">{{ t('team.dashboard.activity') }}</h3><p class="box-subtitle">{{ t('team.dashboard.recent_activity') }}</p></div>
                 <div class="box-tools"><a href="/teams/{{ team.id }}/activity" class="btn btn-default btn-xs">{{ t('team.activity.view_all') }}</a></div>
@@ -54,8 +63,7 @@
         {% if checklist_done < checklist|length %}
         <div class="box box-primary" data-checklist>
             <div class="box-header with-border">
-                <h3 class="box-title">{{ t('team.dashboard.checklist_title') }}</h3>
-                <span class="text-muted pull-right">{{ checklist_done }} / {{ checklist|length }}</span>
+                <div class="box-heading"><h3 class="box-title">{{ t('team.dashboard.checklist_title') }}</h3><p class="box-subtitle">{{ checklist_done }} / {{ checklist|length }}</p></div>
             </div>
             <div class="box-body">
                 <div class="progress xs"><div class="progress-bar progress-bar-success" style="width: {{ checklist_done * 100 // checklist|length }}%"></div></div>
@@ -73,6 +81,7 @@
         <div class="box">
             <div class="box-header with-border">
                 <div class="box-heading"><h3 class="box-title">{{ t('team.dashboard.members_title') }}</h3><p class="box-subtitle">{{ tc('team.dashboard.members_desc', member_total) }}</p></div>
+                <div class="box-tools"><a href="/teams/{{ team.id }}/settings/members" class="btn btn-default btn-xs">{{ t('team.dashboard.manage') }}</a></div>
             </div>
             <div class="box-body">
                 <ul class="products-list product-list-in-box">

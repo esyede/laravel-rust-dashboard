@@ -1,7 +1,10 @@
 //! Creating the member's team and its dashboard (PRD M2, D3).
 
 use laravel::auth::Authenticated;
+use laravel::cache;
+use laravel::db::col;
 use laravel::prelude::*;
+use laravel::time::ToSpan;
 use laravel::validation::ValidRequest;
 
 use crate::models::{ActivityLog, TeamInvitation, TeamUser, User};
@@ -11,7 +14,10 @@ use crate::services::entitlements;
 use crate::services::invitations;
 use crate::services::settings::Settings;
 use crate::services::team;
-use crate::support::nav;
+use crate::support::{lang, nav, series, timezones};
+
+/// How many members the dashboard lists (Manage shows them all).
+const DASHBOARD_MEMBERS: usize = 5;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -76,7 +82,7 @@ pub async fn dashboard(
                 "is_owner": is_owner,
             }))
         })
-        .take(6)
+        .take(DASHBOARD_MEMBERS)
         .collect();
 
     let slots_used = invitations::slots_used(&team).await?;
@@ -107,13 +113,51 @@ pub async fn dashboard(
         "href": format!("/teams/{}/settings/general", team.id),
     }));
     let checklist_done = checklist.iter().filter(|step| step["done"] == true).count();
+    // As many activity rows as fit beside the members (and the checklist
+    // while it shows), so the table stretches to the column (Go
+    // `teamActivityRows`).
+    let mut column = members.len() * 63;
+    if checklist_done < checklist.len() {
+        column += 128 + 32 * checklist.len();
+    }
+    let activity_rows = (column / 37).clamp(3, 12);
     let activity = ActivityLog::query()
         .filter(ActivityLog::team_id.eq(team.id))
         .order_by(ActivityLog::id.desc())
-        .limit(8)
+        .limit(activity_rows as u64)
         .get()
         .await?;
     let activity = activity::feed(activity).await?;
+    let zone = timezones::display_zone(&user.timezone, &settings.string("app.display_timezone"));
+    let (activity_series, member_series) = cache::remember(
+        &format!("team.series.{}.{}.{zone}", team.id, laravel::now().in_tz(&zone)?.date()),
+        60.seconds(),
+        || async {
+            let by_team = || Some(col("team_id").eq(team.id));
+            laravel::Result::<_>::Ok((
+                series::daily_counts(
+                    &format!("team-activity.{}", team.id),
+                    &zone,
+                    "activity_logs",
+                    "created_at",
+                    by_team(),
+                    30,
+                )
+                .await?,
+                series::daily_counts(
+                    &format!("team-members.{}", team.id),
+                    &zone,
+                    "team_user",
+                    "created_at",
+                    by_team(),
+                    30,
+                )
+                .await?,
+            ))
+        },
+    )
+    .await?;
+    let pending = invitations::pending(&team).await?.len();
     let banners = if settings.feature("banners") {
         content::banner_slides().await?
     } else {
@@ -141,7 +185,20 @@ pub async fn dashboard(
             seats_percent => slots_used * 100 / invite_limit.max(1),
             checklist,
             checklist_done,
+            activity_full => activity.len() >= activity_rows,
             activity,
+            pending,
+            activity_total => activity_series.total(),
+            activity_week => activity_series.window(7, 0),
+            activity_trend => activity_series.week_trend(),
+            activity_spark => activity_series.sparkline(),
+            activity_busiest => activity_series.busiest(),
+            activity_average => format!("{:.1}", activity_series.total() as f64 / 30.0),
+            activity_chart => activity_series.chart(&lang::get(&user.locale, "team.dashboard.activity_chart_title"), 240),
+            member_added => member_series.total(),
+            member_trend => member_series.added(),
+            member_spark => member_series.sparkline(),
+            activity_series,
             banners,
             news,
         },
