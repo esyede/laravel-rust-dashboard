@@ -175,7 +175,10 @@ async fn the_dashboard_counts_users_and_signups(app: Application) -> laravel::Re
         .assert_see(r#"data-new-users="3""#)
         .assert_see(r#"data-new-users-delta="null""#)
         .assert_see("data-signup-chart")
-        .assert_see(r#"data-count="3""#)
+        .assert_see(r#"data-stat="total_users">3<"#)
+        .assert_see(r#"data-stat="suspended_users">"#)
+        .assert_see(r#"data-line-chart="#)
+        .assert_see(r#"<td class="text-right">3</td>"#)
         .assert_see("/admin/logout")
         .assert_dont_see("/settings/profile");
     Ok(())

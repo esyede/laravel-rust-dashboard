@@ -84,6 +84,17 @@ pub async fn take_login_mail(settings: &Settings) -> bool {
     }
 }
 
+/// Login mails refused today once the daily cap was reached (0 = not reached).
+pub async fn refused_today(settings: &Settings) -> i64 {
+    let cap = settings.int("login.daily_cap");
+    if cap <= 0 {
+        return 0;
+    }
+    let key = format!("login-mail:count:{}", laravel::now().strftime("%Y-%m-%d"));
+    let count: i64 = cache::get(&key).await.ok().flatten().unwrap_or(0);
+    (count - cap).max(0)
+}
+
 /// Addresses that bounced before get no mail (and spend no budget).
 pub async fn suppressed(email: &str) -> laravel::Result<bool> {
     crate::services::mail_suppressions::suppressed(email).await

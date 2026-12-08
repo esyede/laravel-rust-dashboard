@@ -1,0 +1,55 @@
+{# Dashboard widgets (Go views/widgets.templ). A trend is support::series::Trend;
+   spark is the [area, line] pair from Series::sparkline. #}
+
+{% macro trend_hint(trend) %}{% if trend.hint %}{{ t(trend.hint, count=trend.hint_count) }}{% endif %}{% endmacro %}
+
+{% macro kpi(key, title, value, caption, icon, tone, trend=none, spark=none, href='', link_label='', attrs='') %}
+<div class="small-box bg-{{ tone }}"{{ attrs }}>
+    <div class="inner">
+        <h3 data-stat="{{ key }}">{{ value }}</h3>
+        <p>{{ title }}</p>
+        <div class="small-box-meta">
+            {% if trend %}<span class="delta{% if trend.down %} down{% endif %}"{% if trend.hint %} title="{{ trend_hint(trend) }}"{% endif %}>{% if trend.up %}<i class="fa fa-arrow-up"></i>{% elif trend.down %}<i class="fa fa-arrow-down"></i>{% endif %} {{ trend.text }}</span>{% endif %}
+            {{ caption }}
+        </div>
+        {% if spark %}
+        <svg class="sparkline" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">
+            <path d="{{ spark[0] }}" fill="currentColor" fill-opacity=".08"></path>
+            <path d="{{ spark[1] }}" fill="none" stroke="currentColor" stroke-width="1.75" vector-effect="non-scaling-stroke" stroke-linejoin="round"></path>
+        </svg>
+        {% endif %}
+    </div>
+    <div class="icon"><i class="fa fa-{{ icon }}"></i></div>
+    {% if href %}<a href="{{ href }}" class="small-box-footer">{{ link_label }} <i class="fa fa-arrow-circle-right"></i></a>{% endif %}
+</div>
+{% endmacro %}
+
+{# bands: [{key, label, value, trend}] #}
+{% macro stat_bands(bands) %}
+<div class="row text-center" style="margin-bottom:10px">
+    {% for band in bands %}
+    <div class="col-xs-6 col-md-3">
+        <div class="text-muted"><small>{{ band.label }}</small></div>
+        <div style="font-size:20px;font-weight:600"{% if band.key %} data-stat="{{ band.key }}"{% endif %}>
+            {{ band.value }}
+            {% if band.trend %}<small class="text-{{ band.trend.tone }}"{% if band.trend.hint %} title="{{ trend_hint(band.trend) }}"{% endif %}>{{ band.trend.text }}</small>{% endif %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endmacro %}
+
+{# The chart draws with AdminLTE.lineChart; the numbers stay readable in a
+   collapsible table without JS. days: [{day, count}] #}
+{% macro line_chart(id, config, days, height=240) %}
+<div id="{{ id }}" class="chart" style="min-height:{{ height + 34 }}px" data-line-chart="{{ config }}"></div>
+<details class="chart-data">
+    <summary class="text-muted"><small>{{ t('ui.chart.show_table') }}</small></summary>
+    <table class="table table-condensed">
+        <thead><tr><th>{{ t('ui.chart.date') }}</th><th class="text-right">{{ t('ui.chart.value') }}</th></tr></thead>
+        <tbody>
+            {% for day in days %}<tr><td class="text-mono">{{ day.day }}</td><td class="text-right">{{ day.count }}</td></tr>{% endfor %}
+        </tbody>
+    </table>
+</details>
+{% endmacro %}

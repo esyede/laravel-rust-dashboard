@@ -31,6 +31,17 @@ pub enum Error {
 }
 
 /// The largest upload in bytes (`kyc.max_upload_mb`).
+/// Submissions waiting for review: the sidebar badge and the dashboard
+/// banner (Go `Page.KYCPending`).
+pub async fn pending_count() -> i64 {
+    KycSubmission::query()
+        .filter(KycSubmission::status.eq("pending"))
+        .count()
+        .await
+        .map(|n| n as i64)
+        .unwrap_or(0)
+}
+
 pub async fn max_bytes() -> laravel::Result<usize> {
     Ok((Settings::load().await?.int("kyc.max_upload_mb").max(1) as usize) << 20)
 }

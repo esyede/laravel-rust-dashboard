@@ -324,7 +324,7 @@ async fn the_dashboard_shows_recent_signups_activity_and_top_teams(app: Applicat
         .assert_see(&format!("/admin/users/{}", owner.id))
         .assert_see("created the team")
         .assert_see(&format!(
-            r#"/admin/teams/{}">Biggest <span class="pull-right badge bg-purple">2</span>"#,
+            r#"<li style="--w: 100%"><span><a href="/admin/teams/{}">Biggest</a></span><b>2</b></li>"#,
             biggest.id
         ));
     Ok(())

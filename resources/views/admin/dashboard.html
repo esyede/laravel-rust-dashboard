@@ -1,131 +1,148 @@
 {% extends "layouts.app" %}
 {% from "components.activity" import activity_table %}
+{% from "components.widgets" import kpi, stat_bands, line_chart %}
+{% from "components.breadcrumb" import breadcrumb %}
 {% block title %}{{ t('admin.dashboard.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('admin.dashboard.title')]]) }}{% endblock %}
+{% block actions %}<div class="content-header-actions"><a href="/admin/features" class="btn btn-default btn-sm"><i class="fa fa-sliders"></i> {{ t('ui.admin.features') }}</a> <a href="/admin/settings" class="btn btn-default btn-sm"><i class="fa fa-cog"></i> {{ t('ui.admin.settings') }}</a></div>{% endblock %}
 {% block heading %}{{ t('admin.dashboard.title') }} <small>{{ t('admin.dashboard.welcome', name=display_name) }}</small>{% endblock %}
 {% block content %}
-<div class="box box-solid" data-status-strip>
-    <div class="box-body">
-        <strong style="margin-right:12px">{{ t('admin.dashboard.status_title') }}</strong>
-        <span class="label label-{{ 'danger' if status.maintenance else 'success' }}" data-status-maintenance="{{ status.maintenance }}">{{ t('admin.dashboard.status_maintenance') }}: {{ t('admin.dashboard.status_on') if status.maintenance else t('admin.dashboard.status_off') }}</span>
-        <span class="label label-{{ 'success' if status.signup else 'warning' }}" data-status-signup="{{ status.signup }}">{{ t('admin.dashboard.status_signup') }}: {{ t('admin.dashboard.status_open') if status.signup else t('admin.dashboard.status_closed') }}</span>
-        {% if features.log_viewer %}<a href="/admin/logs" class="label label-default">{{ t('admin.dashboard.status_logs', size=status.log_size|filesize) }}</a>{% else %}<span class="label label-default">{{ t('admin.dashboard.status_logs', size=status.log_size|filesize) }}</span>{% endif %}
-        <span class="label label-default">{{ t('admin.dashboard.status_version', version=status.version) }}</span>
-        <a href="/admin/settings" class="pull-right">{{ t('ui.admin.settings') }} <i class="fa fa-angle-right"></i></a>
+{% if login_refused > 0 %}
+<div class="alert alert-danger alert-banner" style="margin:0 0 16px" role="status" data-login-cap>
+    <div>
+        <h4><i class="fa fa-envelope"></i> {{ t('admin.dashboard.login_cap_title') }}</h4>
+        <p>{{ tc('admin.dashboard.login_cap_body', login_refused) }}</p>
     </div>
+    <a href="/admin/settings" class="btn btn-danger btn-sm"><i class="fa fa-arrow-right"></i> {{ t('admin.dashboard.login_cap_action') }}</a>
 </div>
+{% endif %}
+{% if kyc_waiting > 0 %}
+<div class="alert alert-warning alert-banner" style="margin:0 0 16px" role="status" data-kyc-pending="{{ kyc_waiting }}">
+    <div>
+        <h4><i class="fa fa-id-card"></i> {{ t('admin.kyc.pending_title') }}</h4>
+        <p>{{ tc('admin.kyc.pending_body', kyc_waiting) }}</p>
+    </div>
+    <a href="/admin/kyc" class="btn btn-warning btn-sm"><i class="fa fa-arrow-right"></i> {{ t('admin.kyc.review_now') }}</a>
+</div>
+{% endif %}
 <div class="row row-equal" data-admin-dashboard>
     <div class="col-lg-3 col-sm-6">
-        <div class="small-box bg-aqua" data-kpi="total_users" data-new-users="{{ new_users }}" data-new-users-delta="{{ 'null' if new_users_delta is none else new_users_delta }}">
-            <div class="inner">
-                <h3>{{ total_users }}</h3>
-                <p>{{ t('admin.dashboard.total_users') }}</p>
-                <small>{{ tc('admin.dashboard.kpi_new_caption', new_users) }}
-                    {% if new_users_delta is none %}
-                    {% if new_users > 0 %}<span class="label label-success" title="{{ t('ui.trend.month_new') }}">+{{ new_users }}</span>{% endif %}
-                    {% else %}
-                    <span class="label label-{{ 'warning' if new_users_delta < 0 else 'success' }}" title="{{ t('ui.trend.month') }}">{{ '+' if new_users_delta > 0 }}{{ new_users_delta }}%</span>
-                    {% endif %}
-                </small>
-            </div>
-            <div class="icon"><i class="fa fa-users"></i></div>
-            <a href="/admin/users" class="small-box-footer">{{ t('admin.dashboard.view_users') }} <i class="fa fa-arrow-circle-right"></i></a>
-        </div>
+        {{ kpi('total_users', t('admin.dashboard.total_users'), data.total_users, tc('admin.dashboard.kpi_new_caption', data.new_users), 'users', 'info',
+               trend=users_trend, spark=signups_spark, href='/admin/users', link_label=t('admin.dashboard.view_users'),
+               attrs=(' data-new-users="' ~ data.new_users ~ '" data-new-users-delta="' ~ ('null' if data.new_users_delta is none else data.new_users_delta) ~ '"')|safe) }}
     </div>
     <div class="col-lg-3 col-sm-6">
-        <div class="small-box bg-purple" data-kpi="total_teams">
-            <div class="inner">
-                <h3>{{ total_teams }}</h3>
-                <p>{{ t('admin.dashboard.total_teams') }}</p>
-            </div>
-            <div class="icon"><i class="fa fa-briefcase"></i></div>
-            <a href="/admin/teams" class="small-box-footer">{{ t('ui.admin.teams') }} <i class="fa fa-arrow-circle-right"></i></a>
-        </div>
+        {{ kpi('total_teams', t('admin.dashboard.total_teams'), data.total_teams, tc('admin.dashboard.added_30d', teams_added), 'briefcase', 'purple',
+               trend=teams_trend, spark=teams_spark, href='/admin/teams', link_label=t('ui.admin.teams')) }}
     </div>
     <div class="col-lg-3 col-sm-6">
-        <div class="small-box bg-green" data-kpi="active_users">
-            <div class="inner">
-                <h3>{{ active_users }}</h3>
-                <p>{{ t('admin.dashboard.active_users') }}</p>
-                <small>{{ t('admin.dashboard.kpi_30_days') }}</small>
-            </div>
-            <div class="icon"><i class="fa fa-sign-in"></i></div>
-            <a href="/admin/users" class="small-box-footer">{{ t('admin.dashboard.view_users') }} <i class="fa fa-arrow-circle-right"></i></a>
-        </div>
+        {{ kpi('active_users', t('admin.dashboard.active_users'), data.active_users, tc('admin.dashboard.kpi_sign_ins_caption', sign_ins_week), 'sign-in', 'success',
+               trend=sign_ins_trend, spark=sign_ins_spark, href='/admin/users', link_label=t('admin.dashboard.view_users')) }}
     </div>
     <div class="col-lg-3 col-sm-6">
-        <div class="small-box bg-red" data-kpi="suspended_users">
-            <div class="inner">
-                <h3>{{ suspended }}</h3>
-                <p>{{ t('admin.dashboard.suspended_users') }}</p>
-            </div>
-            <div class="icon"><i class="fa fa-ban"></i></div>
-            <a href="/admin/users?status=suspended" class="small-box-footer">{{ t('admin.dashboard.view_suspended') }} <i class="fa fa-arrow-circle-right"></i></a>
-        </div>
+        {{ kpi('activity', t('admin.dashboard.kpi_activity'), activity_total, tc('admin.dashboard.kpi_activity_caption', activity_week), 'bolt', 'warning',
+               trend=activity_trend, spark=activity_spark, href='/admin/activity-logs', link_label=t('admin.dashboard.recent_activity_all')) }}
     </div>
 </div>
-<div class="box" data-signup-chart>
-    <div class="box-header with-border">
-        <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.chart_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.chart_subtitle') }}</p></div>
-    </div>
-    <div class="box-body">
-        {% if new_users > 0 %}
-        <div style="display:flex;align-items:flex-end;gap:3px;height:140px" role="img" aria-label="{{ t('admin.dashboard.chart_title') }}">
-            {% for bar in signups %}
-            {% set tip = t('admin.dashboard.chart_tooltip', count=bar.count, day=bar.day) %}
-            <div data-day="{{ bar.day }}" data-count="{{ bar.count }}" title="{{ tip }}" style="flex:1;height:{{ [bar.percent, 2]|max }}%;background:var(--accent, #2563eb);opacity:{{ '1' if bar.count else '.2' }};border-radius:2px 2px 0 0"></div>
-            {% endfor %}
-        </div>
-        <div class="clearfix text-muted" style="font-size:12px;margin-top:4px">
-            <span class="pull-left">{{ signups[0].day }}</span><span class="pull-right">{{ signups[-1].day }}</span>
-        </div>
-        {% else %}
-        <p class="text-muted text-center" style="padding:20px">{{ t('admin.dashboard.chart_empty') }}</p>
-        {% endif %}
-    </div>
-</div>
-<div class="row">
-    <div class="col-lg-4">
-        <div class="box" data-recent-signups>
+<div class="row row-stretch">
+    <div class="col-lg-8">
+        <div class="box" data-signup-chart>
             <div class="box-header with-border">
-                <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.recent_signups_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.recent_signups_desc') }}</p></div>
+                <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.chart_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.chart_subtitle') }}</p></div>
+            </div>
+            <div class="box-body">
+                {{ stat_bands([
+                    {'label': t('admin.dashboard.band_signups'), 'value': signups_total},
+                    {'label': t('ui.chart.this_week'), 'value': signups_week, 'trend': signups_week_trend},
+                    {'label': t('admin.dashboard.band_busiest'), 'value': signups_busiest},
+                    {'key': 'suspended_users', 'label': t('admin.dashboard.suspended_short'), 'value': data.suspended},
+                ]) }}
+                {{ line_chart('signups-chart', signups_chart, data.signups, 240) }}
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="box" data-status-strip>
+            <div class="box-header with-border">
+                <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.system_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.system_desc') }}</p></div>
             </div>
             <div class="box-body no-padding">
-                {% if recent_signups %}
-                <ul class="nav nav-stacked">
-                    {% for user in recent_signups %}
-                    <li><a href="/admin/users/{{ user.id }}">{{ user.name or user.email }} <span class="pull-right text-muted"><small>{{ user.created_at|date("%Y-%m-%d %H:%M", tz=tz) }}</small></span></a></li>
-                    {% endfor %}
+                <ul class="list-group no-margin">
+                    <li class="list-group-item">
+                        {{ t('admin.dashboard.status_maintenance') }}
+                        <span class="label pull-right label-{{ 'warning' if maintenance else 'success' }}" data-stat="maintenance" data-status-maintenance="{{ maintenance }}">{{ t('admin.dashboard.status_on') if maintenance else t('admin.dashboard.status_off') }}</span>
+                    </li>
+                    <li class="list-group-item">
+                        {{ t('admin.dashboard.status_signup') }}
+                        <span class="label pull-right label-{{ 'success' if signup_open else 'warning' }}" data-stat="signup" data-status-signup="{{ signup_open }}">{{ t('admin.dashboard.status_open') if signup_open else t('admin.dashboard.status_closed') }}</span>
+                    </li>
+                    <li class="list-group-item">
+                        {{ t('admin.dashboard.status_logs_label') }}
+                        {% if log_viewer %}<a href="/admin/logs" class="pull-right text-mono">{{ log_size|filesize }}</a>{% else %}<span class="pull-right text-mono">{{ log_size|filesize }}</span>{% endif %}
+                    </li>
+                    <li class="list-group-item">
+                        {{ t('admin.dashboard.status_version_label') }}
+                        <span class="pull-right text-mono">{{ version }}</span>
+                    </li>
                 </ul>
-                {% else %}
-                <p class="text-muted" style="padding:10px 15px;margin:0">{{ t('admin.dashboard.recent_signups_empty') }}</p>
-                {% endif %}
             </div>
         </div>
         <div class="box" data-top-teams>
             <div class="box-header with-border">
                 <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.top_teams_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.top_teams_subtitle') }}</p></div>
             </div>
-            <div class="box-body no-padding">
-                {% if top_teams %}
-                <ul class="nav nav-stacked">
-                    {% for team in top_teams %}
-                    <li><a href="/admin/teams/{{ team.id }}">{{ team.name }} <span class="pull-right badge bg-purple">{{ team.members }}</span></a></li>
+            <div class="box-body">
+                {% if data.top_teams %}
+                <ul class="bar-list">
+                    {% for team in data.top_teams %}
+                    <li style="--w: {{ team.percent }}%"><span><a href="/admin/teams/{{ team.id }}">{{ team.name }}</a></span><b>{{ team.members }}</b></li>
                     {% endfor %}
                 </ul>
                 {% else %}
-                <p class="text-muted" style="padding:10px 15px;margin:0">{{ t('admin.dashboard.top_teams_empty') }}</p>
+                <p class="text-muted">{{ t('admin.dashboard.top_teams_empty') }}</p>
                 {% endif %}
             </div>
         </div>
     </div>
-    <div class="col-lg-8">
-        <div class="box" data-recent-activity>
+</div>
+<div class="row row-stretch">
+    <div class="col-md-6">
+        <div class="box" data-recent-signups>
+            <div class="box-header with-border">
+                <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.recent_signups_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.recent_signups_desc') }}</p></div>
+                <div class="box-tools"><a href="/admin/users" class="btn btn-default btn-xs">{{ t('admin.dashboard.view_users') }}</a></div>
+            </div>
+            <div class="box-body">
+                {% if recent_signups %}
+                <ul class="products-list product-list-in-box">
+                    {% for user in recent_signups %}
+                    {% set display = user.name or user.email %}
+                    <li class="item">
+                        <div class="product-img"><span class="avatar bg-info">{{ display|initials }}</span></div>
+                        <div class="product-info">
+                            <a href="/admin/users/{{ user.id }}" class="product-title">
+                                {{ display }}
+                                <span class="pull-right text-muted text-mono"><small>{{ user.created_at|date("%Y-%m-%d %H:%M", tz=tz) }}</small></span>
+                            </a>
+                            <span class="product-description">{{ user.email }}</span>
+                        </div>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}
+                <p class="text-muted">{{ t('admin.dashboard.recent_signups_empty') }}</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="box{% if recent_activity|length >= activity_rows %} box-fill{% endif %}" data-recent-activity>
             <div class="box-header with-border">
                 <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.recent_activity_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.recent_activity_desc') }}</p></div>
                 <div class="box-tools"><a href="/admin/activity-logs" class="btn btn-default btn-xs">{{ t('admin.dashboard.recent_activity_all') }}</a></div>
             </div>
-            <div class="box-body no-padding">
-                {% if recent_activity %}{{ activity_table(recent_activity, tz, headings=false) }}{% else %}<p class="text-muted" style="padding:10px 15px;margin:0">{{ t('admin.dashboard.recent_activity_empty') }}</p>{% endif %}
+            <div class="box-body{% if recent_activity %} no-padding{% endif %}">
+                {% if recent_activity %}{{ activity_table(recent_activity, tz, headings=false) }}{% else %}<p class="text-muted">{{ t('admin.dashboard.recent_activity_empty') }}</p>{% endif %}
             </div>
         </div>
     </div>
