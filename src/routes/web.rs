@@ -5,10 +5,10 @@ use laravel::prelude::*;
 use crate::http::middleware::{feature, not_impersonating};
 
 use crate::http::handlers::{
-    auth, dashboard, data_exports, email_changes, impersonations, invitation_acceptances, invitation_declines,
-    invitation_links, invitation_resends, invitations, legal, locale, members, notification_bulk_reads,
-    notification_reads, notifications, onboarding, passkey_challenges, profile, received_invitations, team_activities,
-    teams, two_factor_challenges, two_factor_settings,
+    api_tokens, auth, dashboard, data_exports, email_changes, impersonations, invitation_acceptances,
+    invitation_declines, invitation_links, invitation_resends, invitations, legal, locale, members,
+    notification_bulk_reads, notification_reads, notifications, onboarding, passkey_challenges, profile,
+    received_invitations, team_activities, teams, two_factor_challenges, two_factor_settings,
 };
 
 pub fn routes(route: &mut Router) {
@@ -45,6 +45,13 @@ pub fn routes(route: &mut Router) {
         route.get("/teams/{team}/settings/general", teams::edit);
         route.patch("/teams/{team}", teams::update);
         route.delete("/teams/{team}", teams::destroy);
+        route.middleware(feature("api")).group(|route| {
+            route.get("/teams/{team}/settings/api", api_tokens::index);
+            route
+                .post("/teams/{team}/settings/api", api_tokens::store)
+                .middleware(not_impersonating("", "team.api.impersonating"));
+            route.delete("/teams/{team}/settings/api/{token}", api_tokens::destroy);
+        });
         route.get("/teams/{team}/settings/members", members::index);
         route.patch("/teams/{team}/members/{user}", members::update);
         route.delete("/teams/{team}/members/{user}", members::destroy);

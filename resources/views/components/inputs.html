@@ -1,0 +1,76 @@
+{# A calendar date (optionally with time) picker; daterange.js drives it. #}
+{% macro date_picker(id, name, value='', with_time=false, min='', max='', err='') %}
+<div class="datepicker" x-data='datePicker({{ value|tojson }}, {{ with_time|tojson }})' x-on:keydown.escape="close()" x-on:click.outside="close()" data-locale="{{ locale }}" data-min="{{ min }}" data-max="{{ max }}">
+    <input type="hidden" name="{{ name }}" value="{{ value }}" x-bind:value="value">
+    <div class="input-icon input-icon-right">
+        <input type="text" readonly id="{{ id }}" class="form-control datepicker-input" value="{{ value }}" x-bind:value="label()" placeholder="{{ t('ui.datepicker.choose') }}" x-on:click="toggle()" x-on:keydown.enter.prevent="toggle()" x-on:keydown.space.prevent="toggle()" aria-haspopup="dialog" x-bind:aria-expanded="open"{% if err %} aria-invalid="true" aria-describedby="{{ id }}-error"{% endif %}>
+        <i class="fa fa-calendar" x-show="!value"{% if value %} x-cloak{% endif %}></i>
+        <button type="button" class="daterange-clear" x-show="value" x-cloak x-on:click="clear()" aria-label="{{ t('ui.datepicker.clear') }}"><i class="fa fa-times"></i></button>
+    </div>
+    <div class="daterange-panel datepicker-panel" x-bind:class="up && 'is-up'" x-show="open" x-cloak role="dialog" aria-label="{{ t('ui.datepicker.choose') }}">
+        <div class="daterange-body">
+            <div class="daterange-nav datepicker-nav">
+                <span>
+                    <button type="button" class="btn btn-box-tool" x-on:click="shift(-12)" aria-label="{{ t('ui.daterange.prev_year') }}"><i class="fa fa-angle-double-left"></i></button>
+                    <button type="button" class="btn btn-box-tool" x-on:click="shift(-1)" aria-label="{{ t('ui.daterange.prev_month') }}"><i class="fa fa-angle-left"></i></button>
+                </span>
+                <span class="datepicker-jump">
+                    <select aria-label="{{ t('ui.datepicker.month') }}" x-on:change="setMonth($event.target.value)">
+                        <template x-for="month in monthNames()" x-bind:key="month.value">
+                            <option x-bind:value="month.value" x-text="month.label" x-bind:selected="month.value === view.getMonth()"></option>
+                        </template>
+                    </select>
+                    <select aria-label="{{ t('ui.datepicker.year') }}" x-on:change="setYear($event.target.value)">
+                        <template x-for="year in years()" x-bind:key="year">
+                            <option x-bind:value="year" x-text="year" x-bind:selected="year === view.getFullYear()"></option>
+                        </template>
+                    </select>
+                </span>
+                <span>
+                    <button type="button" class="btn btn-box-tool" x-on:click="shift(1)" aria-label="{{ t('ui.daterange.next_month') }}"><i class="fa fa-angle-right"></i></button>
+                    <button type="button" class="btn btn-box-tool" x-on:click="shift(12)" aria-label="{{ t('ui.daterange.next_year') }}"><i class="fa fa-angle-double-right"></i></button>
+                </span>
+            </div>
+            <table class="daterange-month" x-on:keydown="key($event)" role="grid">
+                <thead><tr><template x-for="(name, i) in weekdays" x-bind:key="i"><th x-text="name"></th></template></tr></thead>
+                <tbody>
+                    <template x-for="week in weeks()" x-bind:key="week[0].iso">
+                        <tr>
+                            <template x-for="day in week" x-bind:key="day.iso">
+                                <td x-bind:class="dayClass(day)">
+                                    <button type="button" x-text="day.n" x-on:click="pick(day.iso)" x-bind:disabled="disabled(day.iso)" x-bind:data-day="day.iso" x-bind:tabindex="!day.out && day.iso === focusOn ? 0 : -1" x-bind:aria-selected="day.iso === parts().date"></button>
+                                </td>
+                            </template>
+                        </tr>
+                    </template>
+                </tbody>
+            </table>
+            {% if with_time %}
+            <div class="datepicker-time">
+                <i class="fa fa-clock-o"></i>
+                <select class="datepicker-select" x-model="hour" x-on:change="setTime()" aria-label="{{ t('ui.datepicker.hour') }}">
+                    {% for h in range(24) %}<option value="{{ '%02d'|format(h) }}">{{ '%02d'|format(h) }}</option>{% endfor %}
+                </select>
+                <span>:</span>
+                <select class="datepicker-select" x-model="minute" x-on:change="setTime()" aria-label="{{ t('ui.datepicker.minute') }}">
+                    {% for m in range(0, 60, 5) %}<option value="{{ '%02d'|format(m) }}">{{ '%02d'|format(m) }}</option>{% endfor %}
+                </select>
+            </div>
+            {% endif %}
+        </div>
+        <div class="daterange-footer">
+            <button type="button" class="btn btn-link btn-xs datepicker-today" x-on:click="today()">{{ t('ui.datepicker.today') }}</button>
+            <button type="button" class="btn btn-default btn-xs" x-on:click="clear()">{{ t('ui.datepicker.clear') }}</button>
+            <button type="button" class="btn btn-primary btn-xs" x-on:click="close()">{{ t('ui.datepicker.done') }}</button>
+        </div>
+    </div>
+</div>
+{% endmacro %}
+
+{# A row's actions behind an ellipsis menu; the caller lists the items. #}
+{% macro row_menu(subject) %}
+<div class="dropdown">
+    <button type="button" class="btn btn-box-tool dropdown-toggle" data-toggle="dropdown" aria-label="{{ t('ui.list.actions') }}: {{ subject }}"><i class="fa fa-ellipsis-h"></i></button>
+    <ul class="dropdown-menu dropdown-menu-right">{{ caller() }}</ul>
+</div>
+{% endmacro %}

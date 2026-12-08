@@ -1,0 +1,189 @@
+//! `/teams/{team}/settings/api`: the team's API tokens (PRD M14-3, I15).
+//! Only the owner and members with manage_settings see them.
+
+use laravel::auth::Authenticated;
+use laravel::prelude::*;
+use laravel::time::civil::Date;
+use laravel::validation::{InvalidInput, ValidRequest};
+use serde::Serialize;
+
+use crate::models::{ApiToken, Team, User};
+use crate::services::settings::Settings;
+use crate::services::team::{self, Permissions};
+use crate::services::{activity, api_tokens, entitlements};
+use crate::support::{paging, timezones};
+
+const RAW_TOKEN: &str = "api_token";
+
+#[laravel::query]
+#[derive(Serialize)]
+pub struct Filters {
+    status: Option<String>,
+    per_page: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct Row {
+    #[serde(flatten)]
+    token: ApiToken,
+    expired: bool,
+}
+
+/// The team, when the member may manage its tokens and the team may use
+/// the API.
+async fn managed_team(user: &User, team_id: u64) -> laravel::Result<Team> {
+    let Some((team, role)) = team::membership(user, team_id).await? else {
+        laravel::abort!(403);
+    };
+    if !Permissions::of(&role).manage_settings || !entitlements::team_allows(&team, "api").await? {
+        laravel::abort!(403);
+    }
+    Ok(team)
+}
+
+async fn zone(user: &User) -> laravel::Result<String> {
+    let app_zone = Settings::load().await?.string("app.display_timezone");
+    Ok(timezones::display_zone(&user.timezone, &app_zone))
+}
+
+pub async fn index(
+    Authenticated(user): Authenticated<User>,
+    Params(team_id): Params<u64>,
+    Query(mut filters): Query<Filters>,
+    session: Session,
+) -> laravel::Result<Response> {
+    let team = managed_team(&user, team_id).await?;
+    filters.status = filters
+        .status
+        .filter(|status| matches!(status.as_str(), "active" | "expired" | "revoked"));
+    let now = laravel::now().timestamp();
+    let status = match filters.status.as_deref() {
+        Some("revoked") => Some(ApiToken::revoked_at.is_not_null()),
+        Some("expired") => {
+            Some(ApiToken::revoked_at.is_null() & ApiToken::expires_at.is_not_null() & ApiToken::expires_at.le(now))
+        }
+        Some("active") => {
+            Some(ApiToken::revoked_at.is_null() & (ApiToken::expires_at.is_null() | ApiToken::expires_at.gt(now)))
+        }
+        _ => None,
+    };
+    let total = ApiToken::query().filter(ApiToken::team_id.eq(team.id)).count().await?;
+    let tokens = ApiToken::query()
+        .filter(ApiToken::team_id.eq(team.id))
+        .filter(status)
+        .order_by(ApiToken::id.desc())
+        .paginate(paging::per_page(filters.per_page))
+        .await?
+        .appends(&filters);
+    let pager = paging::pager(&tokens);
+    let rows: Vec<Row> = tokens
+        .items()
+        .iter()
+        .cloned()
+        .map(|token| Row {
+            expired: token.revoked_at.is_none() && token.expires_at.is_some_and(|at| at < now),
+            token,
+        })
+        .collect();
+    let tz = zone(&user).await?;
+    let tomorrow = now.in_tz(&tz)?.date().tomorrow()?.to_string();
+    Ok(view(
+        "teams.api",
+        data! {
+            team,
+            rows,
+            pager,
+            total,
+            status => filters.status.clone().unwrap_or_default(),
+            per_page => paging::per_page(filters.per_page),
+            raw_token => session.get::<String>(RAW_TOKEN),
+            tz,
+            tomorrow,
+        },
+    )
+    .into_response())
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewToken {
+    #[validate(required, max_length(100))]
+    name: String,
+    #[validate(max_length(32))]
+    expires_at: Option<String>,
+}
+
+pub async fn store(
+    Authenticated(user): Authenticated<User>,
+    Params(team_id): Params<u64>,
+    input: ValidRequest<NewToken>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
+    let team = managed_team(&user, team_id).await?;
+    let page = format!("/teams/{}/settings/api", team.id);
+    let session = request.session()?;
+    let zone = zone(&user).await?;
+    let invalid = |key: &str| -> laravel::Error {
+        let mut errors = InvalidInput::new();
+        errors.add("expires_at", key.to_string());
+        errors.into()
+    };
+    let expires_at = match form.expires_at.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+        None => None,
+        Some(value) => {
+            // A day in the display timezone (its start).
+            let start = value.parse::<Date>().ok().and_then(|day| day.in_tz(&zone).ok());
+            let Some(start) = start else {
+                return Err(invalid("team.settings.api.expires_invalid"));
+            };
+            let start = laravel::time::Timestamp::from(start);
+            if start <= laravel::now().timestamp() {
+                return Err(invalid("team.settings.api.expires_past"));
+            }
+            Some(start)
+        }
+    };
+    match api_tokens::create(&user, &team, form.name.trim(), expires_at).await? {
+        Ok((raw, token)) => {
+            let entry = activity::Entry {
+                action: "api_token.created",
+                subject_type: "api_token",
+                subject_id: token.id,
+                team_id: Some(team.id),
+                properties: Some(serde_json::json!({ "name": token.name })),
+            };
+            activity::log(&request, user.id, entry).await;
+            session.flash(RAW_TOKEN, raw);
+            session.flash("flash.success", "team.api.created");
+        }
+        Err(error) => {
+            return Err(invalid(&error.to_string()));
+        }
+    }
+    Ok(Redirect::to(page))
+}
+
+pub async fn destroy(
+    Authenticated(user): Authenticated<User>,
+    Params((team_id, token_id)): Params<(u64, u64)>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let team = managed_team(&user, team_id).await?;
+    let session = request.session()?;
+    let page = format!("/teams/{}/settings/api", team.id);
+    let Some(token) = ApiToken::first_where(ApiToken::team_id.eq(team.id) & ApiToken::id.eq(token_id)).await? else {
+        session.flash("flash.error", "team.api.not_found");
+        return Ok(crate::support::htmx::location(&request, &page));
+    };
+    api_tokens::revoke(&token).await?;
+    let entry = activity::Entry {
+        action: "api_token.revoked",
+        subject_type: "api_token",
+        subject_id: token.id,
+        team_id: Some(team.id),
+        properties: Some(serde_json::json!({ "name": token.name })),
+    };
+    activity::log(&request, user.id, entry).await;
+    session.flash("flash.success", "team.api.revoked");
+    Ok(crate::support::htmx::location(&request, &page))
+}

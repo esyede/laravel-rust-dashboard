@@ -1,0 +1,64 @@
+use laravel::http::{Next, middleware};
+use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
+use serde_json::{Value, json};
+
+use crate::http::middleware::resolve_locale;
+use crate::models::{ApiToken, Team, User};
+use crate::services::auth::hash_token;
+use crate::services::team::{self, Permissions};
+use crate::services::{api_tokens, entitlements};
+use crate::support::lang;
+
+/// The caller of a `/api/v1` request, set by `authenticate_token`.
+#[derive(Clone)]
+pub struct ApiCaller {
+    pub token: ApiToken,
+    pub user: User,
+    pub team: Team,
+}
+
+/// The API's error envelope with a translated message (§4.7).
+pub async fn api_error(request: &Request, status: u16, code: &str, details: Option<Value>) -> Response {
+    let locale = resolve_locale(request).await;
+    let mut body = json!({ "message": lang::get(&locale, &format!("api.errors.{code}")), "code": code });
+    if let Some(details) = details {
+        body["details"] = details;
+    }
+    let mut response = Json(json!({ "error": body })).into_response();
+    *response.status_mut() = laravel::http::StatusCode::from_u16(status).unwrap_or_default();
+    response
+}
+
+/// Guards the public API with a Bearer token (D13, I15): no session, 60
+/// requests a minute per token, 401 for a missing, revoked or expired
+/// token, 403 when the token's team may no longer use the API.
+#[middleware]
+pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Result<Response> {
+    let raw = request.bearer_token().unwrap_or_default().trim().to_string();
+    let limit = Limit::per_minute(60);
+    if rate_limit::attempt(&format!("api:token:{}", hash_token(&raw)), limit)
+        .await?
+        .is_err()
+    {
+        return Ok(api_error(&request, 429, "rate_limited", None).await);
+    }
+    let Some((token, user)) = api_tokens::authenticate(&raw).await? else {
+        return Ok(api_error(&request, 401, "unauthorized", None).await);
+    };
+    let team = match Team::find(token.team_id).await? {
+        Some(team) if entitlements::team_allows(&team, "api").await? => team,
+        _ => return Ok(api_error(&request, 403, "not_entitled", None).await),
+    };
+    // The creator must still hold manage_settings, the right tokens are
+    // minted under: a membership changed outside the team screens would
+    // otherwise leave the token alive.
+    let role = team::role_in(&team, user.id).await?;
+    if !role.is_some_and(|role| Permissions::of(&role).manage_settings) {
+        team::revoke_api_tokens(user.id, team.id).await?;
+        return Ok(api_error(&request, 401, "unauthorized", None).await);
+    }
+    api_tokens::touch(&token).await;
+    request.extensions_mut().insert(ApiCaller { token, user, team });
+    Ok(next.run(request).await)
+}

@@ -1,0 +1,111 @@
+{% extends "layouts.app" %}
+{% from "components.lists" import filter_bar, filter_select, pager as list_pager, empty_state %}
+{% from "components.inputs" import date_picker, row_menu %}
+{% block title %}{{ t('team.settings.api.title') }} · {{ app_name }}{% endblock %}
+{% block heading %}{{ t('team.settings.api.title') }} <small>{{ t('team.settings.api.subtitle') }}</small>
+<button type="button" class="btn btn-primary btn-sm pull-right" data-toggle="modal" data-target="#token-modal"><i class="fa fa-plus"></i> {{ t('team.settings.api.create') }}</button>{% endblock %}
+{% block content %}
+{% if raw_token %}
+<div class="alert alert-warning" x-data="{ copied: false }">
+    <h4>{{ t('team.settings.api.raw_title') }}</h4>
+    <p>{{ t('team.settings.api.raw_warning') }}</p>
+    <div class="input-group">
+        <input type="text" class="form-control text-mono" readonly value="{{ raw_token }}" data-api-token x-ref="token" x-on:focus="$el.select()">
+        <span class="input-group-btn">
+            <button type="button" class="btn btn-warning" x-on:click="navigator.clipboard.writeText($refs.token.value).then(() => copied = true)">
+                <i class="fa fa-copy"></i>
+                <span x-show="!copied">{{ t('team.settings.api.raw_copy') }}</span>
+                <span x-show="copied" x-cloak>{{ t('team.settings.api.raw_copied') }}</span>
+            </button>
+        </span>
+    </div>
+</div>
+{% endif %}
+<div class="box">
+    {% if total > 0 %}
+    <div class="box-header with-border">
+        {% call filter_bar('/teams/' ~ team.id ~ '/settings/api', status != '', per_page) %}
+            {{ filter_select('status', t('team.settings.api.status'), [
+                ['', t('team.settings.api.status_any')],
+                ['active', t('team.settings.api.status_active')],
+                ['expired', t('team.settings.api.status_expired')],
+                ['revoked', t('team.settings.api.status_revoked')],
+            ], status) }}
+        {% endcall %}
+    </div>
+    {% endif %}
+    <div class="box-body no-padding">
+        {% if total == 0 %}
+        {{ empty_state('key', t('team.settings.api.empty')) }}
+        {% elif not rows %}
+        {{ empty_state('search', t('team.settings.api.no_results')) }}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>{{ t('team.settings.api.name') }}</th>
+                        <th class="hidden-xs">{{ t('team.settings.api.created') }}</th>
+                        <th class="hidden-xs">{{ t('team.settings.api.last_used') }}</th>
+                        <th>{{ t('team.settings.api.expires') }}</th>
+                        <th>{{ t('team.settings.api.status') }}</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for token in rows %}
+                    <tr data-token="{{ token.id }}">
+                        <td><strong>{{ token.name }}</strong></td>
+                        <td class="hidden-xs text-muted text-mono">{{ token.created_at|date('%Y-%m-%d %H:%M', tz=tz) }}</td>
+                        <td class="hidden-xs text-muted text-mono">{% if token.last_used_at %}{{ token.last_used_at|date('%Y-%m-%d %H:%M', tz=tz) }}{% else %}{{ t('team.settings.api.never') }}{% endif %}</td>
+                        <td class="text-muted text-mono">{% if token.expires_at %}{{ token.expires_at|date('%Y-%m-%d', tz=tz) }}{% else %}{{ t('team.settings.api.never') }}{% endif %}</td>
+                        <td>
+                            {% if token.revoked_at %}<span class="label label-danger">{{ t('team.settings.api.status_revoked') }}</span>
+                            {% elif token.expired %}<span class="label label-warning">{{ t('team.settings.api.status_expired') }}</span>
+                            {% else %}<span class="label label-success">{{ t('team.settings.api.status_active') }}</span>{% endif %}
+                        </td>
+                        <td class="text-right">
+                            {% if not token.revoked_at %}
+                            {% call row_menu(token.name) %}
+                            <li><a href="#" class="text-danger" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'DELETE', 'url': '/teams/' ~ team.id ~ '/settings/api/' ~ token.id, 'title': t('team.settings.api.revoke_title'), 'body': t('team.settings.api.revoke_desc'), 'label': t('team.settings.api.revoke_action')}|tojson }})'><i class="fa fa-ban"></i> {{ t('team.settings.api.revoke') }}</a></li>
+                            {% endcall %}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager) }}</div>
+</div>
+<div class="modal" id="token-modal" tabindex="-1" aria-hidden="true" aria-labelledby="token-modal-title"{% if error('name') or error('expires_at') %} x-data x-init="$nextTick(() => AdminLTE.openModal($el))"{% endif %}>
+    <div class="modal-dialog">
+        <form class="modal-content" method="post" action="/teams/{{ team.id }}/settings/api" hx-disabled-elt="find button[type=submit]" novalidate>
+            {{ csrf_field() }}
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                <h4 class="modal-title" id="token-modal-title">{{ t('team.settings.api.create_title') }}<small class="modal-subtitle">{{ t('team.settings.api.create_desc') }}</small></h4>
+            </div>
+            <div class="modal-body">
+                <div class="form-group{% if error('name') %} has-error{% endif %}">
+                    <label for="token-name">{{ t('team.settings.api.name_label') }}</label>
+                    <input type="text" id="token-name" name="name" class="form-control" maxlength="100" required autofocus value="{{ old('name', '') }}" placeholder="{{ t('team.settings.api.name_placeholder') }}">
+                    {% if error('name') %}<p class="help-block">{{ t(error('name'), max=100) }}</p>{% endif %}
+                </div>
+                <div class="form-group{% if error('expires_at') %} has-error{% endif %}">
+                    <label for="token-expires">{{ t('team.settings.api.expires_label') }}</label>
+                    {{ date_picker('token-expires', 'expires_at', old('expires_at', ''), false, tomorrow, '', error('expires_at')) }}
+                    {% if error('expires_at') %}<p class="help-block" id="token-expires-error">{{ t(error('expires_at')) }}</p>{% endif %}
+                    <p class="help-block">{{ t('team.settings.api.expires_hint', zone=tz) }}</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('team.settings.api.cancel') }}</button>
+                <button type="submit" class="btn btn-primary"><i class="fa fa-key"></i> {{ t('team.settings.api.submit') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

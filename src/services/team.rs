@@ -242,7 +242,7 @@ async fn drop_membership(team: &Team, member: &User) -> laravel::Result<()> {
     Ok(())
 }
 
-async fn revoke_api_tokens(user_id: u64, team_id: u64) -> laravel::Result<()> {
+pub async fn revoke_api_tokens(user_id: u64, team_id: u64) -> laravel::Result<()> {
     update!(ApiToken::query().filter(
         ApiToken::user_id.eq(user_id) & ApiToken::team_id.eq(team_id) & ApiToken::revoked_at.is_null()
     ) {

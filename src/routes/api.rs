@@ -1,8 +1,16 @@
 use laravel::prelude::*;
-use serde_json::json;
 
+use crate::http::handlers::api::{me, team_members, teams};
+use crate::http::middleware::{authenticate_token, feature};
+
+/// The public REST API (§6, §4.7, D13); the api feature closes every
+/// endpoint before a token is looked at.
 pub fn routes(route: &mut Router) {
-    route.get("/version", async || Json(json!({ "laravel": laravel::VERSION })));
+    route.middleware((feature("api"), authenticate_token)).group(|route| {
+        route.get("/v1/me", me::show);
+        route.get("/v1/teams/{team}", teams::show);
+        route.get("/v1/teams/{team}/members", team_members::index);
+    });
 
     route.fallback(async || laravel::abort(404));
 }
