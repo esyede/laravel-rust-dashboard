@@ -6,97 +6,111 @@
 {% block heading %}{{ t('settings.profile.title') }} <small>{{ t('settings.profile.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="row">
-    <div class="col-md-7">
-        <div class="box" data-profile>
-            <div class="box-header with-border">
-                <h3 class="box-title">{{ t('settings.profile.details_title') }}</h3>
-                <p class="text-muted" style="margin:4px 0 0">{{ t('settings.profile.details_help') }}</p>
-            </div>
-            <form method="post" action="/settings/profile" novalidate>
-                {{ csrf_field() }}
-                <input type="hidden" name="_method" value="PATCH">
+    <div class="col-md-8">
+        <form method="post" action="/settings/profile" novalidate>
+            {{ csrf_field() }}
+            <input type="hidden" name="_method" value="PATCH">
+            <div class="box" data-profile>
+                <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('settings.profile.details_title') }}</h3><p class="box-subtitle">{{ t('settings.profile.details_help') }}</p></div></div>
                 <div class="box-body">
-                    <div class="form-group{% if error('name') %} has-error{% endif %}">
-                        <label for="name">{{ t('settings.profile.name') }}</label>
-                        <input id="name" name="name" class="form-control" maxlength="255" value="{{ old('name', name) }}" required>
-                        {% if error('name') %}<p class="help-block">{{ t(error('name')) }}</p>{% endif %}
+                    <div class="row">
+                        <div class="col-sm-7">
+                            <div class="form-group{% if error('name') %} has-error{% endif %}">
+                                <label class="control-label" for="name">{{ t('settings.profile.name') }}</label>
+                                <input id="name" name="name" class="form-control" maxlength="255" value="{{ old('name', name) }}" required>
+                                {% if error('name') %}<p class="help-block">{{ t(error('name')) }}</p>{% endif %}
+                            </div>
+                        </div>
+                        <div class="col-sm-5">
+                            <div class="form-group">
+                                <label class="control-label" for="locale">{{ t('settings.profile.locale') }}</label>
+                                <select id="locale" name="locale" class="form-control">
+                                    <option value="en"{% if user_locale == 'en' %} selected{% endif %}>English</option>
+                                    <option value="id"{% if user_locale == 'id' %} selected{% endif %}>Bahasa Indonesia</option>
+                                </select>
+                            </div>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label for="locale">{{ t('settings.profile.locale') }}</label>
-                        <select id="locale" name="locale" class="form-control">
-                            <option value="en"{% if user_locale == 'en' %} selected{% endif %}>English</option>
-                            <option value="id"{% if user_locale == 'id' %} selected{% endif %}>Bahasa Indonesia</option>
-                        </select>
-                    </div>
-                    <div class="form-group{% if error('timezone') %} has-error{% endif %}">
-                        <label for="timezone">{{ t('settings.profile.timezone') }}</label>
-                        <select id="timezone" name="timezone" class="form-control">
-                            <option value="">{{ t('settings.profile.timezone_follow', zone=app_zone) }}</option>
-                            {% for zone in timezones %}<option value="{{ zone }}"{% if zone == timezone %} selected{% endif %}>{{ zone }}</option>{% endfor %}
-                        </select>
-                        <p class="help-block">{% if error('timezone') %}{{ t(error('timezone')) }}{% else %}{{ t('settings.profile.timezone_help') }}{% endif %}</p>
+                    <div class="row">
+                        <div class="col-sm-7">
+                            <div class="form-group{% if error('timezone') %} has-error{% endif %}">
+                                <label class="control-label" for="timezone">{{ t('settings.profile.timezone') }}</label>
+                                <select id="timezone" name="timezone" class="form-control">
+                                    <option value="">{{ t('settings.profile.timezone_follow', zone=app_zone) }}</option>
+                                    {% for zone in timezones %}<option value="{{ zone }}"{% if zone == timezone %} selected{% endif %}>{{ zone }}</option>{% endfor %}
+                                </select>
+                                <p class="help-block">{% if error('timezone') %}{{ t(error('timezone')) }}{% else %}{{ t('settings.profile.timezone_help') }}{% endif %}</p>
+                            </div>
+                        </div>
                     </div>
                 </div>
-                <div class="box-footer"><button type="submit" class="btn btn-primary">{{ t('settings.profile.save') }}</button></div>
-            </form>
-        </div>
-    </div>
-    {% if features.email_change %}
-    <div class="col-md-5">
-        <div class="box" data-email-change>
-            <div class="box-header with-border">
-                <h3 class="box-title">{{ t('settings.profile.email_title') }}</h3>
-                <p class="text-muted" style="margin:4px 0 0">{{ t('settings.profile.email_body') }}</p>
+                <div class="box-footer form-actions"><button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('settings.profile.save') }}</button></div>
             </div>
-            <form method="post" action="/settings/email" novalidate>
-                {{ csrf_field() }}
+        </form>
+        {% if features.email_change %}
+        <form method="post" action="/settings/email" novalidate>
+            {{ csrf_field() }}
+            <div class="box" data-email-change>
+                <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('settings.profile.email_title') }}</h3><p class="box-subtitle">{{ t('settings.profile.email_body') }}</p></div></div>
                 <div class="box-body">
-                    <p><span class="text-muted">{{ t('settings.profile.current_email') }}</span> <strong>{{ email }}</strong></p>
+                    <div class="form-group">
+                        <label class="control-label" for="current-email">{{ t('settings.profile.current_email') }}</label>
+                        <p class="form-control-static" id="current-email"><strong>{{ email }}</strong></p>
+                    </div>
                     <div class="form-group{% if error('email') %} has-error{% endif %}">
-                        <label for="new-email">{{ t('settings.profile.email_label') }}</label>
-                        <input type="email" id="new-email" name="email" class="form-control" value="{{ old('email', '') }}" required>
+                        <label class="control-label" for="email">{{ t('settings.profile.email_label') }}</label>
+                        <input type="email" id="email" name="email" class="form-control" maxlength="255" value="{{ old('email', '') }}" required>
                         {% if error('email') %}<p class="help-block">{{ t(error('email')) }}</p>{% endif %}
                     </div>
                     {% if two_factor %}
                     <div class="form-group">
-                        <label for="email-code">{{ t('settings.two_factor.disable_label') }}</label>
+                        <label class="control-label" for="email-code">{{ t('settings.two_factor.disable_label') }}</label>
                         <input id="email-code" name="code" class="form-control" autocomplete="one-time-code" inputmode="numeric" required>
                     </div>
                     {% endif %}
                 </div>
-                <div class="box-footer"><button type="submit" class="btn btn-default">{{ t('settings.profile.email_submit') }}</button></div>
-            </form>
-        </div>
-    </div>
-    {% endif %}
-    {% if features.data_export or features.account_deletion %}
-    <div class="col-md-5">
-        <div class="box" data-privacy>
-            <div class="box-header with-border">
-                <h3 class="box-title">{{ t('settings.profile.data_title') }}</h3>
-                <p class="text-muted" style="margin:4px 0 0">{{ t('settings.profile.data_body') }}</p>
+                <div class="box-footer form-actions"><button type="submit" class="btn btn-primary"><i class="fa fa-envelope"></i> {{ t('settings.profile.email_submit') }}</button></div>
             </div>
-            <div class="box-body">
-                {% if features.data_export %}
-                <a href="/settings/export" class="btn btn-default" hx-boost="false"><i class="fa fa-download"></i> {{ t('settings.profile.export') }}</a>
-                {% endif %}
-                {% if features.account_deletion %}
-                <hr>
-                <h4>{{ t('settings.profile.delete_title') }}</h4>
-                <p class="text-muted">{{ t('settings.profile.delete_body') }}</p>
-                <form method="post" action="/settings/profile" hx-boost="false" data-delete-account>
+        </form>
+        {% endif %}
+    </div>
+    <div class="col-md-4">
+        {% if features.data_export %}
+        <div class="box" data-privacy>
+            <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('settings.profile.export_title') }}</h3><p class="box-subtitle">{{ t('settings.profile.data_body') }}</p></div></div>
+            <div class="box-body"><a href="/settings/export" class="btn btn-default btn-sm" hx-boost="false" download><i class="fa fa-download"></i> {{ t('settings.profile.export') }}</a></div>
+        </div>
+        {% endif %}
+        {% if features.account_deletion %}
+        <div class="box box-danger" data-delete-account>
+            <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('settings.profile.delete_title') }}</h3><p class="box-subtitle">{{ t('settings.profile.delete_body') }}</p></div></div>
+            <div class="box-body"><button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#delete-account-modal"><i class="fa fa-trash"></i> {{ t('settings.profile.delete_action') }}</button></div>
+        </div>
+        <div class="modal modal-danger" id="delete-account-modal" tabindex="-1" aria-hidden="true" aria-labelledby="delete-account-title" x-data="{ confirm: '' }">
+            <div class="modal-dialog modal-sm">
+                <form class="modal-content" method="post" action="/settings/profile" hx-boost="false">
                     {{ csrf_field() }}
                     <input type="hidden" name="_method" value="DELETE">
-                    <div class="form-group">
-                        <label for="confirm">{{ t('settings.profile.delete_confirm_label') }}</label>
-                        <input id="confirm" name="confirm" class="form-control" autocomplete="off" placeholder="DELETE">
+                    <div class="modal-header">
+                        <span class="modal-icon"><i class="fa fa-trash"></i></span>
+                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                        <h4 class="modal-title" id="delete-account-title">{{ t('settings.profile.delete_dialog_title') }}</h4>
                     </div>
-                    <button type="submit" class="btn btn-danger">{{ t('settings.profile.delete_submit') }}</button>
+                    <div class="modal-body">
+                        <p>{{ t('settings.profile.delete_dialog_body') }}</p>
+                        <div class="form-group">
+                            <label class="control-label" for="delete-confirm">{{ t('settings.profile.delete_confirm_label') }}</label>
+                            <input type="text" id="delete-confirm" name="confirm" class="form-control text-mono" autocomplete="off" x-model="confirm">
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('settings.profile.cancel') }}</button>
+                        <button type="submit" class="btn btn-danger" x-bind:disabled="confirm !== 'DELETE'" disabled><i class="fa fa-trash"></i> {{ t('settings.profile.delete_submit') }}</button>
+                    </div>
                 </form>
-                {% endif %}
             </div>
         </div>
+        {% endif %}
     </div>
-    {% endif %}
 </div>
 {% endblock %}

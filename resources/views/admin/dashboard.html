@@ -65,8 +65,7 @@
 </div>
 <div class="box" data-signup-chart>
     <div class="box-header with-border">
-        <h3 class="box-title">{{ t('admin.dashboard.chart_title') }}</h3>
-        <p class="text-muted" style="margin:4px 0 0">{{ t('admin.dashboard.chart_subtitle') }}</p>
+        <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.chart_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.chart_subtitle') }}</p></div>
     </div>
     <div class="box-body">
         {% if new_users > 0 %}
@@ -88,8 +87,7 @@
     <div class="col-lg-4">
         <div class="box" data-recent-signups>
             <div class="box-header with-border">
-                <h3 class="box-title">{{ t('admin.dashboard.recent_signups_title') }}</h3>
-                <p class="text-muted" style="margin:4px 0 0">{{ t('admin.dashboard.recent_signups_desc') }}</p>
+                <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.recent_signups_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.recent_signups_desc') }}</p></div>
             </div>
             <div class="box-body no-padding">
                 {% if recent_signups %}
@@ -105,8 +103,7 @@
         </div>
         <div class="box" data-top-teams>
             <div class="box-header with-border">
-                <h3 class="box-title">{{ t('admin.dashboard.top_teams_title') }}</h3>
-                <p class="text-muted" style="margin:4px 0 0">{{ t('admin.dashboard.top_teams_subtitle') }}</p>
+                <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.top_teams_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.top_teams_subtitle') }}</p></div>
             </div>
             <div class="box-body no-padding">
                 {% if top_teams %}
@@ -124,9 +121,8 @@
     <div class="col-lg-8">
         <div class="box" data-recent-activity>
             <div class="box-header with-border">
-                <h3 class="box-title">{{ t('admin.dashboard.recent_activity_title') }}</h3>
-                <p class="text-muted" style="margin:4px 0 0">{{ t('admin.dashboard.recent_activity_desc') }}</p>
-                <div class="box-tools"><a href="/admin/activity-logs" class="btn btn-box-tool">{{ t('admin.dashboard.recent_activity_all') }}</a></div>
+                <div class="box-heading"><h3 class="box-title">{{ t('admin.dashboard.recent_activity_title') }}</h3><p class="box-subtitle">{{ t('admin.dashboard.recent_activity_desc') }}</p></div>
+                <div class="box-tools"><a href="/admin/activity-logs" class="btn btn-default btn-xs">{{ t('admin.dashboard.recent_activity_all') }}</a></div>
             </div>
             <div class="box-body no-padding">
                 {% if recent_activity %}{{ activity_table(recent_activity, tz, headings=false) }}{% else %}<p class="text-muted" style="padding:10px 15px;margin:0">{{ t('admin.dashboard.recent_activity_empty') }}</p>{% endif %}

@@ -6,8 +6,7 @@
     {% if form.id %}<input type="hidden" name="_method" value="PATCH">{% endif %}
     <div class="box">
         <div class="box-header with-border">
-            <h3 class="box-title">{{ t('news.admin.form_title') }}</h3>
-            <p class="text-muted" style="margin:4px 0 0">{{ t('news.admin.form_subtitle') }}</p>
+            <div class="box-heading"><h3 class="box-title">{{ t('news.admin.form_title') }}</h3><p class="box-subtitle">{{ t('news.admin.form_subtitle') }}</p></div>
         </div>
         <div class="box-body">
             <div class="form-group{% if errors.title %} has-error{% endif %}" x-on:input="$event.target.id === 'title' && $dispatch('news-title', $event.target.value)">

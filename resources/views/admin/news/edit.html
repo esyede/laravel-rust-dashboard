@@ -13,8 +13,7 @@
             x-on:news-title.window="title = $event.detail" x-on:rich-change.window="body = $event.detail">
             <div class="box">
                 <div class="box-header with-border">
-                    <h3 class="box-title">{{ t('news.admin.preview') }}</h3>
-                    <p class="text-muted" style="margin:4px 0 0">{{ t('news.admin.preview_desc') }}</p>
+                    <div class="box-heading"><h3 class="box-title">{{ t('news.admin.preview') }}</h3><p class="box-subtitle">{{ t('news.admin.preview_desc') }}</p></div>
                 </div>
                 <div class="box-body">
                     <article class="news-article news-article-preview">

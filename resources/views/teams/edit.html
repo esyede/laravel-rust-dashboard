@@ -5,40 +5,36 @@
 {% block heading %}{{ t('team.settings.general.title') }} <small>{{ t('team.settings.general.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="row">
-    <div class="col-md-6">
-        <div class="box">
-            <form method="post" action="/teams/{{ team.id }}" novalidate>
-                {{ csrf_field() }}
-                <input type="hidden" name="_method" value="PATCH">
+    <div class="col-md-8">
+        <form method="post" action="/teams/{{ team.id }}" novalidate>
+            {{ csrf_field() }}
+            <input type="hidden" name="_method" value="PATCH">
+            <div class="box">
+                <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('team.settings.general.name') }}</h3><p class="box-subtitle">{{ t('team.settings.general.name_help') }}</p></div></div>
                 <div class="box-body">
                     <div class="form-group{% if error('name') %} has-error{% endif %}">
-                        <label for="name">{{ t('team.settings.general.name') }}</label>
+                        <label class="control-label" for="name">{{ t('team.settings.general.name') }}</label>
                         <input id="name" name="name" class="form-control" maxlength="100" value="{{ old('name', team.name) }}" required{% if not permissions.manage_settings %} disabled{% endif %}>
-                        <p class="help-block">{% if error('name') %}{{ t(error('name')) }}{% else %}{{ t('team.settings.general.name_help') }}{% endif %}</p>
+                        {% if error('name') %}<p class="help-block">{{ t(error('name')) }}</p>{% endif %}
                     </div>
                 </div>
                 {% if permissions.manage_settings %}
-                <div class="box-footer">
-                    <button type="submit" class="btn btn-primary">{{ t('team.settings.general.save') }}</button>
-                </div>
+                <div class="box-footer form-actions"><button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('team.settings.general.save') }}</button></div>
                 {% endif %}
-            </form>
-        </div>
-    </div>
-    {% if is_owner %}
-    <div class="col-md-6">
+            </div>
+        </form>
+        {% if is_owner %}
         <div class="box box-danger" data-delete-team>
-            <div class="box-header with-border"><h3 class="box-title">{{ t('team.settings.general.delete_title') }}</h3></div>
-            <div class="box-body"><p class="text-muted">{{ t('team.settings.general.delete_body') }}</p></div>
-            <div class="box-footer">
-                <form method="post" action="/teams/{{ team.id }}" hx-boost="false" data-confirm="{{ t('team.settings.general.delete_confirm') }}">
+            <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('team.settings.general.delete_title') }}</h3><p class="box-subtitle">{{ t('team.settings.general.delete_body') }}</p></div></div>
+            <div class="box-body">
+                <form method="post" action="/teams/{{ team.id }}" hx-boost="false" data-confirm="{{ t('team.settings.general.delete_confirm') }}" data-confirm-title="{{ t('team.settings.general.delete_title') }}" data-confirm-label="{{ t('team.settings.general.delete_title') }}">
                     {{ csrf_field() }}
                     <input type="hidden" name="_method" value="DELETE">
-                    <button type="submit" class="btn btn-danger">{{ t('team.settings.general.delete_title') }}</button>
+                    <button type="submit" class="btn btn-danger btn-sm"><i class="fa fa-trash"></i> {{ t('team.settings.general.delete_title') }}</button>
                 </form>
             </div>
         </div>
+        {% endif %}
     </div>
-    {% endif %}
 </div>
 {% endblock %}

@@ -10,8 +10,7 @@
     <div class="col-md-8">
         <div class="box">
             <div class="box-header with-border">
-                <h3 class="box-title">{{ t('devices.list_title') }}</h3>
-                <p class="text-muted" style="margin:4px 0 0">{{ tc('devices.count', rows|length, count=rows|length) }}</p>
+                <div class="box-heading"><h3 class="box-title">{{ t('devices.list_title') }}</h3><p class="box-subtitle">{{ tc('devices.count', rows|length, count=rows|length) }}</p></div>
             </div>
             <div class="box-body no-padding">{{ device_list(rows, '/settings/devices/') }}</div>
         </div>

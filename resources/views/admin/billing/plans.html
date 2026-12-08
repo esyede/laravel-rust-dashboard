@@ -66,8 +66,7 @@
     <div class="col-lg-4">
         <div class="box">
             <div class="box-header with-border">
-                <h3 class="box-title">{{ t('billing.admin.rules_title') }}</h3>
-                <p class="text-muted" style="margin:4px 0 0">{{ t('billing.admin.rules_moved') }}</p>
+                <div class="box-heading"><h3 class="box-title">{{ t('billing.admin.rules_title') }}</h3><p class="box-subtitle">{{ t('billing.admin.rules_moved') }}</p></div>
             </div>
             <div class="box-body">
                 <a href="/admin/features/billing/settings" class="btn btn-default btn-sm" hx-get="/admin/features/billing/settings" hx-target="#feature-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#feature-modal')"><i class="fa fa-sliders"></i> {{ t('billing.admin.rules_open') }}</a>
@@ -75,8 +74,7 @@
         </div>
         <div class="box">
             <div class="box-header with-border">
-                <h3 class="box-title">{{ t('billing.admin.gateway_title') }}</h3>
-                <p class="text-muted" style="margin:4px 0 0">{{ t('billing.admin.gateway_desc') }}</p>
+                <div class="box-heading"><h3 class="box-title">{{ t('billing.admin.gateway_title') }}</h3><p class="box-subtitle">{{ t('billing.admin.gateway_desc') }}</p></div>
             </div>
             <div class="box-body no-padding">
                 <ul class="list-group no-margin">

@@ -3,8 +3,7 @@
 {% macro box(title, subtitle='', tone='default') %}
 <div class="box box-{{ tone }}">
     <div class="box-header with-border">
-        <h3 class="box-title">{{ title }}</h3>
-        {% if subtitle %}<p class="text-muted" style="margin:4px 0 0">{{ subtitle }}</p>{% endif %}
+        <div class="box-heading"><h3 class="box-title">{{ title }}</h3>{% if subtitle %}<p class="box-subtitle">{{ subtitle }}</p>{% endif %}</div>
     </div>
     <div class="box-body">{{ caller() }}</div>
 </div>
