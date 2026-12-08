@@ -14,27 +14,57 @@ concurrency:
 
 jobs:
     rust:
-        name: Rust
+        name: Rust (${{ matrix.db }})
         runs-on: ubuntu-latest
+        timeout-minutes: 40
+        strategy:
+            fail-fast: false
+            matrix:
+                # Every supported engine.
+                db: [sqlite, mysql, mariadb, postgres]
         services:
-            postgres:
-                image: postgres:18-alpine
+            # Only the matrix entry's own engine starts (an empty image is
+            # skipped); data lives in memory, throwaway test databases need
+            # no fsync.
+            mysql:
+                image: ${{ matrix.db == 'mysql' && 'mysql:8.4' || '' }}
                 env:
-                    POSTGRES_PASSWORD: password
-                    POSTGRES_DB: laravel
+                    MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+                ports:
+                    - 3306:3306
+                options: >-
+                    --tmpfs /var/lib/mysql
+                    --health-cmd "mysqladmin ping -h 127.0.0.1"
+                    --health-interval 2s --health-timeout 5s --health-retries 30
+            mariadb:
+                image: ${{ matrix.db == 'mariadb' && 'mariadb:11.4' || '' }}
+                env:
+                    MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: '1'
+                ports:
+                    - 3306:3306
+                options: >-
+                    --tmpfs /var/lib/mysql
+                    --health-cmd "healthcheck.sh --connect --innodb_initialized"
+                    --health-interval 2s --health-timeout 5s --health-retries 30
+            postgres:
+                image: ${{ matrix.db == 'postgres' && 'postgres:18-alpine' || '' }}
+                env:
+                    POSTGRES_HOST_AUTH_METHOD: trust
                 ports:
                     - 5432:5432
                 options: >-
+                    --tmpfs /var/lib/postgresql/data
                     --health-cmd "pg_isready -U postgres"
-                    --health-interval 5s
-                    --health-timeout 5s
-                    --health-retries 10
+                    --health-interval 2s --health-timeout 5s --health-retries 30
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
             # Override .cargo/config.toml's shared local build-dir for rust-cache...
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
-            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+            DATABASE_URL: >-
+                ${{ matrix.db == 'postgres' && 'postgres://postgres@127.0.0.1:5432/laravel'
+                || (matrix.db == 'mysql' || matrix.db == 'mariadb') && 'mysql://root@127.0.0.1:3306/laravel'
+                || 'sqlite://storage/app/ci.sqlite?mode=rwc' }}
         steps:
             - uses: actions/checkout@v7
 
@@ -48,6 +78,7 @@ jobs:
             - uses: Swatinem/rust-cache@v2
               with:
                   cache-on-failure: true
+                  key: ${{ matrix.db }}
 
             - name: Lint
               run: cargo clippy --all-targets -- -D warnings
