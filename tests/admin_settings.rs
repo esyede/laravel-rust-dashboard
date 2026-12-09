@@ -139,13 +139,14 @@ async fn maintenance_closes_the_member_app_but_not_the_panel(app: Application) -
     app.get("/up").await.assert_ok();
     app.get("/admin/login").await.assert_ok();
     app.get("/admin/dashboard").acting_as(&admin).await.assert_ok();
-    let now = laravel::now().timestamp().as_second();
+    // kind:id:deadline:wrong answers allowed
+    let deadline = laravel::now().timestamp().as_second() + 600;
     app.get("/login/2fa")
-        .with_session(json!({ "pending_2fa": format!("admin:{}:{now}", admin.id) }))
+        .with_session(json!({ "pending_2fa": format!("admin:{}:{deadline}:5", admin.id) }))
         .await
         .assert_ok();
     app.get("/login/2fa")
-        .with_session(json!({ "pending_2fa": format!("user:{}:{now}", member.id) }))
+        .with_session(json!({ "pending_2fa": format!("user:{}:{deadline}:5", member.id) }))
         .await
         .assert_status(503);
     // Payment callbacks wait too; the gateway retries them later.

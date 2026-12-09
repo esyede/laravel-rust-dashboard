@@ -21,7 +21,7 @@
     "body_too_long": "Maksimal 20.000 karakter.",
     "published_at": "Isi tanggal dan jam yang valid.",
     "image_missing": "Pilih gambar.",
-    "image_too_large": "Ukuran gambar maksimal 2 MB.",
+    "image_too_large": "Ukuran gambar maksimal :mb MB.",
     "image_type": "Gunakan gambar JPG, PNG, atau WebP."
   },
   "admin": {

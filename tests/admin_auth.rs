@@ -254,3 +254,23 @@ async fn each_login_page_sends_whoever_is_signed_in_home(app: Application) -> la
         .assert_redirect_to("/admin/dashboard");
     Ok(())
 }
+
+#[laravel::test]
+async fn the_admin_login_limits_follow_login_protection(app: Application) -> laravel::Result<()> {
+    admin("limits@example.com").await?;
+    app::services::settings::update(&[("login.admin_email_ip_10m".into(), "2".into())])
+        .await?
+        .ok();
+    let _mail = laravel::mail::fake();
+    for _ in 0..2 {
+        app.post("/admin/login/magic-link")
+            .form([("email", "limits@example.com")])
+            .await
+            .assert_redirect_to("/admin/login");
+    }
+    app.post("/admin/login/magic-link")
+        .form([("email", "limits@example.com")])
+        .await
+        .assert_status(429);
+    Ok(())
+}

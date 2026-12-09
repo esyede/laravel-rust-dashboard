@@ -194,7 +194,7 @@ pub async fn consume(
     // 2FA accounts pass a second factor before the session starts, even
     // after the feature is switched off: the switch hides enrolment.
     if user.totp_confirmed_at.is_some() {
-        two_factor_challenges::start(session, "user", user.id);
+        two_factor_challenges::start(session, "user", user.id).await?;
         return Ok(Redirect::to("/login/2fa"));
     }
     Ok(Redirect::to(sign_in(&auth_guard, &request, &user).await?))

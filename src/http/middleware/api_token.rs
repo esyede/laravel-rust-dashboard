@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use crate::http::middleware::resolve_locale;
 use crate::models::{ApiToken, Team, User};
 use crate::services::auth::hash_token;
+use crate::services::settings::Settings;
 use crate::services::team::{self, Permissions};
 use crate::services::{api_tokens, entitlements};
 use crate::support::lang;
@@ -30,7 +31,8 @@ pub async fn api_error(request: &Request, status: u16, code: &str, details: Opti
     response
 }
 
-/// 60 requests a minute per token, before anything else: every answer
+/// The API feature's requests a minute per token (60 by default), before
+/// anything else: every answer
 /// carries `X-RateLimit-Limit` and `-Remaining`; a refused one is a plain
 /// 429 with `Retry-After` and `X-RateLimit-Reset`. The key is the whole
 /// Authorization value (less a `Bearer ` prefix), so other schemes do not
@@ -39,7 +41,13 @@ pub async fn api_error(request: &Request, status: u16, code: &str, details: Opti
 pub async fn throttle_api(request: Request, next: Next) -> laravel::Result<Response> {
     let header = request.header("Authorization").unwrap_or_default();
     let raw = header.strip_prefix("Bearer ").unwrap_or(header).trim().to_string();
-    match rate_limit::attempt(&format!("api:token:{}", hash_token(&raw)), Limit::per_minute(60)).await? {
+    let per_minute = Settings::load()
+        .await?
+        .int("api.rate_per_minute")
+        .clamp(1, u32::MAX as i64) as u32;
+    // The size is part of the key, so a changed setting starts a fresh bucket.
+    let key = format!("api:token:{per_minute}:{}", hash_token(&raw));
+    match rate_limit::attempt(&key, Limit::per_minute(per_minute)).await? {
         Ok(quota) => {
             let mut response = next.run(request).await;
             let headers = response.headers_mut();

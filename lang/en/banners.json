@@ -9,7 +9,7 @@
     "link_invalid": "Use a full http(s) address or a path in the app starting with /.",
     "sort_order": "Use a whole number from 0 to 9999.",
     "image_required": "Choose an image.",
-    "image_too_large": "The image must be 2 MB or smaller.",
+    "image_too_large": "The image must be :mb MB or smaller.",
     "image_type": "Use a JPG, PNG or WebP image."
   },
   "admin": {
@@ -36,7 +36,7 @@
     "field_image": "Image",
     "choose_image": "Choose image",
     "change_image": "Change image",
-    "image_hint": "JPG, PNG or WebP, max 2 MB. Best at 1200 × 500 px (12:5); other sizes are cropped to fit.",
+    "image_hint": "JPG, PNG or WebP, max :mb MB. Best at 1200 × 500 px (12:5); other sizes are cropped to fit.",
     "field_link": "Link (optional)",
     "field_link_help": "Where a click on the slide goes: a full address (opens in a new tab) or a page in the app such as /news/1.",
     "field_order": "Order",

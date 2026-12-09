@@ -99,6 +99,13 @@ pub const SYSTEM: &[Field] = &[
     field("login.check_mx", "login_guard", Kind::Bool, "true"),
     int("login.link_minutes", "login_guard", "15", 5, 1440),
     int("login.email_change_minutes", "login_guard", "30", 5, 10_080),
+    int("login.two_factor_minutes", "login_guard", "10", 2, 60),
+    int("login.two_factor_attempts", "login_guard", "5", 1, 20),
+    int("login.two_factor_account_hour", "login_guard", "10", 1, 1000),
+    int("login.two_factor_account_day", "login_guard", "20", 1, 10_000),
+    int("login.admin_email_ip_10m", "login_guard", "5", 1, 1000),
+    int("login.admin_email_hour", "login_guard", "30", 1, 1000),
+    int("login.admin_ip_10m", "login_guard", "20", 1, 10_000),
 ];
 
 /// The SMTP connection, read on every send.
@@ -195,19 +202,28 @@ pub const FEATURES: &[Feature] = &[
         "banners",
         "features.banners",
         "content",
-        &[int("banners.dashboard_count", "banners", "3", 1, 10)],
+        &[
+            int("banners.dashboard_count", "banners", "3", 1, 10),
+            int("banners.image_max_mb", "banners", "2", 1, 10),
+        ],
     ),
     feature(
         "news",
         "features.news",
         "content",
-        &[int("news.dashboard_count", "news", "4", 1, 8)],
+        &[
+            int("news.dashboard_count", "news", "4", 1, 8),
+            int("news.image_max_mb", "news", "2", 1, 10),
+        ],
     ),
     feature(
         "api",
         "features.api",
         "integrations",
-        &[int("api.max_token_days", "api", "90", 0, 3650)],
+        &[
+            int("api.max_token_days", "api", "90", 0, 3650),
+            int("api.rate_per_minute", "api", "60", 1, 10_000),
+        ],
     ),
     feature(
         "notifications",

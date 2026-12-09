@@ -264,3 +264,19 @@ async fn news_is_gone_while_the_feature_is_off(app: Application) -> laravel::Res
     app.get("/news").acting_as(&user).await.assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn the_editor_image_limit_follows_the_news_setting(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let admin = admin().await?;
+    settings::update(&[("news.image_max_mb".into(), "1".into())])
+        .await?
+        .ok();
+    app.post("/admin/news/images")
+        .acting_as(&admin)
+        .attach("image", Attachment::fake("big.png", 1100))
+        .await
+        .assert_status(422)
+        .assert_json_path("error", "The image must be 1 MB or smaller.");
+    Ok(())
+}

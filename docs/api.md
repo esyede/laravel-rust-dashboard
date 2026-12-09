@@ -24,7 +24,8 @@ Authorization: Bearer sk_…
 
 ## Rate limit
 
-60 requests per minute per token. Every answer carries `X-RateLimit-Limit` and
+60 requests per minute per token by default (Admin › Settings › Features ›
+API). Every answer carries `X-RateLimit-Limit` and
 `X-RateLimit-Remaining`. Past the limit the answer is a plain-text `429 Too Many
 Requests` (not the JSON envelope) with `Retry-After` and `X-RateLimit-Reset`.
 The limit is checked first, before the token and before the API switch.

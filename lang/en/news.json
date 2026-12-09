@@ -21,7 +21,7 @@
     "body_too_long": "Use at most 20,000 characters.",
     "published_at": "Enter a valid date and time.",
     "image_missing": "Choose an image.",
-    "image_too_large": "The image must be 2 MB or smaller.",
+    "image_too_large": "The image must be :mb MB or smaller.",
     "image_type": "Use a JPG, PNG or WebP image."
   },
   "admin": {

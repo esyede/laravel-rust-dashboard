@@ -29,7 +29,9 @@ pub async fn store(
     Ok(match content::store_news_image(data).await? {
         Ok(url) => Json(json!({ "url": url })).into_response(),
         Err(key) => {
-            let mut response = Json(json!({ "error": lang::get(&admin.locale, key) })).into_response();
+            let mb = content::image_max_mb("news").await?.to_string();
+            let error = lang::get_with(&admin.locale, key, &[("mb", mb)]);
+            let mut response = Json(json!({ "error": error })).into_response();
             *response.status_mut() = laravel::http::StatusCode::UNPROCESSABLE_ENTITY;
             response
         }

@@ -9,7 +9,7 @@
     "link_invalid": "Gunakan alamat lengkap http(s) atau path di aplikasi yang diawali /.",
     "sort_order": "Gunakan bilangan bulat 0 sampai 9999.",
     "image_required": "Pilih gambar.",
-    "image_too_large": "Ukuran gambar maksimal 2 MB.",
+    "image_too_large": "Ukuran gambar maksimal :mb MB.",
     "image_type": "Gunakan gambar JPG, PNG, atau WebP."
   },
   "admin": {
@@ -36,7 +36,7 @@
     "field_image": "Gambar",
     "choose_image": "Pilih gambar",
     "change_image": "Ganti gambar",
-    "image_hint": "JPG, PNG, atau WebP, maks. 2 MB. Paling pas 1200 × 500 px (12:5); ukuran lain dipotong agar pas.",
+    "image_hint": "JPG, PNG, atau WebP, maks. :mb MB. Paling pas 1200 × 500 px (12:5); ukuran lain dipotong agar pas.",
     "field_link": "Tautan (opsional)",
     "field_link_help": "Tujuan saat slide diklik: alamat lengkap (dibuka di tab baru) atau halaman di aplikasi, misalnya /news/1.",
     "field_order": "Urutan",

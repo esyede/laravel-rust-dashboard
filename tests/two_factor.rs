@@ -290,3 +290,38 @@ async fn an_armed_member_confirms_an_email_change_with_a_code(app: Application) 
         .assert_session_has("flash.success", "auth.email_change.sent");
     Ok(())
 }
+
+#[laravel::test]
+async fn the_wrong_answers_allowed_follow_login_protection(app: Application) -> laravel::Result<()> {
+    settings::update(&[("login.two_factor_attempts".into(), "2".into())])
+        .await?
+        .ok();
+    let user = member("two@example.com").await?;
+    arm(Account::User(user)).await?;
+    let raw = auth::request_magic_link("two@example.com").await?;
+    let started = app.post(format!("/login/magic/{raw}")).await;
+
+    let wrong = app
+        .post("/login/2fa")
+        .with_cookies_from(&started)
+        .form([("code", "000000")])
+        .await;
+    wrong.assert_redirect_to("/login/2fa");
+    app.post("/login/2fa")
+        .with_cookies_from(&wrong)
+        .form([("code", "000000")])
+        .await
+        .assert_session_has("flash.error", "auth.two_factor.too_many_attempts");
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_two_factor_step_expires_after_its_setting(app: Application) -> laravel::Result<()> {
+    let user = member("late@example.com").await?;
+    let deadline = laravel::now().timestamp().as_second() - 1;
+    app.get("/login/2fa")
+        .with_session(json!({ "pending_2fa": format!("user:{}:{deadline}:5", user.id) }))
+        .await
+        .assert_redirect_to("/login");
+    Ok(())
+}

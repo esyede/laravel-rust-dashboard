@@ -71,8 +71,15 @@ pub async fn throttle_two_factor(request: Request, next: Next) -> laravel::Resul
 pub async fn throttle_two_factor_login(request: Request, next: Next) -> laravel::Result<Response> {
     let mut buckets = vec![(format!("2fa-login:ip:{}", request.ip()), ten_minutes(30))];
     if let Some((kind, id)) = request.session().ok().and_then(two_factor_challenges::pending) {
-        buckets.push((format!("2fa-login:account:{kind}:{id}"), Limit::per_hour(10)));
-        buckets.push((format!("2fa-login:account-day:{kind}:{id}"), Limit::per_day(20)));
+        let settings = Settings::load().await?;
+        let size = |key: &str| settings.int(key).clamp(1, u32::MAX as i64) as u32;
+        let (hour, day) = (
+            size("login.two_factor_account_hour"),
+            size("login.two_factor_account_day"),
+        );
+        // The size is part of the key, so a changed setting starts fresh buckets.
+        buckets.push((format!("2fa-login:account:{hour}:{kind}:{id}"), Limit::per_hour(hour)));
+        buckets.push((format!("2fa-login:account-day:{day}:{kind}:{id}"), Limit::per_day(day)));
     }
     spend(&buckets).await?;
     Ok(next.run(request).await)

@@ -22,7 +22,6 @@ use crate::support::{lang, timezones};
 pub const BANNER_FOLDER: &str = "banners";
 pub const NEWS_IMAGE_FOLDER: &str = "news-images";
 pub const NEWS_IMAGE_PATH: &str = "/media/news/";
-const IMAGE_MAX_BYTES: usize = 2 << 20;
 
 pub const DRAFT: &str = "draft";
 pub const SCHEDULED: &str = "scheduled";
@@ -46,7 +45,8 @@ pub struct BannerInput {
     pub image: Option<Vec<u8>>,
 }
 
-pub fn validate_banner(input: &BannerInput, require_image: bool) -> Errors {
+/// Checks the banner form; `max_mb` is the banners feature's image limit.
+pub fn validate_banner(input: &BannerInput, require_image: bool, max_mb: i64) -> Errors {
     let mut errors = Errors::new();
     let title = input.title.trim();
     if title.is_empty() {
@@ -62,7 +62,7 @@ pub fn validate_banner(input: &BannerInput, require_image: bool) -> Errors {
         errors.insert("sort_order", "banners.errors.sort_order");
     }
     if (input.image.is_some() || require_image)
-        && let Err(problem) = sniff_banner(input.image.as_deref().unwrap_or_default())
+        && let Err(problem) = sniff_banner(input.image.as_deref().unwrap_or_default(), max_mb)
     {
         errors.insert("image", problem);
     }
@@ -86,8 +86,13 @@ pub fn valid_banner_link(link: &str) -> bool {
     matches!(scheme.to_ascii_lowercase().as_str(), "http" | "https") && !host.is_empty()
 }
 
-fn sniff_banner(data: &[u8]) -> Result<&'static str, &'static str> {
-    images::sniff(data, IMAGE_MAX_BYTES).map_err(|problem| match problem {
+/// The largest image the feature `key` (`banners` or `news`) takes, in MB.
+pub async fn image_max_mb(key: &str) -> laravel::Result<i64> {
+    Ok(Settings::load().await?.int(&format!("{key}.image_max_mb")).max(1))
+}
+
+fn sniff_banner(data: &[u8], max_mb: i64) -> Result<&'static str, &'static str> {
+    images::sniff(data, (max_mb as usize) << 20).map_err(|problem| match problem {
         Problem::Missing => "banners.errors.image_required",
         Problem::TooLarge => "banners.errors.image_too_large",
         Problem::BadType => "banners.errors.image_type",
@@ -130,7 +135,7 @@ pub fn image_version(row: &Banner) -> &str {
 /// Stores a new banner; the input must have passed `validate_banner`.
 pub async fn create_banner(input: BannerInput) -> laravel::Result<Banner> {
     let data = input.image.unwrap_or_default();
-    let mime = sniff_banner(&data).map_err(laravel::Error::msg)?;
+    let mime = sniff_banner(&data, image_max_mb("banners").await?).map_err(laravel::Error::msg)?;
     let name = store(BANNER_FOLDER, &images::random_name("img"), data).await?;
     let link = Some(input.link_url.trim().to_string()).filter(|link| !link.is_empty());
     let created = create!(Banner {
@@ -152,7 +157,7 @@ pub async fn create_banner(input: BannerInput) -> laravel::Result<Banner> {
 pub async fn update_banner(row: &Banner, input: BannerInput) -> laravel::Result<()> {
     let mut file = (row.image_file.clone(), row.image_mime.clone());
     if let Some(data) = input.image {
-        let mime = sniff_banner(&data).map_err(laravel::Error::msg)?;
+        let mime = sniff_banner(&data, image_max_mb("banners").await?).map_err(laravel::Error::msg)?;
         file = (
             store(BANNER_FOLDER, &images::random_name("img"), data).await?,
             mime.into(),
@@ -553,7 +558,7 @@ fn escape(text: &str) -> String {
 
 /// Stores an editor image; returns its URL or a lang key.
 pub async fn store_news_image(data: Vec<u8>) -> laravel::Result<Result<String, &'static str>> {
-    let mime = match images::sniff(&data, IMAGE_MAX_BYTES) {
+    let mime = match images::sniff(&data, (image_max_mb("news").await? as usize) << 20) {
         Ok(mime) => mime,
         Err(Problem::Missing) => return Ok(Err("news.errors.image_missing")),
         Err(Problem::TooLarge) => return Ok(Err("news.errors.image_too_large")),

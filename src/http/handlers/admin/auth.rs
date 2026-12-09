@@ -87,7 +87,7 @@ pub async fn consume(
         }
     };
     if admin.totp_confirmed_at.is_some() {
-        two_factor_challenges::start(session, "admin", admin.id);
+        two_factor_challenges::start(session, "admin", admin.id).await?;
         return Ok(Redirect::to("/login/2fa"));
     }
     Ok(Redirect::to(sign_in(&members, &request, &admin).await?))

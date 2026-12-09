@@ -63,7 +63,7 @@ fn admin_image_url(row: &Banner) -> String {
 
 pub async fn create(Authenticated(_admin): Authenticated<Admin>) -> laravel::Result<Response> {
     let form = json!({ "id": 0, "title": "", "link_url": "", "sort_order": "0", "active": true, "image": "" });
-    Ok(page(form, HashMap::new(), 200))
+    Ok(page(form, HashMap::new(), 200, content::image_max_mb("banners").await?))
 }
 
 pub async fn edit(Authenticated(_admin): Authenticated<Admin>, Params(id): Params<u64>) -> laravel::Result<Response> {
@@ -72,7 +72,7 @@ pub async fn edit(Authenticated(_admin): Authenticated<Admin>, Params(id): Param
         "id": row.id, "title": row.title, "link_url": row.link_url.clone().unwrap_or_default(),
         "sort_order": row.sort_order.to_string(), "active": row.is_active, "image": admin_image_url(&row),
     });
-    Ok(page(form, HashMap::new(), 200))
+    Ok(page(form, HashMap::new(), 200, content::image_max_mb("banners").await?))
 }
 
 #[laravel::input]
@@ -91,12 +91,13 @@ pub async fn store(
 ) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
     let (input, echo) = read(form).await?;
+    let max_mb = content::image_max_mb("banners").await?;
     let mut errors = parse_errors(&echo);
     if errors.is_empty() {
-        errors = content::validate_banner(&input, true);
+        errors = content::validate_banner(&input, true, max_mb);
     }
     if !errors.is_empty() {
-        return Ok(invalid(&request, None, echo, errors));
+        return Ok(invalid(&request, None, echo, errors, max_mb));
     }
     let row = content::create_banner(input).await?;
     log(&request, &admin, "admin.banner_created", &row).await;
@@ -112,12 +113,13 @@ pub async fn update(
     let row = find(id).await?;
     let (form, request) = input.into_parts();
     let (input, echo) = read(form).await?;
+    let max_mb = content::image_max_mb("banners").await?;
     let mut errors = parse_errors(&echo);
     if errors.is_empty() {
-        errors = content::validate_banner(&input, false);
+        errors = content::validate_banner(&input, false, max_mb);
     }
     if !errors.is_empty() {
-        return Ok(invalid(&request, Some(&row), echo, errors));
+        return Ok(invalid(&request, Some(&row), echo, errors, max_mb));
     }
     content::update_banner(&row, input).await?;
     log(&request, &admin, "admin.banner_updated", &row).await;
@@ -175,21 +177,21 @@ fn parse_errors(echo: &Echo) -> content::Errors {
     errors
 }
 
-fn invalid(request: &Request, row: Option<&Banner>, echo: Echo, errors: content::Errors) -> Response {
+fn invalid(request: &Request, row: Option<&Banner>, echo: Echo, errors: content::Errors, max_mb: i64) -> Response {
     let form = json!({
         "id": row.map_or(0, |row| row.id), "title": echo.title, "link_url": echo.link_url,
         "sort_order": echo.sort_order, "active": echo.active, "image": row.map(admin_image_url).unwrap_or_default(),
     });
     if htmx::is_htmx(request) {
-        let mut response = view("admin.banners.form", data! { form, errors }).into_response();
+        let mut response = view("admin.banners.form", data! { form, errors, max_mb }).into_response();
         *response.status_mut() = laravel::http::StatusCode::UNPROCESSABLE_ENTITY;
         return response;
     }
-    page(form, errors, 422)
+    page(form, errors, 422, max_mb)
 }
 
-fn page(form: Value, errors: content::Errors, status: u16) -> Response {
-    let mut response = view("admin.banners.edit", data! { form, errors }).into_response();
+fn page(form: Value, errors: content::Errors, status: u16, max_mb: i64) -> Response {
+    let mut response = view("admin.banners.edit", data! { form, errors, max_mb }).into_response();
     *response.status_mut() = laravel::http::StatusCode::from_u16(status).unwrap_or_default();
     response
 }

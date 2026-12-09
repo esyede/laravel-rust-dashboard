@@ -407,6 +407,18 @@
       "label": "Articles on the dashboard",
       "help": "Latest articles listed on the member dashboard (1–8); the rest are under View all."
     },
+    "banners_image_max_mb": {
+      "label": "Largest banner image (MB)",
+      "help": "Uploads above this size are refused (1–10)."
+    },
+    "news_image_max_mb": {
+      "label": "Largest article image (MB)",
+      "help": "Images added in the article editor above this size are refused (1–10)."
+    },
+    "api_rate_per_minute": {
+      "label": "Requests per minute per token",
+      "help": "API calls one token can make in a minute; more get 429 Too Many Requests."
+    },
     "api_max_token_days": {
       "label": "Longest token lifetime (days)",
       "help": "New tokens expire within this many days; 0 = no limit."
@@ -547,6 +559,34 @@
     "login_email_change_minutes": {
       "label": "Email change link lifetime (minutes)",
       "help": "How long the link that confirms a new sign-in email works."
+    },
+    "login_two_factor_minutes": {
+      "label": "Two-factor step lifetime (minutes)",
+      "help": "How long the code or passkey step waits after a login link is used before the visitor must request a new link."
+    },
+    "login_two_factor_attempts": {
+      "label": "Wrong codes per sign-in",
+      "help": "Wrong two-factor codes allowed in one sign-in before a new login link is needed."
+    },
+    "login_two_factor_account_hour": {
+      "label": "Two-factor tries per account, per hour",
+      "help": "Code or passkey tries one account gets in an hour across all its sign-ins."
+    },
+    "login_two_factor_account_day": {
+      "label": "Two-factor tries per account, per day",
+      "help": "Code or passkey tries one account gets in a day across all its sign-ins."
+    },
+    "login_admin_email_ip_10m": {
+      "label": "Admin login: per address and IP, every 10 minutes",
+      "help": "Admin login links one address can request from one IP in 10 minutes."
+    },
+    "login_admin_email_hour": {
+      "label": "Admin login: per address, per hour",
+      "help": "Admin login links one address can request in an hour, from any IP."
+    },
+    "login_admin_ip_10m": {
+      "label": "Admin login: per IP, every 10 minutes",
+      "help": "Admin login requests from one IP address in 10 minutes, whatever the email."
     },
     "login_check_mx": {
       "label": "Check the email domain",

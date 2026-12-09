@@ -9,36 +9,46 @@ use laravel::validation::ValidRequest;
 use crate::http::handlers::admin::auth as admin_auth;
 use crate::http::handlers::auth;
 use crate::models::User;
+use crate::services::settings::Settings;
 use crate::services::two_factor::{self, Account};
 
 const PENDING: &str = "pending_2fa";
 const ATTEMPTS: &str = "pending_2fa_attempts";
-const TTL_SECONDS: i64 = 10 * 60;
-const MAX_ATTEMPTS: u32 = 5;
 
-/// Stores the pending account (`user` or `admin`).
-pub fn start(session: &Session, kind: &str, id: u64) {
+/// Stores the pending account (`user` or `admin`) with the deadline and
+/// the wrong answers allowed, both from Login protection when it starts.
+pub async fn start(session: &Session, kind: &str, id: u64) -> laravel::Result<()> {
+    let settings = Settings::load().await?;
+    let deadline = laravel::now().timestamp().as_second() + settings.int("login.two_factor_minutes").max(1) * 60;
+    let attempts = settings.int("login.two_factor_attempts").max(1);
     session.forget(ATTEMPTS);
-    session.put(
-        PENDING,
-        format!("{kind}:{id}:{}", laravel::now().timestamp().as_second()),
-    );
+    session.put(PENDING, format!("{kind}:{id}:{deadline}:{attempts}"));
+    Ok(())
+}
+
+/// (kind, id, deadline, wrong answers allowed) of the stored challenge.
+fn stored(session: &Session) -> Option<(String, u64, i64, u32)> {
+    let raw = session.get::<String>(PENDING)?;
+    let mut parts = raw.splitn(4, ':');
+    Some((
+        parts.next()?.to_string(),
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+        parts.next()?.parse().ok()?,
+    ))
 }
 
 /// The pending account, while the challenge is fresh.
 pub fn pending(session: &Session) -> Option<(String, u64)> {
-    let raw = session.get::<String>(PENDING)?;
-    let mut parts = raw.splitn(3, ':');
-    let (kind, id, at) = (
-        parts.next()?,
-        parts.next()?.parse::<u64>().ok()?,
-        parts.next()?.parse::<i64>().ok()?,
-    );
-    if laravel::now().timestamp().as_second() - at > TTL_SECONDS {
+    let Some((kind, id, deadline, _)) = stored(session) else {
+        session.forget(PENDING);
+        return None;
+    };
+    if laravel::now().timestamp().as_second() > deadline {
         session.forget(PENDING);
         return None;
     }
-    (matches!(kind, "user" | "admin") && id > 0).then(|| (kind.to_string(), id))
+    (matches!(kind.as_str(), "user" | "admin") && id > 0).then_some((kind, id))
 }
 
 pub async fn pending_account(session: &Session) -> laravel::Result<Option<Account>> {
@@ -55,8 +65,9 @@ fn clear(session: &Session) {
 
 /// Counts a wrong answer; true once the challenge is burnt.
 fn record_failure(session: &Session) -> bool {
+    let allowed = stored(session).map_or(1, |(.., allowed)| allowed);
     let attempts = session.get::<u32>(ATTEMPTS).unwrap_or(0) + 1;
-    if attempts >= MAX_ATTEMPTS {
+    if attempts >= allowed {
         clear(session);
         return true;
     }

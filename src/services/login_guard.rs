@@ -37,13 +37,27 @@ pub fn posted_too_fast(session: &Session, settings: &Settings) -> bool {
 /// blocks an admin. The address bucket is per IP: someone elsewhere cannot
 /// keep an admin's address throttled; the hourly cap still stops floods.
 pub async fn throttle_admin(email: &str, ip: &str) -> laravel::Result<Result<(), TooManyAttempts>> {
+    let settings = Settings::load().await?;
+    let size = |key: &str| settings.int(key).clamp(1, u32::MAX as i64) as u32;
+    let (email_ip, email_hour, ip_10m) = (
+        size("login.admin_email_ip_10m"),
+        size("login.admin_email_hour"),
+        size("login.admin_ip_10m"),
+    );
+    // The size is part of the key, so a changed setting starts fresh buckets.
     for (key, limit) in [
         (
-            format!("admin-login:email-ip:{email}|{ip}"),
-            Limit::per(5, 10.minutes()),
+            format!("admin-login:email-ip:{email_ip}:{email}|{ip}"),
+            Limit::per(email_ip, 10.minutes()),
         ),
-        (format!("admin-login:email:{email}"), Limit::per_hour(30)),
-        (format!("admin-login:ip:{ip}"), Limit::per(20, 10.minutes())),
+        (
+            format!("admin-login:email:{email_hour}:{email}"),
+            Limit::per_hour(email_hour),
+        ),
+        (
+            format!("admin-login:ip:{ip_10m}:{ip}"),
+            Limit::per(ip_10m, 10.minutes()),
+        ),
     ] {
         if let Err(throttled) = rate_limit::attempt(&key, limit).await? {
             return Ok(Err(throttled));

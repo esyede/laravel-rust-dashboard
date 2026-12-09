@@ -407,6 +407,18 @@
       "label": "Artikel di dashboard",
       "help": "Berita terbaru yang tampil di dashboard member (1–8); sisanya ada di Lihat semua."
     },
+    "banners_image_max_mb": {
+      "label": "Gambar banner terbesar (MB)",
+      "help": "Unggahan di atas ukuran ini ditolak (1–10)."
+    },
+    "news_image_max_mb": {
+      "label": "Gambar artikel terbesar (MB)",
+      "help": "Gambar yang ditambahkan di editor artikel di atas ukuran ini ditolak (1–10)."
+    },
+    "api_rate_per_minute": {
+      "label": "Request per menit per token",
+      "help": "Panggilan API yang bisa dilakukan satu token dalam semenit; lebih dari itu mendapat 429 Too Many Requests."
+    },
     "api_max_token_days": {
       "label": "Masa berlaku token terlama (hari)",
       "help": "Token baru kedaluwarsa paling lama dalam jumlah hari ini; 0 = tanpa batas."
@@ -547,6 +559,34 @@
     "login_email_change_minutes": {
       "label": "Masa berlaku tautan ganti email (menit)",
       "help": "Berapa lama tautan konfirmasi email masuk yang baru bisa dipakai."
+    },
+    "login_two_factor_minutes": {
+      "label": "Masa tunggu langkah 2FA (menit)",
+      "help": "Berapa lama langkah kode atau passkey menunggu setelah tautan login dipakai, sebelum pengunjung harus meminta tautan baru."
+    },
+    "login_two_factor_attempts": {
+      "label": "Kode salah per login",
+      "help": "Jumlah kode 2FA salah yang diizinkan dalam satu login sebelum perlu tautan login baru."
+    },
+    "login_two_factor_account_hour": {
+      "label": "Percobaan 2FA per akun, per jam",
+      "help": "Percobaan kode atau passkey yang didapat satu akun dalam satu jam, dari semua loginnya."
+    },
+    "login_two_factor_account_day": {
+      "label": "Percobaan 2FA per akun, per hari",
+      "help": "Percobaan kode atau passkey yang didapat satu akun dalam satu hari, dari semua loginnya."
+    },
+    "login_admin_email_ip_10m": {
+      "label": "Login admin: per alamat dan IP, tiap 10 menit",
+      "help": "Tautan login admin yang bisa diminta satu alamat dari satu IP dalam 10 menit."
+    },
+    "login_admin_email_hour": {
+      "label": "Login admin: per alamat, per jam",
+      "help": "Tautan login admin yang bisa diminta satu alamat dalam satu jam, dari IP mana pun."
+    },
+    "login_admin_ip_10m": {
+      "label": "Login admin: per IP, tiap 10 menit",
+      "help": "Permintaan login admin dari satu IP dalam 10 menit, apa pun emailnya."
     },
     "login_check_mx": {
       "label": "Periksa domain email",

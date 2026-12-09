@@ -182,3 +182,23 @@ async fn callers_without_a_bearer_token_do_not_share_one_bucket(app: Application
         .assert_status(401);
     Ok(())
 }
+
+#[laravel::test]
+async fn the_api_rate_follows_its_setting(app: Application) -> laravel::Result<()> {
+    team_with_editor().await?;
+    settings::update(&[("api.rate_per_minute".into(), "2".into())])
+        .await?
+        .ok();
+    for _ in 0..2 {
+        app.get("/api/v1/me")
+            .header("Authorization", "Basic one")
+            .await
+            .assert_status(401)
+            .assert_header("X-RateLimit-Limit", "2");
+    }
+    app.get("/api/v1/me")
+        .header("Authorization", "Basic one")
+        .await
+        .assert_status(429);
+    Ok(())
+}
