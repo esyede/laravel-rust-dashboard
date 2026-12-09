@@ -34,6 +34,8 @@ laravel app:rotate-key                                 # after changing APP_KEY
   instance out of the load balancer first (a deregistration delay, or a
   Kubernetes `preStop` sleep), and give the process manager a longer kill
   timeout.
+- Framework limits (drain delay, slow-client timeouts) and their stand-ins:
+  [Deployment](deployment.md#framework-limits).
 - Building, shipping (`public/`, `lang/` and `resources/views` beside the
   binary), the container image and older environment names:
   [Deployment](deployment.md). Backups: [Backups and Restore](backups.md).

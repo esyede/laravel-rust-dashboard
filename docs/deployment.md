@@ -42,8 +42,8 @@ On every release:
 ```
 
 Then restart the three processes (see [Getting Started](getting-started.md#run)):
-the server, a queue worker (`queue:work`, `--concurrency=N` for N jobs at
-once) and the scheduler (`schedule:run` from cron every minute, or a long
+the server, a queue worker (`queue:work`; `QUEUE_CONCURRENCY=N` or
+`--concurrency=N` for N jobs at once) and the scheduler (`schedule:run` from cron every minute, or a long
 running `schedule:work`).
 
 ## Container image
@@ -142,6 +142,20 @@ Point the load balancer at `/ready` and restarts at `/up`.
   best limited by the proxy in front; the server itself caps open
   connections with `SERVER_MAX_CONNECTIONS` (8192).
 
+## Framework limits
+
+The server and the worker come from the Laravel for Rust framework, which
+leaves a few knobs out. Each has a stand-in:
+
+| Missing | Why | Instead |
+| --- | --- | --- |
+| A drain delay after SIGTERM | The server stops accepting connections as soon as the signal arrives; the application cannot delay it | Take the instance out of the balancer first: a Kubernetes `preStop` sleep or a deregistration delay (see [Stopping and probes](#stopping-and-probes)). `/ready` answers `503` on connections still open |
+| Read, write and idle timeouts for slow clients | The server has no such settings | The proxy's timeouts (nginx `client_header_timeout`, `client_body_timeout`, `send_timeout`, `keepalive_timeout`; an ALB's idle timeout), plus `SERVER_MAX_CONNECTIONS` |
+| A command that frees jobs of a dead worker | Not needed: a reserved job is leased for 60 seconds and renewed while it runs, so another worker takes it about a minute after its worker died | Nothing to run |
+| Worker and scheduler inside the server process | Each runs as its own command | Run `queue:work` and `schedule:work` (or cron `schedule:run`) beside the server; `laravel dev` starts all three |
+| A worker concurrency setting | `queue:work` reads it only as a flag | `QUEUE_CONCURRENCY` fills the flag when it is not given, so an image without a shell can set it |
+| A branded page for an unknown `/api/*` path | API routes answer in JSON | The JSON `404`, which API clients can read |
+
 ## Environment names
 
 Older deployments may use other names for some variables. These are still
@@ -163,7 +177,6 @@ Some older variables have no counterpart:
 | Variable | Instead |
 | --- | --- |
 | `DB_MAX_IDLE_CONNS` | Idle connections close after 10 minutes |
-| `QUEUE_CONCURRENCY` | `queue:work --concurrency=N` |
 | `RUN_QUEUE_WORKER`, `RUN_SCHEDULER` | The worker and the scheduler are separate processes: run them where wanted |
 | `HTTP_READ_TIMEOUT`, `HTTP_IDLE_TIMEOUT`, `HTTP_WRITE_TIMEOUT` | The proxy's timeouts; `HTTP_REQUEST_TIMEOUT` for handlers |
 | `LOG_STDOUT` | `LOG_CHANNEL=stdout` (or `stderr,daily`, …) |
