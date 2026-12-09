@@ -21,6 +21,8 @@
     {% elif f.kind == 'secret' %}
     <input type="password" id="{{ id }}" name="settings[{{ f.name }}]" class="form-control" autocomplete="new-password" maxlength="2000" placeholder="{{ f.hint or t('ui.settings_fields.secret_empty') }}">
     {% if f.hint and not f.env %}<label class="checkbox-inline" style="margin-top:6px"><input type="checkbox" name="clear[{{ f.name }}]" value="1"> {{ t('ui.settings_fields.secret_clear') }}</label>{% endif %}
+    {% elif f.kind == 'lines' %}
+    <textarea id="{{ id }}" name="settings[{{ f.name }}]" rows="7" maxlength="4000" class="form-control">{{ value }}</textarea>
     {% else %}
     <input type="{{ 'email' if f.kind == 'email' else 'text' }}" id="{{ id }}" name="settings[{{ f.name }}]" value="{{ value }}" maxlength="255" class="form-control">
     {% endif %}

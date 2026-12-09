@@ -17,7 +17,7 @@
                 ['all', t('admin.kyc.status_all')],
             ], status) }}
         {% endcall %}
-    <div class="box-body no-padding">
+    <div class="box-body no-padding" x-data="{ row: {} }">
         {% if not rows %}
         {{ empty_state('id-card', t('admin.kyc.empty')) }}
         {% else %}
@@ -26,21 +26,28 @@
                 <thead>
                     <tr>
                         <th>{{ t('admin.kyc.column_person') }}</th>
+                        <th>{{ t('admin.kyc.column_document') }}</th>
+                        <th>{{ t('admin.kyc.column_selfie') }}</th>
                         <th>{{ t('admin.kyc.column_status') }}</th>
                         <th class="hidden-xs">{{ t('admin.kyc.column_submitted') }}</th>
-                        <th class="hidden-xs">{{ t('admin.kyc.column_reviewed') }}</th>
-                        <th style="width:1%"></th>
+                        <th style="width:1%">{{ t('admin.kyc.column_actions') }}</th>
                     </tr>
                 </thead>
                 <tbody>
                     {% for row in rows %}
+                    {% set pick = {'id': row.id, 'name': row.name or row.email, 'email': row.email, 'status': row.status, 'status_label': t('kyc.status.' ~ row.status), 'submitted': row.created_at|date('%Y-%m-%d %H:%M', tz=tz), 'reviewed': (row.reviewed_at|date('%Y-%m-%d %H:%M', tz=tz)) if row.reviewed_at else '', 'reviewer': row.reviewer or '', 'note': row.note or ''} %}
                     <tr data-kyc="{{ row.id }}">
-                        <td><a href="/admin/kyc/{{ row.id }}"><strong>{{ row.name or row.email }}</strong></a><br><small class="text-muted">{{ row.email }}</small></td>
+                        <td><a href="/admin/users/{{ row.user_id }}"><strong>{{ row.name or row.email }}</strong></a><br><small class="text-muted">{{ row.email }}</small></td>
+                        <td><a href="/admin/kyc/{{ row.id }}/files/document" target="_blank" rel="noopener" hx-boost="false">{{ t('admin.kyc.view_file') }}</a></td>
+                        <td><a href="/admin/kyc/{{ row.id }}/files/selfie" target="_blank" rel="noopener" hx-boost="false">{{ t('admin.kyc.view_file') }}</a></td>
                         <td>{{ status_label(row.status) }}</td>
                         <td class="hidden-xs text-muted text-mono">{{ row.created_at|date('%Y-%m-%d %H:%M', tz=tz) }}</td>
-                        <td class="hidden-xs text-muted text-mono">{% if row.reviewed_at %}{{ row.reviewed_at|date('%Y-%m-%d %H:%M', tz=tz) }}{% else %}—{% endif %}</td>
-                        <td class="text-right" style="white-space:nowrap">
-                            <a href="/admin/kyc/{{ row.id }}" class="btn btn-xs {{ 'btn-primary' if row.status == 'pending' else 'btn-default' }}">{{ t('admin.kyc.review') if row.status == 'pending' else t('admin.kyc.view') }}</a>
+                        <td style="white-space:nowrap">
+                            {% if row.status == 'pending' %}
+                            <button type="button" class="btn btn-xs btn-success" data-kyc-approve data-toggle="modal" data-target="#approve-kyc-modal" x-on:click='row = {{ pick|tojson }}'>{{ t('admin.kyc.approve') }}</button>
+                            <button type="button" class="btn btn-xs btn-danger" data-kyc-reject data-toggle="modal" data-target="#reject-kyc-modal" x-on:click='row = {{ pick|tojson }}'>{{ t('admin.kyc.reject') }}</button>
+                            {% endif %}
+                            <button type="button" class="btn btn-xs btn-info" data-kyc-detail data-toggle="modal" data-target="#detail-kyc-modal" x-on:click='row = {{ pick|tojson }}'>{{ t('admin.kyc.detail') }}</button>
                         </td>
                     </tr>
                     {% endfor %}
@@ -48,6 +55,74 @@
             </table>
         </div>
         {% endif %}
+
+        <div class="modal" id="approve-kyc-modal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog modal-lg">
+                <form class="modal-content" method="post" x-bind:action="'/admin/kyc/' + row.id + '/approve'" hx-disabled-elt="find button[type=submit]">
+                    {{ csrf_field() }}
+                    <div class="modal-header"><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button><h4 class="modal-title">{{ t('admin.kyc.approve_title') }}</h4></div>
+                    <div class="modal-body">
+                        <p><strong>{{ t('admin.kyc.field_name') }}:</strong> <span x-text="row.name"></span><br><strong>{{ t('admin.users.column_email') }}:</strong> <span x-text="row.email"></span></p>
+                        <div class="row">
+                            {% for kind in ['document', 'selfie'] %}
+                            <div class="col-sm-6">
+                                <p class="text-bold">{{ t('kyc.' ~ kind) }}</p>
+                                <template x-if="row.id"><a x-bind:href="'/admin/kyc/' + row.id + '/files/{{ kind }}'" target="_blank" rel="noopener" hx-boost="false" title="{{ t('admin.kyc.open_full') }}"><img x-bind:src="'/admin/kyc/' + row.id + '/files/{{ kind }}'" alt="{{ t('kyc.' ~ kind) }}" class="kyc-image" style="max-height:320px;object-fit:contain"></a></template>
+                            </div>
+                            {% endfor %}
+                        </div>
+                        <div class="callout callout-info" style="margin:12px 0 0"><p>{{ t('admin.kyc.checklist') }}</p></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('admin.users.cancel') }}</button>
+                        <button type="submit" class="btn btn-success"><i class="fa fa-check"></i> {{ t('admin.kyc.approve') }}</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="modal" id="reject-kyc-modal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <form class="modal-content" method="post" x-bind:action="'/admin/kyc/' + row.id + '/reject'" hx-disabled-elt="find button[type=submit]" x-data='{{ {"reason": reasons[0] if reasons else "other"}|tojson }}'>
+                    {{ csrf_field() }}
+                    <div class="modal-header"><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button><h4 class="modal-title">{{ t('admin.kyc.reject_title') }}</h4></div>
+                    <div class="modal-body">
+                        <p><strong>{{ t('admin.kyc.field_name') }}:</strong> <span x-text="row.name"></span><br><strong>{{ t('admin.users.column_email') }}:</strong> <span x-text="row.email"></span></p>
+                        {% for reason in reasons %}
+                        <div class="radio"><label><input type="radio" name="reason" value="{{ reason }}" x-model="reason"> {{ reason }}</label></div>
+                        {% endfor %}
+                        <div class="radio"><label><input type="radio" name="reason" value="other" x-model="reason"> {{ t('admin.kyc.reason_other') }}</label></div>
+                        <div class="form-group" x-show="reason === 'other'" x-cloak>
+                            <textarea name="other_reason" class="form-control" rows="3" maxlength="1000" placeholder="{{ t('admin.kyc.reason_other_placeholder') }}" x-bind:required="reason === 'other'"></textarea>
+                        </div>
+                        <p class="help-block">{{ t('admin.kyc.reason_help') }}</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('admin.users.cancel') }}</button>
+                        <button type="submit" class="btn btn-danger"><i class="fa fa-times"></i> {{ t('admin.kyc.reject') }}</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="modal" id="detail-kyc-modal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <div class="modal-content">
+                    <div class="modal-header"><button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button><h4 class="modal-title">{{ t('admin.kyc.detail_title') }}</h4></div>
+                    <div class="modal-body">
+                        <dl class="dl-horizontal no-margin">
+                            <dt>{{ t('admin.kyc.field_name') }}</dt><dd x-text="row.name"></dd>
+                            <dt>{{ t('admin.users.column_email') }}</dt><dd x-text="row.email"></dd>
+                            <dt>{{ t('admin.kyc.column_status') }}</dt><dd><span class="label" x-bind:class="{ 'label-success': row.status === 'approved', 'label-warning': row.status === 'pending', 'label-danger': row.status === 'rejected' }" x-text="row.status_label"></span></dd>
+                            <dt>{{ t('admin.kyc.column_submitted') }}</dt><dd class="text-mono" x-text="row.submitted"></dd>
+                            <dt>{{ t('admin.kyc.column_reviewed') }}</dt><dd x-text="row.reviewed ? row.reviewed + (row.reviewer ? ' · ' + row.reviewer : '') : '—'"></dd>
+                            <dt>{{ t('admin.kyc.note') }}</dt><dd x-text="row.note || '—'"></dd>
+                        </dl>
+                    </div>
+                    <div class="modal-footer"><button type="button" class="btn btn-default" data-dismiss="modal">{{ t('admin.kyc.close') }}</button></div>
+                </div>
+            </div>
+        </div>
     </div>
     <div class="box-footer">{{ list_pager(pager, 'submitted', filters.from, filters.to) }}</div>
 </div>

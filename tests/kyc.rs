@@ -87,7 +87,11 @@ async fn an_admin_reviews_a_submission(app: Application) -> laravel::Result<()> 
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see(&format!(r#"data-kyc="{}""#, row.id));
+        .assert_see(&format!(r#"data-kyc="{}""#, row.id))
+        .assert_see("data-kyc-approve")
+        .assert_see("data-kyc-reject")
+        .assert_see(r#"id="detail-kyc-modal""#)
+        .assert_see("The ID photo is blurry or unreadable. Please take it again.");
     app.get(format!("/admin/kyc/{}/files/selfie", row.id))
         .acting_as(&admin)
         .await
@@ -100,13 +104,16 @@ async fn an_admin_reviews_a_submission(app: Application) -> laravel::Result<()> 
 
     app.post(format!("/admin/kyc/{}/reject", row.id))
         .acting_as(&admin)
-        .form([("reason", "")])
+        .header("Referer", "http://localhost/admin/kyc?status=all")
+        .form([("reason", "other"), ("other_reason", " ")])
         .await
-        .assert_invalid(&["reason"]);
+        .assert_redirect_to("/admin/kyc?status=all")
+        .assert_session_has("flash.error", "admin.kyc.reason_required");
     app.post(format!("/admin/kyc/{}/reject", row.id))
         .acting_as(&admin)
-        .form([("reason", "Blurry photo")])
+        .form([("reason", "other"), ("other_reason", "Blurry photo")])
         .await
+        .assert_redirect_to("/admin/kyc")
         .assert_session_has("flash.success", "admin.kyc.rejected");
     app.assert_database_has("notifications", json!({ "user_id": user.id, "type": "kyc.rejected" }))
         .await;
@@ -120,5 +127,41 @@ async fn an_admin_reviews_a_submission(app: Application) -> laravel::Result<()> 
         .await
         .assert_see("Blurry photo")
         .assert_see(r#"id="kyc-form""#);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_reject_dialog_lists_the_reasons_set_by_admins(app: Application) -> laravel::Result<()> {
+    let user = member().await?;
+    let admin = admin().await?;
+    app.post("/settings/kyc")
+        .acting_as(&user)
+        .attach("document", Attachment::fake_image("id.png", 64, 40))
+        .attach("selfie", Attachment::fake_image("me.png", 64, 64))
+        .await;
+    app::services::settings::update(&[("kyc.rejection_reasons".into(), "Too dark\n\nWrong document".into())])
+        .await?
+        .ok();
+
+    app.get("/admin/kyc")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(r#"value="Too dark""#)
+        .assert_see(r#"value="Wrong document""#)
+        .assert_dont_see("The ID photo is blurry");
+    let row = KycSubmission::first_where(KycSubmission::user_id.eq(user.id))
+        .await?
+        .unwrap();
+    app.post(format!("/admin/kyc/{}/reject", row.id))
+        .acting_as(&admin)
+        .form([("reason", "Too dark")])
+        .await
+        .assert_session_has("flash.success", "admin.kyc.rejected");
+    app.assert_database_has(
+        "kyc_submissions",
+        json!({ "id": row.id, "rejection_reason": "Too dark" }),
+    )
+    .await;
     Ok(())
 }

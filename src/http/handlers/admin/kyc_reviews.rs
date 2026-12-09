@@ -3,7 +3,7 @@
 
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
-use laravel::validation::{InvalidInput, ValidRequest};
+use laravel::validation::ValidRequest;
 use serde_json::json;
 
 use crate::models::{Admin, KycSubmission};
@@ -34,7 +34,17 @@ async fn decided(
         }
         Err(error) => session.flash("flash.error", error.to_string()),
     }
-    Ok(htmx::location(request, &format!("/admin/kyc/{}", row.id)))
+    Ok(back(request))
+}
+
+/// The list the dialog was opened on, with its filters.
+fn back(request: &Request) -> Response {
+    let list = request
+        .header("Referer")
+        .and_then(|referer| referer.find("/admin/kyc").map(|at| referer[at..].to_string()))
+        .filter(|path| path == "/admin/kyc" || path.starts_with("/admin/kyc?"))
+        .unwrap_or_else(|| "/admin/kyc".into());
+    htmx::location(request, &list)
 }
 
 async fn find(id: u64) -> laravel::Result<KycSubmission> {
@@ -66,7 +76,9 @@ pub async fn approve(
 #[laravel::input]
 #[validate(authenticated)]
 pub struct Rejection {
+    /// One of the listed reasons, or `other` with `other_reason`.
     reason: Option<String>,
+    other_reason: Option<String>,
 }
 
 pub async fn reject(
@@ -76,11 +88,16 @@ pub async fn reject(
 ) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
     let row = find(id).await?;
-    let reason = form.reason.as_deref().unwrap_or_default().trim().to_string();
-    if reason.is_empty() || reason.len() > 1000 {
-        let mut invalid = InvalidInput::new();
-        invalid.add("reason", "admin.kyc.reason_required");
-        return Err(invalid.into());
+    let chosen = form.reason.as_deref().unwrap_or_default().trim();
+    let reason = if chosen == "other" {
+        form.other_reason.as_deref().unwrap_or_default().trim()
+    } else {
+        chosen
+    }
+    .to_string();
+    if reason.is_empty() || reason.chars().count() > 1000 {
+        request.session()?.flash("flash.error", "admin.kyc.reason_required");
+        return Ok(back(&request));
     }
     let outcome = kyc::reject(&admin, &row, &reason).await?;
     let properties = Some(json!({ "reason": reason }));

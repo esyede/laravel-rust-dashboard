@@ -53,7 +53,6 @@ pub fn routes(route: &mut Router) {
                 .middleware(feature("devices"));
             route.middleware(feature("kyc")).group(|route| {
                 route.get("/admin/kyc", kyc::index);
-                route.get("/admin/kyc/{kyc}", kyc::show);
                 route.get("/admin/kyc/{kyc}/files/{kind}", kyc_files::show);
                 route.post("/admin/kyc/{kyc}/approve", kyc_reviews::approve);
                 route.post("/admin/kyc/{kyc}/reject", kyc_reviews::reject);

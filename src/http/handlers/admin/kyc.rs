@@ -1,4 +1,5 @@
-//! `/admin/kyc`: identity verification submissions to review.
+//! `/admin/kyc`: identity verification submissions to review. Approving,
+//! rejecting and the details are dialogs on the list.
 
 use laravel::auth::Authenticated;
 use laravel::db::{self, col};
@@ -9,6 +10,8 @@ use serde_json::json;
 
 use super::users::admin_zone;
 use crate::models::{Admin, KycSubmission, User};
+use crate::services::kyc;
+use crate::services::settings::Settings;
 use crate::support::{paging, timezones};
 
 #[laravel::query]
@@ -23,7 +26,7 @@ pub struct Filters {
 }
 
 pub async fn index(
-    Authenticated(_admin): Authenticated<Admin>,
+    Authenticated(admin): Authenticated<Admin>,
     Query(mut filters): Query<Filters>,
 ) -> laravel::Result<Response> {
     let status = filters
@@ -51,6 +54,13 @@ pub async fn index(
         .appends(&filters);
     let pager = paging::pager(&page);
     let users = User::find_many(page.items().iter().map(|row| row.user_id).collect::<Vec<_>>()).await?;
+    let reviewers = Admin::find_many(
+        page.items()
+            .iter()
+            .filter_map(|row| row.reviewed_by)
+            .collect::<Vec<_>>(),
+    )
+    .await?;
     let rows: Vec<_> = page
         .items()
         .iter()
@@ -61,6 +71,8 @@ pub async fn index(
                 "name": user.map(|u| u.name.clone()).unwrap_or_default(),
                 "email": user.map(|u| u.email.clone()).unwrap_or_default(),
                 "created_at": row.created_at, "reviewed_at": row.reviewed_at,
+                "reviewer": reviewers.iter().find(|a| Some(a.id) == row.reviewed_by).map(|a| a.name.clone()),
+                "note": row.rejection_reason,
             })
         })
         .collect();
@@ -70,33 +82,11 @@ pub async fn index(
         || filters.to.is_some();
     Ok(view(
         "admin.kyc.index",
-        data! { rows, pager, filters, status, active, per_page => paging::per_page(filters.per_page) },
+        data! {
+            rows, pager, filters, status, active,
+            per_page => paging::per_page(filters.per_page),
+            reasons => kyc::rejection_reasons(&Settings::load().await?, &admin.locale),
+        },
     )
     .into_response())
-}
-
-pub async fn show(Authenticated(_admin): Authenticated<Admin>, Params(id): Params<u64>) -> laravel::Result<Response> {
-    let Some(row) = KycSubmission::find(id).await? else {
-        laravel::abort!(404);
-    };
-    let user = User::find(row.user_id).await?;
-    let reviewer = match row.reviewed_by {
-        Some(id) => Admin::find(id).await?.map(|admin| admin.name),
-        None => None,
-    };
-    let previous = KycSubmission::query()
-        .filter(KycSubmission::user_id.eq(row.user_id) & KycSubmission::id.lt(row.id))
-        .count()
-        .await?;
-    let name = user
-        .as_ref()
-        .map(|u| {
-            if u.name.is_empty() {
-                u.email.clone()
-            } else {
-                u.name.clone()
-            }
-        })
-        .unwrap_or_default();
-    Ok(view("admin.kyc.show", data! { row, user, name, reviewer, previous }).into_response())
 }

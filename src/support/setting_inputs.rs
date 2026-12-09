@@ -21,6 +21,7 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Int { .. } => "int",
         Kind::Select(_) => "select",
         Kind::Secret => "secret",
+        Kind::Lines => "lines",
     }
 }
 

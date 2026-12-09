@@ -427,6 +427,10 @@
       "label": "Simpan notifikasi terbaca (hari)",
       "help": "Notifikasi terbaca yang lebih lama dihapus setiap hari; 0 = simpan selamanya."
     },
+    "kyc_rejection_reasons": {
+      "label": "Alasan penolakan",
+      "help": "Pilihan di dialog tolak, satu alasan per baris; \"Lainnya\" selalu ditambahkan. Kosong = daftar standar."
+    },
     "kyc_max_upload_mb": {
       "label": "Ukuran foto maksimal (MB)",
       "help": "Per foto (1–5); kedua foto harus muat dalam satu unggahan 12 MB."

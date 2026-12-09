@@ -121,7 +121,7 @@
                     {% set status = kyc.status if kyc else 'none' %}
                     <li class="list-group-item">
                         {{ t('ui.admin.kyc') }}
-                        <span class="pull-right">{% if kyc %}<a href="/admin/kyc/{{ kyc.id }}">{% endif %}<span class="label {{ {'approved': 'label-success', 'pending': 'label-warning', 'rejected': 'label-danger'}[status] or 'label-default' }}" data-kyc-status="{{ status }}">{{ t('kyc.status.' ~ status) }}</span>{% if kyc %}</a>{% endif %}</span>
+                        <span class="pull-right">{% if kyc %}<a href="/admin/kyc?status=all&amp;q={{ user.email|urlencode }}">{% endif %}<span class="label {{ {'approved': 'label-success', 'pending': 'label-warning', 'rejected': 'label-danger'}[status] or 'label-default' }}" data-kyc-status="{{ status }}">{{ t('kyc.status.' ~ status) }}</span>{% if kyc %}</a>{% endif %}</span>
                     </li>
                     {% endif %}
                 </ul>

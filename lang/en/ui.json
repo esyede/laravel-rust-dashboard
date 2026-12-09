@@ -427,6 +427,10 @@
       "label": "Keep read notifications (days)",
       "help": "Older read notifications are deleted daily; 0 = keep forever."
     },
+    "kyc_rejection_reasons": {
+      "label": "Rejection reasons",
+      "help": "The choices in the reject dialog, one per line; \"Other\" is always added. Empty = the standard list."
+    },
     "kyc_max_upload_mb": {
       "label": "Max photo size (MB)",
       "help": "Per photo (1–5); both photos must fit one 12 MB upload."

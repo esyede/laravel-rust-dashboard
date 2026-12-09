@@ -27,6 +27,8 @@ pub enum Kind {
     Select(&'static [&'static str]),
     /// Stored encrypted; write-only in the forms.
     Secret,
+    /// Several lines of text, one entry per line.
+    Lines,
 }
 
 /// One whitelisted setting key.
@@ -238,7 +240,10 @@ pub const FEATURES: &[Feature] = &[
         "kyc",
         "features.kyc",
         "account",
-        &[int("kyc.max_upload_mb", "kyc", "5", 1, 5)],
+        &[
+            int("kyc.max_upload_mb", "kyc", "5", 1, 5),
+            field("kyc.rejection_reasons", "kyc", Kind::Lines, ""),
+        ],
     ),
     feature(
         "devices",
@@ -498,6 +503,7 @@ pub fn invalid(key: &str, value: &str) -> Option<&'static str> {
         }
         Kind::Select(options) => (!options.contains(&value)).then_some("admin.settings.errors.invalid"),
         Kind::Secret => (value.chars().count() > 2000).then_some("admin.settings.errors.too_long"),
+        Kind::Lines => (value.chars().count() > 4000).then_some("admin.settings.errors.too_long"),
         _ if value.chars().count() > 255 => Some("admin.settings.errors.too_long"),
         Kind::Email if !value.is_empty() && !looks_like_email(value) => Some(if key == "app.support_email" {
             "admin.settings.errors.support_email_invalid"

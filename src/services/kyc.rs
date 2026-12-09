@@ -127,6 +127,22 @@ pub async fn approve(admin: &Admin, row: &KycSubmission) -> laravel::Result<Resu
     review(admin, row, APPROVED, None).await
 }
 
+/// The reasons the reject form offers: the KYC feature's list, one per
+/// line, or the standard list in `locale` while it is empty.
+pub fn rejection_reasons(settings: &Settings, locale: &str) -> Vec<String> {
+    let own = settings.string("kyc.rejection_reasons");
+    let text = if own.trim().is_empty() {
+        crate::support::lang::get(locale, "admin.kyc.default_reasons")
+    } else {
+        own
+    };
+    text.lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(String::from)
+        .collect()
+}
+
 pub async fn reject(admin: &Admin, row: &KycSubmission, reason: &str) -> laravel::Result<Result<(), Error>> {
     review(admin, row, REJECTED, Some(reason)).await
 }
