@@ -1,7 +1,8 @@
 //! Team invitations.
 
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::model::{create, update};
+use laravel::rate_limit::{self, Limit};
 
 use crate::models::{Team, TeamInvitation, TeamUser, User};
 use crate::services::auth::{generate_token, hash_token, normalize_email};
@@ -27,6 +28,10 @@ pub enum InvitationError {
     AlreadyMember,
     #[error("team.member_limit")]
     MemberLimit,
+    #[error("invitation.daily_limit")]
+    DailyLimit,
+    #[error("invitation.join_limit")]
+    JoinLimit,
     #[error("team.forbidden")]
     Forbidden,
     #[error("team.invalid_role")]
@@ -115,6 +120,9 @@ pub async fn invite(actor: &User, actor_role: &str, team: &Team, email: &str, ro
         if slots_used(team).await? >= limit {
             return Ok(Err(InvitationError::MemberLimit));
         }
+        if !spend_daily_mail(team).await? {
+            return Ok(Err(InvitationError::DailyLimit));
+        }
         let invitation = create!(TeamInvitation {
             team_id: team.id,
             email: &email,
@@ -139,6 +147,18 @@ pub async fn invite(actor: &User, actor_role: &str, team: &Team, email: &str, ro
     Ok(Ok(raw))
 }
 
+/// Takes one of the team's invitation mails for the last 24 hours
+/// (`limits.team_invites_per_day`), so a team cannot be used to send spam.
+async fn spend_daily_mail(team: &Team) -> laravel::Result<bool> {
+    let per_day = Settings::load()
+        .await?
+        .int("limits.team_invites_per_day")
+        .clamp(1, u32::MAX as i64) as u32;
+    // The size is part of the key, so a changed setting starts a fresh bucket.
+    let key = format!("invites:team:{per_day}:{}", team.id);
+    Ok(rate_limit::attempt(&key, Limit::per_day(per_day)).await?.is_ok())
+}
+
 /// A fresh link and expiry; an expired invitation needs a free seat again.
 pub async fn resend(
     actor_role: &str,
@@ -156,6 +176,9 @@ pub async fn resend(
     }
     if expired(&invitation) && slots_used(team).await? >= invite_limit(team).await? {
         return Ok(Err(InvitationError::MemberLimit));
+    }
+    if !spend_daily_mail(team).await? {
+        return Ok(Err(InvitationError::DailyLimit));
     }
     let (raw, hash) = generate_token();
     let expires_at = laravel::now() + ttl().await?;
@@ -279,6 +302,16 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
     let limit = invite_limit(&team).await?;
 
     let joined = db::transaction(async |_tx| {
+        // The member's row is locked so two invitations accepted at once
+        // cannot pass the join limit.
+        db::table("users")
+            .filter(col("id").eq(user.id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?;
+        if !team::can_join_team(user).await? {
+            return Ok(Err(InvitationError::JoinLimit));
+        }
         let claimed = update!(TeamInvitation::query().filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null()) {
             accepted_at: laravel::now(),
         })

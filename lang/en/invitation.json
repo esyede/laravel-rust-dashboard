@@ -5,6 +5,8 @@
   "email_mismatch": "This invitation is for a different email address.",
   "pending": "An invitation for this email is already pending.",
   "already_member": "That person is already a team member.",
+  "daily_limit": "This team has sent as many invitations as it may in 24 hours. Try again later.",
+  "join_limit": "You have joined as many teams as you may. Leave one before joining another.",
   "sent": "Invitation sent.",
   "resent": "Invitation sent again.",
   "revoked": "Invitation revoked.",

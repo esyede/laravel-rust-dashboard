@@ -13,6 +13,9 @@ pub const LIMIT_TEAM_INVITES: &str = "team_invites";
 /// Active API keys at once.
 pub const LIMIT_API_TOKENS: &str = "api_tokens";
 
+/// API requests a minute across all of a team's keys.
+pub const LIMIT_API_TEAM_RATE: &str = "api_team_rate_per_minute";
+
 /// Capabilities a plan can grant or withhold.
 pub const TEAM_CAPABILITIES: [&str; 2] = ["invitations", "api"];
 

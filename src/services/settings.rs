@@ -120,8 +120,11 @@ pub const MAIL: &[Field] = &[
     field("mail.from_name", "mail", Kind::Text, "SaaS Starter").env("MAIL_FROM_NAME"),
 ];
 
-/// How many teams one member may start.
-pub const TEAMS: &[Field] = &[int("limits.teams_per_user", "teams", "1", 1, 100)];
+/// How many teams one member may start and join.
+pub const TEAMS: &[Field] = &[
+    int("limits.teams_per_user", "teams", "1", 1, 100),
+    int("limits.teams_joined_per_user", "teams", "10", 1, 100),
+];
 
 /// What `app:prune` keeps.
 pub const RETENTION: &[Field] = &[
@@ -190,6 +193,7 @@ pub const FEATURES: &[Feature] = &[
         &[
             int("limits.team_invites", "invitations", "5", 1, 1000),
             int("invitations.expiry_days", "invitations", "7", 1, 90),
+            int("limits.team_invites_per_day", "invitations", "20", 1, 1000),
         ],
     ),
     feature(
@@ -227,6 +231,7 @@ pub const FEATURES: &[Feature] = &[
         "integrations",
         &[
             int("limits.api_tokens", "api", "5", 1, 1000),
+            int("limits.api_team_rate_per_minute", "api", "300", 1, 100_000),
             int("api.max_token_days", "api", "90", 0, 3650),
             int("api.rate_per_minute", "api", "60", 1, 10_000),
         ],

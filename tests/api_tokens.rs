@@ -258,3 +258,26 @@ async fn a_team_holds_up_to_its_limit_of_working_tokens(app: Application) -> lar
     ));
     Ok(())
 }
+
+#[laravel::test]
+async fn a_teams_keys_share_one_rate_besides_their_own(app: Application) -> laravel::Result<()> {
+    let (team, owner, _) = team_with_editor().await?;
+    settings::update(&[("limits.api_team_rate_per_minute".into(), "3".into())])
+        .await?
+        .expect("saved");
+    let (first, _) = api_tokens::create(&owner, &team, "One", None).await?.unwrap();
+    let (second, _) = api_tokens::create(&owner, &team, "Two", None).await?.unwrap();
+
+    for raw in [&first, &second, &first] {
+        app.get("/api/v1/me")
+            .header("Authorization", format!("Bearer {raw}"))
+            .await
+            .assert_ok();
+    }
+    app.get("/api/v1/me")
+        .header("Authorization", format!("Bearer {second}"))
+        .await
+        .assert_status(429)
+        .assert_header("X-RateLimit-Limit", "3");
+    Ok(())
+}

@@ -107,6 +107,14 @@ pub async fn teams_of(user: &User) -> laravel::Result<Vec<Team>> {
     Ok(teams)
 }
 
+/// Whether the member may join another team under
+/// `limits.teams_joined_per_user` (teams they own do not count).
+pub async fn can_join_team(user: &User) -> laravel::Result<bool> {
+    let joined = TeamUser::query().filter(TeamUser::user_id.eq(user.id)).count().await?
+        - Team::query().filter(Team::owner_id.eq(user.id)).count().await?;
+    Ok((joined as i64) < Settings::load().await?.int("limits.teams_joined_per_user"))
+}
+
 pub async fn has_team(user: &User) -> laravel::Result<bool> {
     TeamUser::query().filter(TeamUser::user_id.eq(user.id)).exists().await
 }

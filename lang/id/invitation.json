@@ -5,6 +5,8 @@
   "email_mismatch": "Undangan ini ditujukan untuk alamat email yang berbeda.",
   "pending": "Undangan untuk email ini masih menunggu.",
   "already_member": "Orang tersebut sudah menjadi anggota tim.",
+  "daily_limit": "Tim ini sudah mengirim undangan sebanyak batasnya dalam 24 jam. Coba lagi nanti.",
+  "join_limit": "Anda sudah bergabung ke tim sebanyak batasnya. Keluar dari salah satu tim sebelum bergabung ke tim lain.",
   "sent": "Undangan dikirim.",
   "resent": "Undangan dikirim ulang.",
   "revoked": "Undangan dicabut.",

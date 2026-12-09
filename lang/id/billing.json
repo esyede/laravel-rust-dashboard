@@ -40,7 +40,8 @@
   },
   "limits": {
     "team_invites": "Hingga :n anggota undangan",
-    "api_tokens": "Hingga :n API key"
+    "api_tokens": "Hingga :n API key",
+    "api_team_rate_per_minute": "Hingga :n request API per menit"
   },
   "allows": {
     "invitations": "Undangan tim",
@@ -151,6 +152,7 @@
     "entitlements_desc": "Kosong atau \"Default admin\" memakai pengaturan sistem.",
     "limit_team_invites": "Anggota undangan",
     "limit_api_tokens": "API key",
+    "limit_api_team_rate_per_minute": "Request API per menit",
     "limit_help": "Kosong = default admin.",
     "allow_default": "Default admin",
     "allow_yes": "Termasuk",

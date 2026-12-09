@@ -14,6 +14,8 @@
 <div class="alert alert-danger" role="alert" data-alert="danger">{{ t('invitation.show.mismatch', email=viewer_email) }}</div>
 {% elif already_member %}
 <div class="alert alert-info" role="alert" data-alert="info">{{ t('invitation.show.already_member') }} <a href="/teams/{{ team_id }}/dashboard">{{ t('invitation.show.open_dashboard') }}</a></div>
+{% elif join_limit %}
+<div class="alert alert-warning" role="alert" data-alert="warning" data-join-limit>{{ t('invitation.join_limit') }}</div>
 {% elif viewer_email %}
 <form method="post" action="{{ path }}/accept" hx-boost="false">
     {{ csrf_field() }}

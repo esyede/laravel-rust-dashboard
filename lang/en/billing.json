@@ -40,7 +40,8 @@
   },
   "limits": {
     "team_invites": "Up to :n invited members",
-    "api_tokens": "Up to :n API keys"
+    "api_tokens": "Up to :n API keys",
+    "api_team_rate_per_minute": "Up to :n API requests a minute"
   },
   "allows": {
     "invitations": "Team invitations",
@@ -151,6 +152,7 @@
     "entitlements_desc": "Empty or \"Admin default\" uses the system settings.",
     "limit_team_invites": "Invited members",
     "limit_api_tokens": "API keys",
+    "limit_api_team_rate_per_minute": "API requests a minute",
     "limit_help": "Empty = admin default.",
     "allow_default": "Admin default",
     "allow_yes": "Included",

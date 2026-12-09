@@ -371,6 +371,18 @@
       "label": "API keys per team",
       "help": "Active keys at once (1–1000); revoked and expired ones do not count. A plan may override it."
     },
+    "limits_teams_joined_per_user": {
+      "label": "Teams joined per member",
+      "help": "How many teams one member may join by invitation (1–100); teams they started do not count."
+    },
+    "limits_team_invites_per_day": {
+      "label": "Invitation mails per team a day",
+      "help": "Invitations sent or resent by one team in 24 hours (1–1000), against spam."
+    },
+    "limits_api_team_rate_per_minute": {
+      "label": "API requests per team a minute",
+      "help": "Shared by all of a team's keys, on top of the per-key limit (1–100000). A plan may override it."
+    },
     "limits_team_invites": {
       "label": "Invited seats per team",
       "help": "Members besides the owner plus open invitations (1–1000). A plan may override it."

@@ -371,6 +371,18 @@
       "label": "API key per tim",
       "help": "Key aktif sekaligus (1–1000); yang dicabut atau kedaluwarsa tidak dihitung. Paket bisa menimpanya."
     },
+    "limits_teams_joined_per_user": {
+      "label": "Tim yang diikuti per anggota",
+      "help": "Berapa tim yang boleh diikuti satu anggota lewat undangan (1–100); tim yang dibuat sendiri tidak dihitung."
+    },
+    "limits_team_invites_per_day": {
+      "label": "Email undangan per tim per hari",
+      "help": "Undangan yang dikirim atau dikirim ulang satu tim dalam 24 jam (1–1000), untuk mencegah spam."
+    },
+    "limits_api_team_rate_per_minute": {
+      "label": "Request API per tim per menit",
+      "help": "Dipakai bersama semua key milik tim, di luar batas per key (1–100000). Paket bisa menimpanya."
+    },
     "limits_team_invites": {
       "label": "Kursi undangan per team",
       "help": "Anggota selain pemilik ditambah undangan terbuka (1–1000). Paket dapat menggantinya."

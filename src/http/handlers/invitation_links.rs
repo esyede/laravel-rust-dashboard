@@ -40,10 +40,10 @@ pub async fn page(
     invitation: &TeamInvitation,
     team: &Team,
 ) -> laravel::Result<Response> {
-    let (viewer_email, mismatch, already_member) = match &viewer {
+    let (viewer_email, mismatch, already_member, join_limit) = match &viewer {
         None => {
             session.put(LOGIN_INTENT, &path);
-            (None, false, false)
+            (None, false, false, false)
         }
         Some(viewer) => {
             if session.get::<String>(LOGIN_INTENT).as_deref() == Some(path.as_str()) {
@@ -51,7 +51,8 @@ pub async fn page(
             }
             let mismatch = normalize_email(&viewer.email) != normalize_email(&invitation.email);
             let already_member = !mismatch && team::role_in(team, viewer.id).await?.is_some();
-            (Some(viewer.email.clone()), mismatch, already_member)
+            let join_limit = !mismatch && !already_member && !team::can_join_team(viewer).await?;
+            (Some(viewer.email.clone()), mismatch, already_member, join_limit)
         }
     };
 
@@ -66,6 +67,7 @@ pub async fn page(
             viewer_email,
             mismatch,
             already_member,
+            join_limit,
             signup_open => crate::services::settings::Settings::load().await?.bool("auth.signup_enabled"),
         },
     )

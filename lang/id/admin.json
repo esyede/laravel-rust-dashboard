@@ -38,7 +38,7 @@
     "two_factor_manage": "Kelola autentikasi dua faktor",
     "save_hint": "Menyimpan semua tab sekaligus.",
     "group_app_desc": "Nama, kontak dukungan, bahasa bawaan, dan zona waktu.",
-    "group_access_desc": "Siapa yang boleh membuat akun dan berapa tim yang boleh dibuat tiap anggota.",
+    "group_access_desc": "Siapa yang boleh membuat akun dan berapa tim yang boleh dibuat atau diikuti tiap anggota.",
     "group_maintenance_desc": "Matikan aplikasi member sementara saat perawatan.",
     "group_security_desc": "Autentikasi dua faktor untuk pengguna dan admin.",
     "two_factor_manage_hint": "Atur autentikasi dua faktor untuk akun admin Anda sendiri.",

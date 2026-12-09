@@ -50,9 +50,12 @@ pub async fn throttle_api(request: Request, next: Next) -> laravel::Result<Respo
     match rate_limit::attempt(&key, Limit::per_minute(per_minute)).await? {
         Ok(quota) => {
             let mut response = next.run(request).await;
+            // A team over its own rate already says so in these headers.
             let headers = response.headers_mut();
-            headers.insert("X-RateLimit-Limit", quota.limit().into());
-            headers.insert("X-RateLimit-Remaining", quota.remaining().into());
+            if !headers.contains_key("X-RateLimit-Limit") {
+                headers.insert("X-RateLimit-Limit", quota.limit().into());
+                headers.insert("X-RateLimit-Remaining", quota.remaining().into());
+            }
             Ok(response)
         }
         Err(throttled) => {
@@ -84,6 +87,16 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
             tracing::error!(%error, "revoke api tokens of a member without manage_settings");
         }
         return Ok(api_error(&request, 401, "unauthorized", None).await);
+    }
+    // Every key of the team shares one bucket besides its own.
+    let per_minute = entitlements::team_limit(&team, entitlements::LIMIT_API_TEAM_RATE)
+        .await?
+        .clamp(1, u32::MAX as i64) as u32;
+    let key = format!("api:team:{per_minute}:{}", team.id);
+    if let Err(throttled) = rate_limit::attempt(&key, Limit::per_minute(per_minute)).await? {
+        let mut response = (StatusCode::TOO_MANY_REQUESTS, "Too Many Requests").into_response();
+        response.headers_mut().extend(throttled.headers());
+        return Ok(response);
     }
     api_tokens::touch(&token).await;
     request.extensions_mut().insert(ApiCaller { token, user, team });

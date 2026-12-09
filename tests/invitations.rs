@@ -446,3 +446,69 @@ async fn an_invitee_answers_before_onboarding(app: Application) -> laravel::Resu
     .await;
     Ok(())
 }
+
+#[laravel::test]
+async fn a_team_sends_a_limited_number_of_invitation_mails_a_day(_app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    app::services::settings::update(&[("limits.team_invites_per_day".into(), "2".into())])
+        .await?
+        .expect("saved");
+    invitations::invite(&owner, "owner", &team, "a@example.com", "editor")
+        .await?
+        .expect("first");
+    invitations::invite(&owner, "owner", &team, "b@example.com", "editor")
+        .await?
+        .expect("second");
+
+    assert!(matches!(
+        invitations::invite(&owner, "owner", &team, "c@example.com", "editor").await?,
+        Err(invitations::InvitationError::DailyLimit)
+    ));
+    let pending = TeamInvitation::first_where(TeamInvitation::email.eq("a@example.com"))
+        .await?
+        .expect("pending");
+    assert!(matches!(
+        invitations::resend("owner", &team, pending).await?,
+        Err(invitations::InvitationError::DailyLimit)
+    ));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_member_joins_a_limited_number_of_teams(app: Application) -> laravel::Result<()> {
+    app::services::settings::update(&[("limits.teams_joined_per_user".into(), "1".into())])
+        .await?
+        .expect("saved");
+    let (first, first_owner) = owned_team("one@example.com").await?;
+    let (second, second_owner) = owned_team("two@example.com").await?;
+    let (_, mut member) = owned_team("member@example.com").await?;
+    let raw = invitations::invite(&first_owner, "owner", &first, "member@example.com", "editor")
+        .await?
+        .expect("invite");
+    invitations::accept(&mut member, &raw)
+        .await?
+        .expect("teams they own do not count");
+
+    let raw = invitations::invite(&second_owner, "owner", &second, "member@example.com", "editor")
+        .await?
+        .expect("invite");
+    app.get(format!("/invitations/{raw}"))
+        .acting_as(&member)
+        .await
+        .assert_ok()
+        .assert_see("data-join-limit")
+        .assert_dont_see("data-accept");
+    assert!(matches!(
+        invitations::accept(&mut member, &raw).await?,
+        Err(invitations::InvitationError::JoinLimit)
+    ));
+    assert_eq!(team::role_in(&second, member.id).await?, None);
+    assert!(
+        invitations::find_by_token(&raw)
+            .await?
+            .expect("still open")
+            .accepted_at
+            .is_none()
+    );
+    Ok(())
+}
