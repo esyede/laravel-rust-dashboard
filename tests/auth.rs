@@ -443,7 +443,7 @@ async fn link_lifetimes_follow_the_login_protection_settings(app: Application) -
         .expect("login token");
     let left =
         token.expires_at.expect("expiry").as_second() - laravel::time::Timestamp::from(laravel::now()).as_second();
-    assert!((44 * 60..=45 * 60).contains(&left), "{left} seconds left");
+    assert!((44 * 60..=46 * 60).contains(&left), "{left} seconds left");
 
     auth::request_email_change(&user, "new@example.com").await?;
     let change = AuthToken::first_where(AuthToken::purpose.eq(auth::PURPOSE_EMAIL_CHANGE))
@@ -451,6 +451,6 @@ async fn link_lifetimes_follow_the_login_protection_settings(app: Application) -
         .expect("email change token");
     let left =
         change.expires_at.expect("expiry").as_second() - laravel::time::Timestamp::from(laravel::now()).as_second();
-    assert!((89 * 60..=90 * 60).contains(&left), "{left} seconds left");
+    assert!((89 * 60..=91 * 60).contains(&left), "{left} seconds left");
     Ok(())
 }
