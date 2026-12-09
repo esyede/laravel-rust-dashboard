@@ -4,7 +4,7 @@ use laravel::model::{create, update};
 use laravel::time::Timestamp;
 
 use crate::models::{Admin, AdminAuthToken};
-use crate::services::auth::{MAGIC_LINK_MINUTES, generate_token, hash_token, normalize_email};
+use crate::services::auth::{expires_in, generate_token, hash_token, link_minutes, normalize_email};
 
 /// The session key that holds the signed-in admin.
 pub const SESSION_KEY: &str = "admin_id";
@@ -28,7 +28,7 @@ pub async fn request_magic_link(email: &str) -> laravel::Result<Option<(Admin, S
         return Ok(None);
     };
     let (raw, hash) = generate_token();
-    let expires_at = laravel::now() + std::time::Duration::from_secs(MAGIC_LINK_MINUTES as u64 * 60);
+    let expires_at = expires_in(link_minutes().await?);
     create!(AdminAuthToken {
         admin_id: admin.id,
         email: &email,

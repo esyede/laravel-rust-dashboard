@@ -457,7 +457,7 @@
     },
     "prune_token_grace_hours": {
       "label": "Simpan tautan masuk kedaluwarsa (jam)",
-      "help": "Tautan masuk dan ganti email yang sudah dipakai atau kedaluwarsa dihapus selama ini setelah kedaluwarsa (tautan masuk berlaku 15 menit). 0 = saat pembersihan berikutnya."
+      "help": "Tautan masuk dan ganti email yang sudah dipakai atau kedaluwarsa dihapus selama ini setelah kedaluwarsa (masa berlaku tautan diatur di Perlindungan login). 0 = saat pembersihan berikutnya."
     },
     "prune_failed_jobs_days": {
       "label": "Job gagal (hari)",
@@ -539,6 +539,14 @@
     "login_min_fill_seconds": {
       "label": "Waktu isi minimum (detik)",
       "help": "Form yang terkirim lebih cepat dari ini setelah halaman dibuka dianggap bot dan diminta mengulang. 0 = mati."
+    },
+    "login_link_minutes": {
+      "label": "Masa berlaku tautan login (menit)",
+      "help": "Berapa lama tautan login member atau admin dan tautan pendaftaran bisa dipakai. Lebih singkat lebih aman; lebih lama membantu email yang lambat."
+    },
+    "login_email_change_minutes": {
+      "label": "Masa berlaku tautan ganti email (menit)",
+      "help": "Berapa lama tautan konfirmasi email masuk yang baru bisa dipakai."
     },
     "login_check_mx": {
       "label": "Periksa domain email",

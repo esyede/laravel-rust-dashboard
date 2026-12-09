@@ -43,6 +43,7 @@ pub async fn create(session: Session) -> laravel::Result<Response> {
             sent => sent.map(|key| lang::get(&locale, &key)),
             honeypot => login_guard::HONEYPOT_FIELD,
             turnstile_site_key => turnstile::site_key(&settings),
+            minutes => settings.int("login.link_minutes"),
         },
     );
     Ok(page.into_response())
@@ -73,7 +74,11 @@ pub async fn store(session: Session, input: ValidRequest<RegisterRequest>) -> la
             let raw = auth::request_signup_link(&form.email, &form.name).await?;
             let link = laravel::url::to(&format!("/login/magic/{raw}"));
             let locale = session_locale(&session).await;
-            if let Err(error) = mail::send("auth.signup", &locale, &form.email, &[("link", link)]).await {
+            let data = [
+                ("link", link),
+                ("minutes", settings.int("login.link_minutes").to_string()),
+            ];
+            if let Err(error) = mail::send("auth.signup", &locale, &form.email, &data).await {
                 tracing::error!(%error, "signup link mail failed");
             }
         }

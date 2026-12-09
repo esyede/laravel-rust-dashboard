@@ -6,12 +6,26 @@ use rand::RngCore;
 use sha2::{Digest, Sha256};
 
 use crate::models::{AuthToken, User};
+use crate::services::settings::Settings;
 
-pub const MAGIC_LINK_MINUTES: i64 = 15;
-pub const EMAIL_CHANGE_MINUTES: i64 = 30;
 pub const PURPOSE_LOGIN: &str = "login";
 pub const PURPOSE_SIGNUP: &str = "signup";
 pub const PURPOSE_EMAIL_CHANGE: &str = "email_change";
+
+/// How long a login, signup or admin login link works (Login protection).
+pub async fn link_minutes() -> laravel::Result<i64> {
+    Ok(Settings::load().await?.int("login.link_minutes"))
+}
+
+/// How long an email change link works (Login protection).
+pub async fn email_change_minutes() -> laravel::Result<i64> {
+    Ok(Settings::load().await?.int("login.email_change_minutes"))
+}
+
+/// When a link made now for `minutes` stops working.
+pub fn expires_in(minutes: i64) -> Timestamp {
+    Timestamp::from(laravel::now() + std::time::Duration::from_secs(minutes.max(1) as u64 * 60))
+}
 
 /// Errors whose message is the lang key shown to the visitor.
 #[derive(Debug, thiserror::Error)]
@@ -71,7 +85,7 @@ async fn store_link(email: &str, purpose: &str, name: Option<&str>) -> laravel::
     let email = normalize_email(email);
     let (raw, hash) = generate_token();
     let user = User::first_where(User::email.eq(&email)).await?;
-    let expires_at = laravel::now() + std::time::Duration::from_secs(MAGIC_LINK_MINUTES as u64 * 60);
+    let expires_at = expires_in(link_minutes().await?);
     create!(AuthToken {
         user_id: user.map(|u| u.id),
         email: &email,
@@ -154,7 +168,7 @@ pub async fn consume_magic_link(
 /// address; returns the raw token.
 pub async fn request_email_change(user: &User, new_email: &str) -> laravel::Result<String> {
     let (raw, hash) = generate_token();
-    let expires_at = laravel::now() + std::time::Duration::from_secs(EMAIL_CHANGE_MINUTES as u64 * 60);
+    let expires_at = expires_in(email_change_minutes().await?);
     create!(AuthToken {
         user_id: user.id,
         email: normalize_email(new_email),

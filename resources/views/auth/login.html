@@ -5,7 +5,7 @@
     {% if sent %}
     <div x-show="!retry" data-login-sent>
         <p class="login-box-msg"><strong>{{ t(prefix ~ '.check_email_title') }}</strong></p>
-        <p class="text-muted">{{ t(prefix ~ '.check_email_body') }}</p>
+        <p class="text-muted">{{ t(prefix ~ '.check_email_body', minutes=minutes) }}</p>
         <div class="alert alert-success" role="alert" data-alert="success">{{ sent }}</div>
         <button type="button" class="btn btn-default btn-block" x-on:click="retry = true">
             <i class="fa fa-arrow-left"></i> {{ t('auth.login.use_other_email') }}

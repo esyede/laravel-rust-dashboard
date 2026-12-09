@@ -97,6 +97,8 @@ pub const SYSTEM: &[Field] = &[
     int("login.daily_cap", "login_guard", "1000", 0, 1_000_000),
     int("login.min_fill_seconds", "login_guard", "2", 0, 60),
     field("login.check_mx", "login_guard", Kind::Bool, "true"),
+    int("login.link_minutes", "login_guard", "15", 5, 1440),
+    int("login.email_change_minutes", "login_guard", "30", 5, 10_080),
 ];
 
 /// The SMTP connection, read on every send.

@@ -40,6 +40,7 @@ pub async fn show(session: Session) -> laravel::Result<View> {
             honeypot => login_guard::HONEYPOT_FIELD,
             turnstile_site_key => turnstile::site_key(&settings),
             signup_open => settings.bool("auth.signup_enabled"),
+            minutes => settings.int("login.link_minutes"),
         },
     ))
 }
@@ -127,7 +128,8 @@ pub async fn screen(
 pub async fn mail_login_link(user: &User) -> laravel::Result<()> {
     let raw = auth::request_magic_link(&user.email).await?;
     let link = laravel::url::to(&format!("/login/magic/{raw}"));
-    if let Err(error) = mail::send("auth.magic_link", &user.locale, &user.email, &[("link", link)]).await {
+    let data = [("link", link), ("minutes", auth::link_minutes().await?.to_string())];
+    if let Err(error) = mail::send("auth.magic_link", &user.locale, &user.email, &data).await {
         tracing::error!(%error, "magic link mail failed");
     }
     Ok(())

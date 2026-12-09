@@ -130,7 +130,7 @@
     "email": "Email",
     "submit": "Email me a login link",
     "check_email_title": "Check your email",
-    "check_email_body": "We sent a magic link to your inbox. It expires in 15 minutes."
+    "check_email_body": "We sent a magic link to your inbox. It expires in :minutes minutes."
   },
   "nav": {
     "dashboard": "Dashboard",

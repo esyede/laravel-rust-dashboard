@@ -130,7 +130,7 @@
     "email": "Email",
     "submit": "Kirim tautan masuk ke email",
     "check_email_title": "Periksa email Anda",
-    "check_email_body": "Kami mengirim tautan masuk ke kotak masuk Anda. Tautan berlaku 15 menit."
+    "check_email_body": "Kami mengirim tautan masuk ke kotak masuk Anda. Tautan berlaku :minutes menit."
   },
   "nav": {
     "dashboard": "Dasbor",

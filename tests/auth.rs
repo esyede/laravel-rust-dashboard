@@ -408,3 +408,49 @@ async fn the_locale_switch_never_leaves_the_site(app: Application) {
         .await
         .assert_redirect_to("/");
 }
+
+#[laravel::test]
+async fn link_lifetimes_follow_the_login_protection_settings(app: Application) -> laravel::Result<()> {
+    for (key, value) in [("login.link_minutes", "45"), ("login.email_change_minutes", "90")] {
+        create!(app::models::Setting {
+            key: key,
+            value: json!(value),
+            group: "login_guard"
+        })
+        .await?;
+    }
+    let user = create!(User {
+        email: "member@example.com",
+        locale: "en"
+    })
+    .await?;
+    let mail = mail::fake();
+
+    let sent = app
+        .post("/login/magic-link")
+        .form([("email", "member@example.com")])
+        .await;
+    mail.assert_queued_where::<Message>(|queued| {
+        queued.has_to("member@example.com") && queued.html().is_some_and(|html| html.contains("expires in 45 minutes"))
+    });
+    app.get("/login")
+        .with_cookies_from(&sent)
+        .await
+        .assert_see("It expires in 45 minutes.");
+
+    let token = AuthToken::first_where(AuthToken::user_id.eq(user.id))
+        .await?
+        .expect("login token");
+    let left =
+        token.expires_at.expect("expiry").as_second() - laravel::time::Timestamp::from(laravel::now()).as_second();
+    assert!((44 * 60..=45 * 60).contains(&left), "{left} seconds left");
+
+    auth::request_email_change(&user, "new@example.com").await?;
+    let change = AuthToken::first_where(AuthToken::purpose.eq(auth::PURPOSE_EMAIL_CHANGE))
+        .await?
+        .expect("email change token");
+    let left =
+        change.expires_at.expect("expiry").as_second() - laravel::time::Timestamp::from(laravel::now()).as_second();
+    assert!((89 * 60..=90 * 60).contains(&left), "{left} seconds left");
+    Ok(())
+}

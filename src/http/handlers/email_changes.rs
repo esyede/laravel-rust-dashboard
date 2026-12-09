@@ -44,7 +44,11 @@ pub async fn store(
     }
     let raw = auth::request_email_change(&user, &email).await?;
     let link = laravel::url::to(&format!("/login/magic/{raw}"));
-    if let Err(error) = mail::send("auth.email_change", &user.locale, &email, &[("link", link)]).await {
+    let data = [
+        ("link", link),
+        ("minutes", auth::email_change_minutes().await?.to_string()),
+    ];
+    if let Err(error) = mail::send("auth.email_change", &user.locale, &email, &data).await {
         tracing::error!(%error, "email change mail failed");
     }
     activity::log(

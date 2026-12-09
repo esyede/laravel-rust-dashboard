@@ -457,7 +457,7 @@
     },
     "prune_token_grace_hours": {
       "label": "Keep expired sign-in links (hours)",
-      "help": "Used or expired sign-in and email-change links are deleted this long after they expire (a sign-in link works for 15 minutes). 0 = at the next cleanup."
+      "help": "Used or expired sign-in and email-change links are deleted this long after they expire (how long a link works is set under Login protection). 0 = at the next cleanup."
     },
     "prune_failed_jobs_days": {
       "label": "Failed jobs (days)",
@@ -539,6 +539,14 @@
     "login_min_fill_seconds": {
       "label": "Minimum fill time (seconds)",
       "help": "A form sent sooner than this after the page opened is treated as a bot and asked to try again. 0 = off."
+    },
+    "login_link_minutes": {
+      "label": "Login link lifetime (minutes)",
+      "help": "How long a member or admin login link and a sign-up link work. Shorter is safer; longer helps slow mail."
+    },
+    "login_email_change_minutes": {
+      "label": "Email change link lifetime (minutes)",
+      "help": "How long the link that confirms a new sign-in email works."
     },
     "login_check_mx": {
       "label": "Check the email domain",

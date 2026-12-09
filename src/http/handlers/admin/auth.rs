@@ -20,17 +20,18 @@ pub struct MagicLinkRequest {
     email: String,
 }
 
-pub async fn show(session: Session) -> View {
+pub async fn show(session: Session) -> laravel::Result<View> {
     let sent: Option<String> = session.get("login.sent");
     let locale = session.get::<String>("locale").unwrap_or_else(|| lang::FALLBACK.into());
-    view(
+    Ok(view(
         "auth.login",
         data! {
             prefix => "admin.login",
             action => "/admin/login/magic-link",
             sent => sent.map(|key| lang::get(&locale, &key)),
+            minutes => crate::services::auth::link_minutes().await?,
         },
-    )
+    ))
 }
 
 /// Answers the same whether or not the address is an admin.
@@ -39,7 +40,11 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
     if let Some((admin, raw)) = admin_auth::request_magic_link(&form.email).await? {
         let link = laravel::url::to(&format!("/admin/login/magic/{raw}"));
         let locale = if admin.locale.is_empty() { "en" } else { &admin.locale };
-        if let Err(error) = mail::send("admin.magic_link", locale, &admin.email, &[("link", link)]).await {
+        let data = [
+            ("link", link),
+            ("minutes", crate::services::auth::link_minutes().await?.to_string()),
+        ];
+        if let Err(error) = mail::send("admin.magic_link", locale, &admin.email, &data).await {
             tracing::error!(%error, "admin magic link mail failed");
         }
     }
