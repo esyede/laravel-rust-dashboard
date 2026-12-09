@@ -53,7 +53,7 @@
     "field_passkey_enabled": "Passkey tersedia",
     "field_passkey_enabled_hint": "Nonaktif secara default: akun yang sudah memakai 2FA bisa menambahkan passkey (sidik jari, wajah, PIN perangkat) sebagai pengganti kode aplikasi. Passkey terikat ke domain APP_URL.",
     "group_login_guard": "Perlindungan login",
-    "group_login_guard_desc": "Batas untuk form login member, yang mengirim tautan ke alamat mana pun. Perubahan berlaku untuk request berikutnya.",
+    "group_login_guard_desc": "Batas untuk form login dan pendaftaran member, yang mengirim tautan ke alamat mana pun. Perubahan berlaku untuk request berikutnya.",
     "suppressions_link": "Alamat diblokir (:count)",
     "suppressions_help": "Alamat yang ditolak permanen oleh server email (kotak surat tidak ada). Tidak dikirimi email lagi.",
     "field_lock_locale": "Kunci ke bahasa default",

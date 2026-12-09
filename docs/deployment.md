@@ -96,6 +96,31 @@ More than one instance needs a shared cache and session store
 across instances. Backups, restores and archive deletions take a lock and
 never overlap.
 
+## Email and spam
+
+The login and register forms mail a link to any address typed in, as any
+signup that confirms the address must. Their limits share one card,
+Admin › Settings › Login protection: per address (10 minutes, hour, day),
+per IP (10 minutes, day), a daily total for the whole site, the minimum
+time to fill the form and the mail-domain (MX) check. A filled honeypot,
+a form sent too fast or an address on the suppression list gets the usual
+answer and no mail. Before going live:
+
+- Turn on Turnstile (Admin › Settings › Features) with the site and secret
+  keys from Cloudflare: it stops scripted posts before any limit is spent.
+- Send through a transactional mail service from a subdomain of its own
+  (for example `mail.your-domain.example`) with SPF, DKIM and DMARC set, so
+  abuse of the forms cannot hurt the reputation of the main domain.
+- Set the daily total to what real traffic needs; when it is reached,
+  login and register mails pause until 00:00 UTC and the admin activity
+  log records it.
+- Only addresses the SMTP server refuses outright are suppressed. Bounces
+  and complaints the service reports later reach the app only through that
+  service's webhook: point it at a small handler that calls
+  `mail_suppressions::add`, so those addresses get no more mail. Admins
+  see and lift them from the "Suppressed addresses" link on the Login
+  protection card.
+
 ## Stopping and probes
 
 - `GET /up` is liveness: `200` while the process serves.
