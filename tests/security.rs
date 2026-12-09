@@ -349,7 +349,10 @@ async fn an_expired_form_goes_back_with_a_notice(app: Application) {
     // A cross-site request must carry the CSRF token, which these lack.
     app.post("/login/magic-link")
         .header("Sec-Fetch-Site", "cross-site")
-        .header("Referer", "http://localhost:8000/login")
+        .header(
+            "Referer",
+            format!("{}/login", laravel::config().app.url.trim_end_matches('/')),
+        )
         .form([("email", "a@example.com")])
         .await
         .assert_redirect_to("/login")
