@@ -38,6 +38,7 @@ pub mod payment_callbacks;
 pub mod profile;
 pub mod readiness;
 pub mod received_invitations;
+pub mod registrations;
 pub mod team_activities;
 pub mod teams;
 pub mod two_factor_challenges;

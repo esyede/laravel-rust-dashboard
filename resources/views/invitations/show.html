@@ -21,6 +21,9 @@
 </form>
 {% else %}
 <a href="/login" class="btn btn-primary btn-block" data-login-cta>{{ t('invitation.show.login_cta') }}</a>
+{% if signup_open %}
+<a href="/register" class="btn btn-default btn-block" data-register-cta>{{ t('invitation.show.register_cta') }}</a>
+{% endif %}
 {% endif %}
 {% if not mismatch %}
 <form method="post" action="{{ path }}/decline" hx-boost="false" style="margin-top:10px">

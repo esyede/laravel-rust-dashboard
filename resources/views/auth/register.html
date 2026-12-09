@@ -1,0 +1,54 @@
+{% extends "layouts.guest" %}
+{% block title %}{{ t('auth.register.title') }} · {{ app_name }}{% endblock %}
+{% block content %}
+<div x-data="{ retry: {{ 'false' if sent else 'true' }} }">
+    {% if sent %}
+    <div x-show="!retry" data-register-sent>
+        <p class="login-box-msg"><strong>{{ t('auth.login.check_email_title') }}</strong></p>
+        <p class="text-muted">{{ t('auth.login.check_email_body') }}</p>
+        <div class="alert alert-success" role="alert" data-alert="success">{{ sent }}</div>
+        <button type="button" class="btn btn-default btn-block" x-on:click="retry = true">
+            <i class="fa fa-arrow-left"></i> {{ t('auth.login.use_other_email') }}
+        </button>
+    </div>
+    {% endif %}
+    <div x-show="retry" {% if sent %}x-cloak{% endif %}>
+        <p class="login-box-msg">
+            <strong>{{ t('auth.register.title') }}</strong>
+            <br><small class="text-muted">{{ t('auth.register.subtitle') }}</small>
+        </p>
+        {% if flash_error %}<div class="alert alert-danger" role="alert" data-alert="danger">{{ flash_error }}</div>{% endif %}
+        <form method="post" action="/register" hx-boost="false" novalidate>
+            {{ csrf_field() }}
+            <div class="form-group{% if error('name') %} has-error{% endif %}">
+                <label for="name">{{ t('auth.register.name') }}</label>
+                <input id="name" name="name" class="form-control" maxlength="255" value="{{ old('name', '') }}" required autofocus autocomplete="name">
+                {% if error('name') %}<p class="help-block" id="name-error">{{ t(error('name')) }}</p>{% endif %}
+            </div>
+            <div class="form-group{% if error('email') %} has-error{% endif %}">
+                <label for="email">{{ t('auth.login.email') }}</label>
+                <input type="email" id="email" name="email" class="form-control" placeholder="you@example.com" value="{{ old('email', '') }}" required autocomplete="email">
+                {% if error('email') %}<p class="help-block" id="email-error">{{ t(error('email')) }}</p>{% endif %}
+            </div>
+            <div class="form-group{% if error('terms') %} has-error{% endif %}">
+                <label style="display:flex;gap:8px;align-items:flex-start;font-weight:400">
+                    <input type="checkbox" name="terms" value="1" required>
+                    <span>{{ t('auth.onboarding.consent') }} <a href="/terms" target="_blank">{{ t('ui.footer.terms') }}</a> &amp; <a href="/privacy" target="_blank">{{ t('ui.footer.privacy') }}</a></span>
+                </label>
+                {% if error('terms') %}<p class="help-block" id="terms-error">{{ t(error('terms')) }}</p>{% endif %}
+            </div>
+            {% if honeypot %}
+            <div class="login-trap" aria-hidden="true">
+                <label for="{{ honeypot }}">{{ t('auth.login.trap_label') }}</label>
+                <input type="text" id="{{ honeypot }}" name="{{ honeypot }}" tabindex="-1" autocomplete="off">
+            </div>
+            {% endif %}
+            {% if turnstile_site_key %}
+            <div class="form-group turnstile" data-turnstile="{{ turnstile_site_key }}" data-language="{{ locale }}"></div>
+            {% endif %}
+            <button type="submit" class="btn btn-primary btn-block">{{ t('auth.register.submit') }}</button>
+        </form>
+        <p class="text-center" style="margin-top:15px" data-login-link>{{ t('auth.register.have_account') }} <a href="/login">{{ t('auth.register.login_link') }}</a></p>
+    </div>
+</div>
+{% endblock %}

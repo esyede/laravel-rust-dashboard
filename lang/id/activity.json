@@ -72,7 +72,8 @@
     "deleted": "menghapus akunnya",
     "email_change_requested": "meminta perubahan email",
     "exported": "mengekspor data akun",
-    "onboarding_completed": "menyelesaikan onboarding"
+    "onboarding_completed": "menyelesaikan onboarding",
+    "registered": "membuat akunnya"
   },
   "kyc": {
     "submitted": "mengirim verifikasi identitas",

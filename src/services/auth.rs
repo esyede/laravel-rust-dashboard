@@ -10,6 +10,7 @@ use crate::models::{AuthToken, User};
 pub const MAGIC_LINK_MINUTES: i64 = 15;
 pub const EMAIL_CHANGE_MINUTES: i64 = 30;
 pub const PURPOSE_LOGIN: &str = "login";
+pub const PURPOSE_SIGNUP: &str = "signup";
 pub const PURPOSE_EMAIL_CHANGE: &str = "email_change";
 
 /// Errors whose message is the lang key shown to the visitor.
@@ -54,8 +55,19 @@ fn expired(expires_at: Option<Timestamp>) -> bool {
     expires_at.is_none_or(|t| t < Timestamp::from(laravel::now()))
 }
 
-/// Stores a login token for `email` and returns the raw token.
+/// Stores a login token for `email` and returns the raw token. Only an
+/// existing account can use it.
 pub async fn request_magic_link(email: &str) -> laravel::Result<String> {
+    store_link(email, PURPOSE_LOGIN, None).await
+}
+
+/// Stores a link that makes the account of the register form and returns
+/// the raw token.
+pub async fn request_signup_link(email: &str, name: &str) -> laravel::Result<String> {
+    store_link(email, PURPOSE_SIGNUP, Some(name.trim())).await
+}
+
+async fn store_link(email: &str, purpose: &str, name: Option<&str>) -> laravel::Result<String> {
     let email = normalize_email(email);
     let (raw, hash) = generate_token();
     let user = User::first_where(User::email.eq(&email)).await?;
@@ -63,7 +75,8 @@ pub async fn request_magic_link(email: &str) -> laravel::Result<String> {
     create!(AuthToken {
         user_id: user.map(|u| u.id),
         email: &email,
-        purpose: PURPOSE_LOGIN,
+        purpose: purpose,
+        name: name,
         token_hash: &hash,
         expires_at: expires_at,
         created_at: laravel::now(),
@@ -78,19 +91,26 @@ pub async fn preview(raw: &str) -> laravel::Result<Option<AuthToken>> {
     Ok(token.filter(|t| t.used_at.is_none() && !expired(t.expires_at)))
 }
 
-/// Uses a login link: returns the account (created on first use) and
-/// whether it is new.
-pub async fn consume_magic_link(raw: &str, signup_enabled: bool) -> laravel::Result<Result<(User, bool), AuthError>> {
+/// Uses a login or signup link: returns the account and whether it is
+/// new. Only a signup link makes an account, with the register form's name,
+/// the terms accepted and `locale`; one whose address got an account in
+/// the meantime signs in to it.
+pub async fn consume_magic_link(
+    raw: &str,
+    signup_enabled: bool,
+    locale: &str,
+) -> laravel::Result<Result<(User, bool), AuthError>> {
     let Some(token) = preview(raw).await? else {
         return Ok(Err(AuthError::InvalidLink));
     };
-    if token.purpose != PURPOSE_LOGIN {
+    if token.purpose != PURPOSE_LOGIN && token.purpose != PURPOSE_SIGNUP {
         return Ok(Err(AuthError::InvalidLink));
     }
     let email = normalize_email(&token.email);
     let existing = User::first_where(User::email.eq(&email)).await?;
 
     match &existing {
+        None if token.purpose == PURPOSE_LOGIN => return Ok(Err(AuthError::InvalidLink)),
         None if !signup_enabled => return Ok(Err(AuthError::SignupDisabled)),
         Some(user) if user.suspended_at.is_some() => return Ok(Err(AuthError::Suspended)),
         _ => {}
@@ -118,7 +138,9 @@ pub async fn consume_magic_link(raw: &str, signup_enabled: bool) -> laravel::Res
         None => {
             let user = create!(User {
                 email: &email,
-                locale: "en",
+                name: token.name.as_deref().unwrap_or_default(),
+                locale: locale,
+                terms_accepted_at: now.clone(),
                 email_verified_at: now.clone(),
                 last_login_at: now,
             })

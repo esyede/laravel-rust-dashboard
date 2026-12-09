@@ -72,7 +72,8 @@
     "deleted": "deleted their account",
     "email_change_requested": "requested an email change",
     "exported": "exported account data",
-    "onboarding_completed": "completed onboarding"
+    "onboarding_completed": "completed onboarding",
+    "registered": "created their account"
   },
   "kyc": {
     "submitted": "submitted identity verification",

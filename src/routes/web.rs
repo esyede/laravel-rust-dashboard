@@ -12,7 +12,7 @@ use crate::http::handlers::{
     invitation_declines, invitation_links, invitation_resends, invitations, invoice_cancellations, invoice_payments,
     invoices, kyc, legal, live_reload, locale, member_options, members, news, notification_bulk_reads,
     notification_reads, notifications, onboarding, passkey_challenges, profile, readiness, received_invitations,
-    team_activities, teams, two_factor_challenges, two_factor_settings,
+    registrations, team_activities, teams, two_factor_challenges, two_factor_settings,
 };
 
 pub fn routes(route: &mut Router) {
@@ -27,6 +27,10 @@ pub fn routes(route: &mut Router) {
         route.get("/login", auth::show);
         route
             .post("/login/magic-link", auth::send)
+            .middleware((verify_turnstile, throttle_magic_link));
+        route.get("/register", registrations::create);
+        route
+            .post("/register", registrations::store)
             .middleware((verify_turnstile, throttle_magic_link));
     });
     route.get("/login/magic/{token}", auth::confirm);

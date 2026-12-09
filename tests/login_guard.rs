@@ -22,6 +22,25 @@ async fn a_filled_honeypot_gets_the_usual_answer_but_no_mail(app: Application) {
     app.assert_database_empty("auth_tokens").await;
 }
 
+#[laravel::test]
+async fn the_register_form_has_the_same_honeypot(app: Application) {
+    let mail = mail::fake();
+
+    app.post("/register")
+        .form([
+            ("name", "Bot"),
+            ("email", "bot@example.com"),
+            ("terms", "1"),
+            ("contact_fax", "spam"),
+        ])
+        .await
+        .assert_redirect_to("/register")
+        .assert_session_has("register.sent", "auth.magic_link_sent");
+
+    mail.assert_nothing_sent();
+    app.assert_database_empty("auth_tokens").await;
+}
+
 #[laravel::test(app = app_with_bot_checks)]
 async fn an_instant_post_is_refused(app: Application) {
     let mail = mail::fake();
@@ -98,8 +117,23 @@ async fn closed_signups_refuse_unknown_addresses(app: Application) -> laravel::R
         group: "access"
     })
     .await?;
-    let raw = auth::request_magic_link("stranger@example.com").await?;
+    let mail = mail::fake();
+    app.get("/register")
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_has("flash.error", "auth.signup_disabled");
+    app.post("/login/magic-link")
+        .form([("email", "stranger@example.com")])
+        .await
+        .assert_session_has("login.sent", "auth.magic_link_sent");
+    assert_eq!(
+        mail.queued::<Message>().len(),
+        0,
+        "no register hint while signups are closed"
+    );
 
+    // A link mailed before signups closed no longer makes the account.
+    let raw = auth::request_signup_link("stranger@example.com", "Stranger").await?;
     app.post(format!("/login/magic/{raw}"))
         .await
         .assert_redirect_to("/login")

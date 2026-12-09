@@ -21,20 +21,110 @@ async fn guests_are_sent_to_the_login_page(app: Application) {
 }
 
 #[laravel::test]
-async fn requesting_a_link_mails_it_without_revealing_the_account(app: Application) {
+async fn requesting_a_link_mails_it_without_revealing_the_account(app: Application) -> laravel::Result<()> {
+    create!(User {
+        email: "member@example.com",
+        locale: "en"
+    })
+    .await?;
     let mail = mail::fake();
 
     app.post("/login/magic-link")
-        .form([("email", "  New@Example.com ")])
+        .form([("email", "  Member@Example.com ")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_has("login.sent", "auth.magic_link_sent");
+    app.post("/login/magic-link")
+        .form([("email", "new@example.com")])
         .await
         .assert_redirect_to("/login")
         .assert_session_has("login.sent", "auth.magic_link_sent");
 
     mail.assert_queued_where::<Message>(|queued| {
-        queued.has_to("new@example.com") && queued.html().is_some_and(|html| html.contains("/login/magic/"))
+        queued.has_to("member@example.com") && queued.html().is_some_and(|html| html.contains("/login/magic/"))
     });
-    app.assert_database_has("auth_tokens", json!({ "email": "new@example.com", "purpose": "login" }))
+    // An address without an account is pointed to the register form.
+    mail.assert_queued_where::<Message>(|queued| {
+        queued.has_to("new@example.com")
+            && queued
+                .html()
+                .is_some_and(|html| html.contains("/register") && !html.contains("/login/magic/"))
+    });
+    app.assert_database_has(
+        "auth_tokens",
+        json!({ "email": "member@example.com", "purpose": "login" }),
+    )
+    .await;
+    app.assert_database_missing("auth_tokens", json!({ "email": "new@example.com" }))
         .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_login_page_links_to_the_register_form(app: Application) {
+    app.get("/login").await.assert_ok().assert_see(r#"href="/register""#);
+    app.get("/register")
+        .await
+        .assert_ok()
+        .assert_see("Create an account")
+        .assert_see(r#"name="terms""#);
+}
+
+#[laravel::test]
+async fn registering_mails_a_signup_link(app: Application) {
+    let mail = mail::fake();
+
+    app.post("/register")
+        .form([("name", " Taylor "), ("email", "Fresh@Example.com"), ("terms", "1")])
+        .await
+        .assert_redirect_to("/register")
+        .assert_session_has("register.sent", "auth.magic_link_sent");
+
+    mail.assert_queued_where::<Message>(|queued| {
+        queued.has_to("fresh@example.com") && queued.html().is_some_and(|html| html.contains("/login/magic/"))
+    });
+    app.assert_database_has(
+        "auth_tokens",
+        json!({ "email": "fresh@example.com", "purpose": "signup", "name": "Taylor" }),
+    )
+    .await;
+    app.assert_database_missing("users", json!({ "email": "fresh@example.com" }))
+        .await;
+}
+
+#[laravel::test]
+async fn registering_a_taken_address_mails_a_login_link(app: Application) -> laravel::Result<()> {
+    create!(User {
+        email: "taken@example.com",
+        locale: "en"
+    })
+    .await?;
+    let mail = mail::fake();
+
+    app.post("/register")
+        .form([("name", "Someone"), ("email", "taken@example.com"), ("terms", "1")])
+        .await
+        .assert_redirect_to("/register")
+        .assert_session_has("register.sent", "auth.magic_link_sent");
+
+    mail.assert_queued_where::<Message>(|queued| queued.has_to("taken@example.com"));
+    app.assert_database_has(
+        "auth_tokens",
+        json!({ "email": "taken@example.com", "purpose": "login" }),
+    )
+    .await;
+    app.assert_database_missing("auth_tokens", json!({ "purpose": "signup" }))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn registering_needs_a_name_and_the_terms(app: Application) {
+    app.post("/register")
+        .from("/register")
+        .form([("name", ""), ("email", "fresh@example.com")])
+        .await
+        .assert_redirect_back_with_errors(&["name", "terms"]);
 }
 
 #[laravel::test]
@@ -60,28 +150,57 @@ async fn opening_a_link_only_asks_for_confirmation(app: Application) -> laravel:
 }
 
 #[laravel::test]
-async fn a_first_login_registers_and_goes_to_onboarding(app: Application) -> laravel::Result<()> {
-    let raw = auth::request_magic_link("fresh@example.com").await?;
+async fn a_login_link_never_makes_an_account(app: Application) -> laravel::Result<()> {
+    let raw = auth::request_magic_link("stranger@example.com").await?;
 
     app.post(format!("/login/magic/{raw}"))
         .await
-        .assert_redirect_to("/onboarding")
+        .assert_redirect_to("/login")
+        .assert_session_has("flash.error", "auth.invalid_link")
+        .assert_guest();
+    app.assert_database_missing("users", json!({ "email": "stranger@example.com" }))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_signup_link_makes_the_account_and_skips_onboarding(app: Application) -> laravel::Result<()> {
+    let raw = auth::request_signup_link("fresh@example.com", "Taylor").await?;
+
+    app.get(format!("/login/magic/{raw}"))
+        .await
+        .assert_ok()
+        .assert_see("Create account");
+    app.post(format!("/login/magic/{raw}"))
+        .await
+        .assert_redirect_to("/dashboard")
         .assert_authenticated();
 
     let user = User::first_where(User::email.eq("fresh@example.com"))
         .await?
         .expect("user registered");
+    assert_eq!(user.name, "Taylor");
     assert!(user.email_verified_at.is_some());
+    assert!(user.terms_accepted_at.is_some());
+    let membership = TeamUser::first_where(TeamUser::user_id.eq(user.id))
+        .await?
+        .expect("own team");
+    assert_eq!(Team::find_or_fail(membership.team_id).await?.owner_id, user.id);
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "user.registered", "subject_id": user.id }),
+    )
+    .await;
     Ok(())
 }
 
 #[laravel::test]
 async fn a_link_works_only_once(app: Application) -> laravel::Result<()> {
-    let raw = auth::request_magic_link("once@example.com").await?;
+    let raw = auth::request_signup_link("once@example.com", "Once").await?;
 
     app.post(format!("/login/magic/{raw}"))
         .await
-        .assert_redirect_to("/onboarding");
+        .assert_redirect_to("/dashboard");
     app.post(format!("/login/magic/{raw}"))
         .await
         .assert_redirect_to("/login")

@@ -20,6 +20,7 @@
     "login_cta": "Masuk untuk menerima",
     "accept_cta": "Terima undangan",
     "decline_cta": "Tolak undangan",
-    "mismatch": "Anda masuk sebagai :email, tetapi undangan ini untuk alamat lain. Keluar terlebih dahulu untuk menerimanya."
+    "mismatch": "Anda masuk sebagai :email, tetapi undangan ini untuk alamat lain. Keluar terlebih dahulu untuk menerimanya.",
+    "register_cta": "Baru di sini? Buat akun"
   }
 }

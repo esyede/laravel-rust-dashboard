@@ -27,7 +27,7 @@
     "field_timezone": "Zona waktu tampilan",
     "field_timezone_hint": "Tanggal di semua halaman, email, dan ekspor data ditampilkan dalam zona ini. Database tetap menyimpan UTC.",
     "field_signup_enabled": "Izinkan pendaftaran baru",
-    "field_signup_enabled_hint": "Jika nonaktif, pendaftaran magic-link untuk email baru ditolak.",
+    "field_signup_enabled_hint": "Jika nonaktif, formulir pendaftaran ditutup dan tautan pendaftaran yang belum dipakai ditolak.",
     "field_maintenance": "Mode pemeliharaan",
     "field_maintenance_hint": "Jika aktif, rute anggota menjawab 503. Panel admin tetap berfungsi.",
     "field_require_admin_2fa": "Wajibkan 2FA admin",

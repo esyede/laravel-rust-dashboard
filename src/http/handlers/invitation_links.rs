@@ -65,6 +65,7 @@ pub async fn page(
             viewer_email,
             mismatch,
             has_team,
+            signup_open => crate::services::settings::Settings::load().await?.bool("auth.signup_enabled"),
         },
     )
     .into_response())

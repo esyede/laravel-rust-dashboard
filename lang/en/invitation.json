@@ -20,6 +20,7 @@
     "login_cta": "Log in to accept",
     "accept_cta": "Accept invitation",
     "decline_cta": "Decline invitation",
-    "mismatch": "You are signed in as :email, but this invitation is for another address. Sign out first to accept it."
+    "mismatch": "You are signed in as :email, but this invitation is for another address. Sign out first to accept it.",
+    "register_cta": "New here? Create an account"
   }
 }

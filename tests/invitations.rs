@@ -26,7 +26,7 @@ fn token_in(html: &str) -> String {
 }
 
 #[laravel::test]
-async fn an_invitee_logs_in_from_the_mail_and_joins_with_the_given_role(app: Application) -> laravel::Result<()> {
+async fn an_invitee_signs_up_from_the_mail_and_joins_with_the_given_role(app: Application) -> laravel::Result<()> {
     let (team, owner) = owned_team("owner@example.com").await?;
     let mail = mail::fake();
 
@@ -45,23 +45,21 @@ async fn an_invitee_logs_in_from_the_mail_and_joins_with_the_given_role(app: App
     let raw = token_in(invite.html().expect("html"));
 
     let landing = app.get(format!("/invitations/{raw}")).await;
-    landing.assert_ok().assert_see("Acme").assert_see("Log in to accept");
+    landing
+        .assert_ok()
+        .assert_see("Acme")
+        .assert_see("Log in to accept")
+        .assert_see(r#"href="/register""#);
 
-    let link = auth::request_magic_link("new@example.com").await?;
-    let login = app
+    let link = auth::request_signup_link("new@example.com", "Newbie").await?;
+    let signup = app
         .post(format!("/login/magic/{link}"))
         .with_cookies_from(&landing)
         .await;
-    login.assert_redirect_to("/onboarding");
-    let onboarding = app
-        .post("/onboarding")
-        .with_cookies_from(&login)
-        .form([("name", "Newbie"), ("locale", "en"), ("terms", "1")])
-        .await;
-    onboarding.assert_redirect_to(format!("/invitations/{raw}"));
+    signup.assert_redirect_to(format!("/invitations/{raw}"));
 
     app.post(format!("/invitations/{raw}/accept"))
-        .with_cookies_from(&onboarding)
+        .with_cookies_from(&signup)
         .await
         .assert_redirect_to(format!("/teams/{}/dashboard", team.id))
         .assert_session_has("flash.success", "invitation.accepted");

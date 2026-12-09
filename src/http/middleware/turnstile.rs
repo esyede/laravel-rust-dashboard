@@ -5,8 +5,8 @@ use serde_json::Value;
 use crate::services::settings::Settings;
 use crate::services::turnstile;
 
-/// Checks the login form's Turnstile token while the feature is on, and
-/// sends a failed one back to the form. It runs before the route's throttle,
+/// Checks the login and register forms' Turnstile token while the feature
+/// is on, and sends a failed one back to its form. It runs before the route's throttle,
 /// so a post that fails the challenge never spends the buckets of the
 /// address it names.
 #[middleware]
@@ -18,7 +18,12 @@ pub async fn verify_turnstile(mut request: Request, next: Next) -> laravel::Resu
         let token = input.get("cf-turnstile-response").and_then(Value::as_str);
         if let Err(key) = turnstile::verify(&settings, token, &request.ip().to_string()).await {
             request.session()?.flash("flash.error", key);
-            return Ok(Redirect::to("/login").into_response());
+            let back = if request.path() == "/register" {
+                "/register"
+            } else {
+                "/login"
+            };
+            return Ok(Redirect::to(back).into_response());
         }
     }
     Ok(next.run(request).await)

@@ -36,6 +36,9 @@
             {% endif %}
             <button type="submit" class="btn btn-primary btn-block">{{ t(prefix ~ '.submit') }}</button>
         </form>
+        {% if signup_open %}
+        <p class="text-center" style="margin-top:15px" data-register-link>{{ t('auth.login.no_account') }} <a href="/register">{{ t('auth.login.register_link') }}</a></p>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

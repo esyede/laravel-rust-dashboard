@@ -27,7 +27,7 @@
     "field_timezone": "Display timezone",
     "field_timezone_hint": "Dates on every page, in emails and in data exports are shown in this zone. The database keeps storing UTC.",
     "field_signup_enabled": "Allow new signups",
-    "field_signup_enabled_hint": "When off, magic-link signups for unknown emails are refused.",
+    "field_signup_enabled_hint": "When off, the register form is closed and unused sign-up links are refused.",
     "field_maintenance": "Maintenance mode",
     "field_maintenance_hint": "When on, member routes answer 503. The admin panel keeps working.",
     "field_require_admin_2fa": "Require admin 2FA",
