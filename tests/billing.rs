@@ -112,6 +112,10 @@ async fn an_owner_subscribes_and_pays_through_tripay(app: Application) -> larave
     )
     .await
     .assert_status(422);
+    // A payment made during maintenance is still recorded.
+    settings::update(&[("app.maintenance".into(), "true".into())])
+        .await?
+        .ok();
     callback(
         &app,
         json!({ "reference": "T0001REF1", "merchant_ref": format!("{}-1", invoice.number), "status": "PAID",
@@ -192,6 +196,47 @@ async fn only_the_owner_manages_billing(app: Application) -> laravel::Result<()>
 }
 
 #[laravel::test]
+async fn payment_attempts_on_an_invoice_are_capped(app: Application) -> laravel::Result<()> {
+    let (owner, team, plan) = setup().await?;
+    let http = client::fake().with("tripay.co.id/api-sandbox/transaction/create", transaction());
+    let mut invoice = billing::checkout(&owner, &team, plan.id, "monthly")
+        .await?
+        .ok()
+        .flatten()
+        .expect("invoice");
+    laravel::model::update!(invoice {
+        attempts: billing::MAX_PAYMENT_ATTEMPTS
+    })
+    .await?;
+    app.post(format!("/teams/{}/billing/invoices/{}/pay", team.id, invoice.id))
+        .acting_as(&owner)
+        .form([("method", "BRIVA")])
+        .await
+        .assert_session_has("flash.error", "billing.errors.too_many_attempts");
+    http.assert_nothing_sent();
+    Ok(())
+}
+
+#[laravel::test]
+async fn checkouts_and_payments_are_throttled(app: Application) -> laravel::Result<()> {
+    let (owner, team, _) = setup().await?;
+    let checkout = format!("/teams/{}/billing/checkout", team.id);
+    for _ in 0..10 {
+        app.post(&checkout)
+            .acting_as(&owner)
+            .form([("plan", "0"), ("period", "monthly")])
+            .await
+            .assert_redirect();
+    }
+    app.post(&checkout)
+        .acting_as(&owner)
+        .form([("plan", "0"), ("period", "monthly")])
+        .await
+        .assert_status(429);
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_trial_is_once_per_owner(app: Application) -> laravel::Result<()> {
     let (owner, team, plan) = setup().await?;
     let base = format!("/teams/{}/billing", team.id);
@@ -253,7 +298,8 @@ async fn admin() -> laravel::Result<Admin> {
     create!(Admin {
         name: "Root",
         email: "root@example.com",
-        locale: "en"
+        locale: "en",
+        totp_confirmed_at: laravel::now()
     })
     .await
 }

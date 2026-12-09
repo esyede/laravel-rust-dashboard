@@ -1,7 +1,9 @@
 //! The "smtp" mailer: the connection comes from the panel's Mail settings
 //! at each send, so a change saved there applies to the next mail in the
 //! web process and the queue worker alike. Port 465 speaks TLS from the
-//! start; others upgrade with STARTTLS when offered. A final refusal of an
+//! start; others must upgrade with STARTTLS, since a relay reached in the
+//! clear would expose the password and every sign-in link to the network.
+//! Only a server on this machine may go without. A final refusal of an
 //! address suppresses it, and the mail is not tried again.
 
 use std::time::Duration;
@@ -34,6 +36,11 @@ impl TransportOption for ReportRejection {
 
 pub struct SmtpTransport;
 
+fn is_loopback(host: &str) -> bool {
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost") || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
+}
+
 impl Transport for SmtpTransport {
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
         let settings = Settings::load().await?;
@@ -50,7 +57,12 @@ impl Transport for SmtpTransport {
             AsyncSmtpTransport::<Tokio1Executor>::relay(&host).map_err(smtp_error)?
         } else {
             let tls = TlsParameters::new(host.clone()).map_err(smtp_error)?;
-            AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host).tls(Tls::Opportunistic(tls))
+            let tls = if is_loopback(&host) {
+                Tls::Opportunistic(tls)
+            } else {
+                Tls::Required(tls)
+            };
+            AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host).tls(tls)
         }
         .port(port)
         .timeout(Some(CONNECT_TIMEOUT))
@@ -127,4 +139,19 @@ fn rejection(error: &lettre::transport::smtp::Error) -> Option<String> {
         return None;
     }
     Some(format!("{code} {message}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_loopback;
+
+    #[test]
+    fn only_a_server_on_this_machine_may_skip_tls() {
+        for host in ["localhost", "127.0.0.1", "127.0.0.2", "::1", "[::1]"] {
+            assert!(is_loopback(host), "{host}");
+        }
+        for host in ["smtp.example.com", "10.0.0.5", "localhost.evil.test", "0.0.0.0"] {
+            assert!(!is_loopback(host), "{host}");
+        }
+    }
 }

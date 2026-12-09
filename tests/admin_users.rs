@@ -7,7 +7,8 @@ async fn root() -> laravel::Result<Admin> {
     create!(Admin {
         name: "Root",
         email: "root@example.com",
-        locale: "en"
+        locale: "en",
+        totp_confirmed_at: laravel::now()
     })
     .await
 }
@@ -360,7 +361,16 @@ async fn team_options_search_by_name(app: Application) -> laravel::Result<()> {
 
 #[laravel::test]
 async fn an_admin_sign_in_ends_an_impersonation(app: Application) -> laravel::Result<()> {
-    let admin = root().await?;
+    // A link alone signs this admin in, so the sign-in completes at once.
+    app::services::settings::update(&[("security.require_admin_2fa".into(), "false".into())])
+        .await?
+        .ok();
+    let admin = create!(Admin {
+        name: "Root",
+        email: "root@example.com",
+        locale: "en"
+    })
+    .await?;
     let user = member("Viewed", "viewed@example.com").await?;
     let started = app
         .post(format!("/admin/users/{}/impersonate", user.id))

@@ -1,6 +1,7 @@
 //! Named throttles whose buckets depend on the request; a throttled
 //! request gets a 429.
 
+use laravel::auth::Auth;
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
@@ -8,6 +9,7 @@ use laravel::rate_limit::{self, Limit};
 use serde_json::Value;
 
 use crate::http::handlers::two_factor_challenges;
+use crate::models::User;
 use crate::services::auth::{hash_token, normalize_email};
 use crate::services::login_guard;
 use crate::services::settings::Settings;
@@ -95,5 +97,23 @@ pub async fn throttle_device_revoke(request: Request, next: Next) -> laravel::Re
         (format!("device-revoke:link:{}", hash_token(token)), ten_minutes(10)),
     ])
     .await?;
+    Ok(next.run(request).await)
+}
+
+/// Starting a trial, a checkout or a payment calls the gateway, so each is
+/// capped per member and per team.
+#[middleware]
+pub async fn throttle_billing(auth: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
+    let team = request
+        .path()
+        .strip_prefix("/teams/")
+        .and_then(|rest| rest.split('/').next())
+        .unwrap_or_default()
+        .to_string();
+    let mut buckets = vec![(format!("billing:team:{team}"), ten_minutes(20))];
+    if let Some(user) = auth.user().await? {
+        buckets.push((format!("billing:user:{}", user.id), ten_minutes(10)));
+    }
+    spend(&buckets).await?;
     Ok(next.run(request).await)
 }

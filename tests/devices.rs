@@ -131,7 +131,8 @@ async fn an_admin_signs_a_member_out_everywhere(app: Application) -> laravel::Re
     let admin = create!(Admin {
         name: "Root",
         email: "root@example.com",
-        locale: "en"
+        locale: "en",
+        totp_confirmed_at: laravel::now()
     })
     .await?;
 

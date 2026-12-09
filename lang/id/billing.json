@@ -63,6 +63,7 @@
     "trial_used": "Trial gratis tidak tersedia untuk tim ini.",
     "invoice_closed": "Tagihan ini tidak bisa dibayar lagi.",
     "channel": "Pilih metode pembayaran yang tersedia.",
+    "too_many_attempts": "Terlalu banyak percobaan pembayaran untuk tagihan ini. Hubungi dukungan untuk melanjutkan.",
     "no_change": "Tidak ada yang berubah.",
     "not_subscribed": "Tidak ada paket berbayar yang aktif.",
     "gateway": "Layanan pembayaran sedang tidak tersedia. Coba lagi sebentar lagi.",

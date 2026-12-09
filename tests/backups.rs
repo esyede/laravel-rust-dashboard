@@ -8,7 +8,8 @@ async fn admin() -> laravel::Result<Admin> {
     create!(Admin {
         name: "Root",
         email: "root@example.com",
-        locale: "en"
+        locale: "en",
+        totp_confirmed_at: laravel::now()
     })
     .await
 }

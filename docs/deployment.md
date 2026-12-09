@@ -114,6 +114,8 @@ answer and no mail. Before going live:
 - Set the daily total to what real traffic needs; when it is reached,
   login and register mails pause until 00:00 UTC and the admin activity
   log records it.
+- The SMTP server must offer STARTTLS (or TLS on port 465); mail is only
+  sent in the clear to a server on the same machine.
 - Only addresses the SMTP server refuses outright are suppressed. Bounces
   and complaints the service reports later reach the app only through that
   service's webhook: point it at a small handler that calls

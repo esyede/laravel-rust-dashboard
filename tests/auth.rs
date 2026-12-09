@@ -383,7 +383,8 @@ async fn an_unknown_locale_goes_home_and_admins_keep_their_choice(app: Applicati
     let admin = create!(app::models::Admin {
         name: "Root",
         email: "root@example.com",
-        locale: "en"
+        locale: "en",
+        totp_confirmed_at: laravel::now()
     })
     .await?;
     app.get("/locale/id")

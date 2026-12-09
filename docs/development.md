@@ -56,8 +56,9 @@ a new variant with those methods and its settings fields.
 
 ## 2FA and passkeys
 
-Both are switched on in Admin › Settings › System › Security (off by
-default). Once an account has 2FA, it can add passkeys (Touch ID, Windows
+2FA is on by default, and admins must set it up before the panel opens;
+both switches, and passkeys, are in Admin › Settings › System › Security.
+Once an account has 2FA, it can add passkeys (Touch ID, Windows
 Hello, a phone or a security key) on its 2FA page with a current app code;
 the login challenge then offers a passkey before the code. Recovery codes
 stay the fallback, and turning 2FA off removes the passkeys. Browsers only

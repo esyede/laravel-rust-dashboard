@@ -8,7 +8,8 @@ async fn root() -> laravel::Result<Admin> {
     create!(Admin {
         name: "Root",
         email: "root@example.com",
-        locale: "en"
+        locale: "en",
+        totp_confirmed_at: laravel::now()
     })
     .await
 }
@@ -155,8 +156,8 @@ async fn maintenance_closes_the_member_app_but_not_the_panel(app: Application) -
         .with_session(json!({ "pending_2fa": format!("user:{}:{deadline}:5", member.id) }))
         .await
         .assert_status(503);
-    // Payment callbacks wait too; the gateway retries them later.
-    app.post("/api/webhooks/tripay").body("{}").await.assert_status(503);
+    // Payment callbacks still reach the app: only the signature check answers.
+    app.post("/api/webhooks/tripay").body("{}").await.assert_status(401);
     app.get("/ready").await.assert_ok();
     Ok(())
 }

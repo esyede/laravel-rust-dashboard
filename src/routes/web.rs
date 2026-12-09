@@ -2,8 +2,8 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::middleware::{
-    check_device, feature, needs_onboarding, not_impersonating, redirect_if_signed_in, throttle_device_revoke,
-    throttle_magic_link, throttle_two_factor, throttle_two_factor_login, verify_turnstile,
+    check_device, feature, needs_onboarding, not_impersonating, redirect_if_signed_in, throttle_billing,
+    throttle_device_revoke, throttle_magic_link, throttle_two_factor, throttle_two_factor_login, verify_turnstile,
 };
 
 use crate::http::handlers::{
@@ -123,12 +123,14 @@ pub fn routes(route: &mut Router) {
                 .middleware(feature("data_export"));
             route.middleware(feature("billing")).group(|route| {
                 route.get("/teams/{team}/billing", billing::show);
-                route.post("/teams/{team}/billing/trial", billing_trials::store);
-                route.post("/teams/{team}/billing/checkout", billing_checkouts::store);
+                route.middleware(throttle_billing).group(|route| {
+                    route.post("/teams/{team}/billing/trial", billing_trials::store);
+                    route.post("/teams/{team}/billing/checkout", billing_checkouts::store);
+                    route.post("/teams/{team}/billing/invoices/{invoice}/pay", invoice_payments::store);
+                });
                 route.post("/teams/{team}/billing/cancel", billing_renewals::destroy);
                 route.post("/teams/{team}/billing/resume", billing_renewals::store);
                 route.get("/teams/{team}/billing/invoices/{invoice}", invoices::show);
-                route.post("/teams/{team}/billing/invoices/{invoice}/pay", invoice_payments::store);
                 route.post(
                     "/teams/{team}/billing/invoices/{invoice}/cancel",
                     invoice_cancellations::store,

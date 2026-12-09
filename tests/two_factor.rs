@@ -131,6 +131,7 @@ async fn a_recovery_code_works_once(app: Application) -> laravel::Result<()> {
 async fn a_member_arms_and_disarms_two_factor(app: Application) -> laravel::Result<()> {
     let user = member("arm@example.com").await?;
 
+    switch("security.two_factor_enabled", false).await?;
     app.get("/settings/two-factor")
         .acting_as(&user)
         .await
@@ -233,10 +234,7 @@ async fn admins_without_two_factor_are_held_on_its_page_when_required(app: Appli
         locale: "en"
     })
     .await?;
-    app.get("/admin/dashboard").acting_as(&admin).await.assert_ok();
-
-    switch("security.two_factor_enabled", true).await?;
-    switch("security.require_admin_2fa", true).await?;
+    // Required out of the box.
     app.get("/admin/dashboard")
         .acting_as(&admin)
         .await
@@ -246,6 +244,9 @@ async fn admins_without_two_factor_are_held_on_its_page_when_required(app: Appli
         .acting_as(&admin)
         .await
         .assert_ok();
+
+    switch("security.require_admin_2fa", false).await?;
+    app.get("/admin/dashboard").acting_as(&admin).await.assert_ok();
     Ok(())
 }
 

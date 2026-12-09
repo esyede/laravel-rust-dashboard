@@ -63,6 +63,7 @@
     "trial_used": "The free trial is not available for this team.",
     "invoice_closed": "This invoice can no longer be paid.",
     "channel": "Choose an available payment method.",
+    "too_many_attempts": "Too many payment attempts for this invoice. Contact support to continue.",
     "no_change": "Nothing to change.",
     "not_subscribed": "There is no active paid plan.",
     "gateway": "The payment service is not available right now. Try again in a moment.",

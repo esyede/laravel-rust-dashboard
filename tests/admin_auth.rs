@@ -8,6 +8,21 @@ async fn admin(email: &str) -> laravel::Result<Admin> {
     create!(Admin {
         name: "Root",
         email: email,
+        locale: "en",
+        totp_confirmed_at: laravel::now()
+    })
+    .await
+}
+
+/// Signing in through a link alone: an armed admin would meet the 2FA
+/// challenge, an unarmed one the required setup.
+async fn single_factor_admin(email: &str) -> laravel::Result<Admin> {
+    app::services::settings::update(&[("security.require_admin_2fa".into(), "false".into())])
+        .await?
+        .ok();
+    create!(Admin {
+        name: "Root",
+        email: email,
         locale: "en"
     })
     .await
@@ -64,7 +79,7 @@ async fn only_admin_addresses_get_a_link(app: Application) -> laravel::Result<()
 
 #[laravel::test]
 async fn a_link_signs_the_admin_in_once(app: Application) -> laravel::Result<()> {
-    let root = admin("once@example.com").await?;
+    let root = single_factor_admin("once@example.com").await?;
     let (_, raw) = admin_auth::request_magic_link("once@example.com")
         .await?
         .expect("admin link");
@@ -120,7 +135,7 @@ async fn suspended_admins_are_refused_and_signed_out(app: Application) -> larave
 
 #[laravel::test]
 async fn admin_logout_ends_the_whole_session(app: Application) -> laravel::Result<()> {
-    admin("both@example.com").await?;
+    single_factor_admin("both@example.com").await?;
     create!(User {
         name: "Member",
         email: "both-member@example.com",

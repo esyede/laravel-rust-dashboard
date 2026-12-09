@@ -38,6 +38,8 @@ pub enum Error {
     Invoice,
     #[error("billing.errors.channel")]
     Channel,
+    #[error("billing.errors.too_many_attempts")]
+    Attempts,
     #[error("billing.errors.not_subscribed")]
     NotSubscribed,
     #[error("billing.errors.gateway")]
@@ -456,6 +458,8 @@ pub fn absolute(path: &str) -> String {
     format!("{}{path}", laravel::config().app.url.trim_end_matches('/'))
 }
 
+pub const MAX_PAYMENT_ATTEMPTS: i32 = 10;
+
 /// Opens a gateway payment for the invoice through the channel.
 pub async fn pay(
     actor: &User,
@@ -475,6 +479,11 @@ pub async fn pay(
     };
     if transaction_live(invoice) && invoice.payment_method.as_deref() == Some(channel.code.as_str()) {
         return Ok(Ok(()));
+    }
+    // Each attempt opens a real transaction at the gateway; switching methods
+    // without end would flood the merchant account.
+    if invoice.attempts >= MAX_PAYMENT_ATTEMPTS {
+        return Ok(Err(Error::Attempts));
     }
     let Some(gateway) = Gateway::find(&channel.gateway) else {
         return Ok(Err(Error::Channel));

@@ -142,7 +142,8 @@ async fn error_pages_keep_the_signed_in_shell(app: Application) -> laravel::Resu
     let admin = create!(app::models::Admin {
         name: "Root",
         email: "root@example.com",
-        locale: "en"
+        locale: "en",
+        totp_confirmed_at: laravel::now()
     })
     .await?;
 

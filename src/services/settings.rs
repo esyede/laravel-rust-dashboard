@@ -89,8 +89,8 @@ pub const SYSTEM: &[Field] = &[
     field("app.lock_timezone", "app", Kind::Bool, "false"),
     field("auth.signup_enabled", "access", Kind::Bool, "true"),
     field("app.maintenance", "maintenance", Kind::Bool, "false"),
-    field("security.two_factor_enabled", "security", Kind::Bool, "false"),
-    field("security.require_admin_2fa", "security", Kind::Bool, "false"),
+    field("security.two_factor_enabled", "security", Kind::Bool, "true"),
+    field("security.require_admin_2fa", "security", Kind::Bool, "true"),
     field("security.passkey_enabled", "security", Kind::Bool, "false"),
     int("login.limit_email_10m", "login_guard", "5", 1, 1000),
     int("login.limit_email_hour", "login_guard", "10", 1, 1000),
@@ -605,7 +605,7 @@ mod tests {
         assert_eq!(settings.int("login.min_fill_seconds"), 2);
         assert!(settings.feature("news"));
         assert!(!settings.feature("billing"));
-        assert!(!settings.features()["two_factor"]);
+        assert!(settings.features()["two_factor"]);
         assert_eq!(settings.int("limits.team_invites"), 5);
     }
 
