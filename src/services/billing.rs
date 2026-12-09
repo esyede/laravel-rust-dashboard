@@ -281,18 +281,24 @@ pub async fn start_trial(actor: &User, team: &Team, plan_id: u64) -> laravel::Re
         Ok(plan) => plan,
         Err(error) => return Ok(Err(error)),
     };
-    if owner_used_trial(team).await? {
-        return Ok(Err(Error::TrialUsed));
-    }
     let (grace, trial_days) = (setting_days("grace_days").await?, setting_days("trial_days").await?);
-    let team_id = team.id;
+    let (team_id, owner_id) = (team.id, team.owner_id);
     let started = db::transaction(async |_| {
-        let sub = locked_subscription(team_id).await?;
+        let sub = lock_billing(team_id).await?;
         let used = sub.as_ref().is_some_and(|sub| sub.trial_used_at.is_some());
         if trial_days <= 0 || used || state(sub.as_ref(), grace) != FREE {
             return Ok::<_, laravel::Error>(false);
         }
         let now = now();
+        // One trial per owner across all their teams: the claim and the grant
+        // commit together.
+        let claimed = db::table("users")
+            .filter(col("id").eq(owner_id) & col("trial_used_at").is_null())
+            .update(values! { trial_used_at: now })
+            .await?;
+        if claimed == 0 {
+            return Ok(false);
+        }
         let period = Period {
             plan_id: plan.id,
             period: TRIAL.into(),
@@ -306,13 +312,6 @@ pub async fn start_trial(actor: &User, team: &Team, plan_id: u64) -> laravel::Re
     .await?;
     if !started {
         return Ok(Err(Error::TrialUsed));
-    }
-    let claimed = db::table("users")
-        .filter(col("id").eq(team.owner_id) & col("trial_used_at").is_null())
-        .update(values! { trial_used_at: now() })
-        .await?;
-    if claimed == 0 {
-        tracing::warn!(team = team.id, owner = team.owner_id, "owner already had a trial");
     }
     Ok(Ok(()))
 }
@@ -620,13 +619,24 @@ async fn mark_paid(invoice: Invoice, gateway: &str, event: &PaymentEvent) -> lar
         now()
     };
     let grace = setting_days("grace_days").await?;
-    let (id, reference, fee, total) = (
+    let (id, team_id, reference, fee, total) = (
         invoice.id,
+        invoice.team_id,
         event.reference.clone(),
         event.fee_customer,
         event.total_amount,
     );
-    let applied = db::transaction(async |_| {
+    let paid = db::transaction(async |_| {
+        // Billing before the invoice row, the order checkout takes them in.
+        lock_billing(team_id).await?;
+        let Some(before) = Invoice::query()
+            .filter(Invoice::id.eq(id))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok::<_, laravel::Error>(None);
+        };
         let updated = db::table("invoices")
             .filter(col("id").eq(id) & col("status").ne(PAID))
             .update(values! {
@@ -635,18 +645,33 @@ async fn mark_paid(invoice: Invoice, gateway: &str, event: &PaymentEvent) -> lar
             })
             .await?;
         if updated == 0 {
-            return Ok::<_, laravel::Error>(None);
+            return Ok(None);
         }
         let Some(invoice) = Invoice::find(id).await? else {
             return Ok(None);
         };
-        apply(&invoice, grace).await?;
-        Ok(Some(invoice))
+        // A closed invoice paid late must not undo a plan bought after it.
+        let superseded = matches!(before.status.as_str(), CANCELED | EXPIRED)
+            && Invoice::query()
+                .filter(Invoice::team_id.eq(team_id) & Invoice::status.eq(PAID) & Invoice::id.gt(id))
+                .exists()
+                .await?;
+        if !superseded {
+            apply(&invoice, grace).await?;
+        }
+        Ok(Some((invoice, !superseded)))
     })
     .await?;
-    match applied {
-        Some(paid) => {
+    match paid {
+        Some((paid, true)) => {
             cancel_open_invoices(paid.team_id, paid.id).await?;
+            notify_paid(&paid).await?;
+        }
+        Some((paid, false)) => {
+            tracing::warn!(
+                gateway, reference = %event.reference, invoice = %paid.number,
+                "a closed invoice was paid after a newer one; refund it"
+            );
             notify_paid(&paid).await?;
         }
         None if invoice.gateway_reference.as_deref() != Some(event.reference.as_str()) => {

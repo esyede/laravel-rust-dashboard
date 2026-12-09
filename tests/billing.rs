@@ -259,6 +259,64 @@ async fn the_trial_is_once_per_owner(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn an_owner_of_two_teams_gets_one_trial(_app: Application) -> laravel::Result<()> {
+    let (mut owner, first, plan) = setup().await?;
+    settings::update(&[("limits.teams_per_user".into(), "5".into())])
+        .await?
+        .expect("saved");
+    let second = team::create_team(&mut owner, "Second").await?.expect("team");
+
+    billing::start_trial(&owner, &first, plan.id)
+        .await?
+        .expect("first trial");
+    assert_eq!(
+        billing::start_trial(&owner, &second, plan.id).await?,
+        Err(billing::Error::TrialUsed)
+    );
+    assert!(billing::subscription_of(second.id).await?.is_none());
+    assert_eq!(billing::status(&second).await?.state, billing::FREE);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_late_payment_of_a_replaced_invoice_keeps_the_newer_plan(app: Application) -> laravel::Result<()> {
+    let (owner, team, pro) = setup().await?;
+    let business = create!(Plan {
+        code: "business",
+        name: "Business",
+        price_monthly: 300_000u64,
+        price_yearly: 3_000_000u64,
+        is_active: true
+    })
+    .await?;
+    let paid = |invoice: &Invoice| {
+        json!({ "reference": format!("REF-{}", invoice.id), "merchant_ref": format!("{}-1", invoice.number),
+                "status": "PAID", "total_amount": invoice.amount, "fee_customer": 0 })
+    };
+    let replaced = billing::checkout(&owner, &team, pro.id, "monthly")
+        .await?
+        .unwrap()
+        .unwrap();
+    let current = billing::checkout(&owner, &team, business.id, "monthly")
+        .await?
+        .unwrap()
+        .unwrap();
+    assert_eq!(Invoice::find(replaced.id).await?.unwrap().status, billing::CANCELED);
+
+    callback(&app, paid(&current)).await.assert_ok();
+    let before = billing::subscription_of(team.id).await?.unwrap();
+    callback(&app, paid(&replaced)).await.assert_ok();
+
+    assert_eq!(Invoice::find(replaced.id).await?.unwrap().status, billing::PAID);
+    let after = billing::subscription_of(team.id).await?.unwrap();
+    assert_eq!(
+        (after.plan_id, after.starts_at, after.ends_at),
+        (business.id, before.starts_at, before.ends_at)
+    );
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_heartbeat_renews_reminds_and_ends(app: Application) -> laravel::Result<()> {
     let (owner, team, plan) = setup().await?;
     let now = laravel::now().timestamp();

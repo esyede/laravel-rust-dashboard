@@ -105,6 +105,13 @@ pub async fn invite(actor: &User, actor_role: &str, team: &Team, email: &str, ro
     let expires_at = laravel::now() + ttl().await?;
     let limit = invite_limit(team).await?;
     let created = db::transaction(async |_tx| {
+        // The team's row is locked so two invites cannot share the last seat
+        // or both pass the duplicate check.
+        db::table("teams")
+            .filter(col("id").eq(team.id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?;
         let duplicate = TeamInvitation::query()
             .filter(
                 TeamInvitation::team_id.eq(team.id)
@@ -174,19 +181,34 @@ pub async fn resend(
     if !team::can_assign_role(actor_role, &invitation.role) {
         return Ok(Err(InvitationError::Forbidden));
     }
-    if expired(&invitation) && slots_used(team).await? >= invite_limit(team).await? {
-        return Ok(Err(InvitationError::MemberLimit));
-    }
-    if !spend_daily_mail(team).await? {
-        return Ok(Err(InvitationError::DailyLimit));
-    }
     let (raw, hash) = generate_token();
-    let expires_at = laravel::now() + ttl().await?;
-    update!(invitation {
-        token_hash: &hash,
-        expires_at: expires_at
+    let expires_at = laravel::time::Timestamp::from(laravel::now() + ttl().await?);
+    let limit = invite_limit(team).await?;
+    let renewed = db::transaction(async |_tx| {
+        db::table("teams")
+            .filter(col("id").eq(team.id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?;
+        if expired(&invitation) && slots_used(team).await? >= limit {
+            return Ok(Err(InvitationError::MemberLimit));
+        }
+        if !spend_daily_mail(team).await? {
+            return Ok(Err(InvitationError::DailyLimit));
+        }
+        let updated = update!(TeamInvitation::query().filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null()) {
+            token_hash: &hash,
+            expires_at: expires_at,
+        })
+        .await?;
+        Ok(if updated == 0 { Err(InvitationError::Used) } else { Ok(()) })
     })
     .await?;
+    if let Err(error) = renewed {
+        return Ok(Err(error));
+    }
+    invitation.token_hash = hash;
+    invitation.expires_at = expires_at;
     Ok(Ok((raw, invitation)))
 }
 

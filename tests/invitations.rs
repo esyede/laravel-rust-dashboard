@@ -512,3 +512,26 @@ async fn a_member_joins_a_limited_number_of_teams(app: Application) -> laravel::
     );
     Ok(())
 }
+
+#[laravel::test]
+async fn resending_an_invitation_accepted_meanwhile_renews_nothing(_app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    invitations::invite(&owner, "owner", &team, "late@example.com", "editor")
+        .await?
+        .expect("invite");
+    let stale = TeamInvitation::first_where(TeamInvitation::email.eq("late@example.com"))
+        .await?
+        .expect("pending");
+    laravel::model::update!(TeamInvitation::query().filter(TeamInvitation::id.eq(stale.id)) {
+        accepted_at: laravel::now(),
+    })
+    .await?;
+
+    assert!(matches!(
+        invitations::resend("owner", &team, stale.clone()).await?,
+        Err(invitations::InvitationError::Used)
+    ));
+    let row = TeamInvitation::find(stale.id).await?.expect("row");
+    assert_eq!(row.token_hash, stale.token_hash);
+    Ok(())
+}

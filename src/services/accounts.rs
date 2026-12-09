@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::model::update;
 use serde_json::{Value, json};
 
@@ -172,12 +172,18 @@ async fn anonymize_activity(user_id: u64) -> laravel::Result<()> {
 /// Hard delete with cascades; refused while the member owns a team. Their
 /// audit rows stay, anonymized.
 pub async fn delete(user: User) -> laravel::Result<Result<(), AccountError>> {
-    if Team::query().filter(Team::owner_id.eq(user.id)).exists().await? {
-        return Ok(Err(AccountError::OwnsTeams));
-    }
     // Rows go with the account; the files only once that has committed, so
     // a failed delete keeps the images its rows point to.
     let files = db::transaction(async |_tx| {
+        // The user's row is locked so a team created meanwhile is seen here.
+        db::table("users")
+            .filter(col("id").eq(user.id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?;
+        if Team::query().filter(Team::owner_id.eq(user.id)).exists().await? {
+            return Ok(None);
+        }
         let files = crate::services::kyc::delete_rows_for(&user).await?;
         anonymize_activity(user.id).await?;
         TeamInvitation::query()
@@ -185,9 +191,12 @@ pub async fn delete(user: User) -> laravel::Result<Result<(), AccountError>> {
             .delete()
             .await?;
         user.delete().await?;
-        Ok(files)
+        Ok(Some(files))
     })
     .await?;
+    let Some(files) = files else {
+        return Ok(Err(AccountError::OwnsTeams));
+    };
     crate::services::kyc::remove_files(&files).await;
     Ok(Ok(()))
 }
