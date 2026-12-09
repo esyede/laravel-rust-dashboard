@@ -55,7 +55,10 @@ pub async fn update(
 ) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     // Left out: keep the stored zone; sent empty: follow the app's.
-    let zone = sent(&request, "timezone").then(|| form.timezone.as_deref().unwrap_or_default().trim().to_string());
+    // A locked zone is not the member's to change.
+    let locked = Settings::load().await?.bool("app.lock_timezone");
+    let zone = (!locked && sent(&request, "timezone"))
+        .then(|| form.timezone.as_deref().unwrap_or_default().trim().to_string());
     if let Some(zone) = &zone
         && !zone.is_empty()
         && !TIMEZONES.contains(&zone.as_str())

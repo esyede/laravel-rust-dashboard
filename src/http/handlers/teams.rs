@@ -14,7 +14,7 @@ use crate::services::entitlements;
 use crate::services::invitations;
 use crate::services::settings::Settings;
 use crate::services::team;
-use crate::support::{lang, nav, series, timezones};
+use crate::support::{lang, nav, series};
 
 /// How many members the dashboard lists (Manage shows them all).
 const DASHBOARD_MEMBERS: usize = 5;
@@ -126,7 +126,7 @@ pub async fn dashboard(
         .get()
         .await?;
     let activity = activity::feed(activity).await?;
-    let zone = timezones::display_zone(&user.timezone, &settings.string("app.display_timezone"));
+    let zone = settings.member_zone(&user.timezone);
     let (activity_series, member_series) = cache::remember(
         &format!("team.series.{}.{}.{zone}", team.id, laravel::now().in_tz(&zone)?.date()),
         60.seconds(),

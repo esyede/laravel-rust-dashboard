@@ -86,6 +86,7 @@ pub const SYSTEM: &[Field] = &[
     field("app.default_locale", "app", Kind::Select(&lang::LOCALES), "en"),
     field("app.lock_locale", "app", Kind::Bool, "false"),
     field("app.display_timezone", "app", Kind::Select(timezones::TIMEZONES), "UTC").env("APP_DISPLAY_TIMEZONE"),
+    field("app.lock_timezone", "app", Kind::Bool, "false"),
     field("auth.signup_enabled", "access", Kind::Bool, "true"),
     field("app.maintenance", "maintenance", Kind::Bool, "false"),
     field("security.two_factor_enabled", "security", Kind::Bool, "false"),
@@ -449,6 +450,13 @@ impl Settings {
     /// The default locale, or `None` while members may pick their own.
     pub fn locked_locale(&self) -> Option<String> {
         self.bool("app.lock_locale").then(|| self.default_locale())
+    }
+
+    /// The zone a member reads times in: the app's while it is locked,
+    /// else their own, else the app's.
+    pub fn member_zone(&self, user_zone: &str) -> String {
+        let own = if self.bool("app.lock_timezone") { "" } else { user_zone };
+        crate::support::timezones::display_zone(own, &self.string("app.display_timezone"))
     }
 
     pub fn default_locale(&self) -> String {

@@ -30,8 +30,13 @@
                         <div class="col-sm-7">
                             <div class="form-group{% if error('timezone') %} has-error{% endif %}">
                                 <label class="control-label" for="timezone">{{ t('settings.profile.timezone') }}</label>
+                                {% if timezone_locked %}
+                                <p class="form-control-static" data-timezone-locked>{{ app_zone }} ({{ app_zone|zone_offset }})</p>
+                                <p class="help-block">{{ t('settings.profile.timezone_locked') }}</p>
+                                {% else %}
                                 {{ zone_select('timezone', old('timezone', timezone), app_zone, t('settings.profile.timezone_follow', zone=app_zone ~ ' (' ~ app_zone|zone_offset ~ ')')) }}
                                 <p class="help-block">{% if error('timezone') %}{{ t(error('timezone')) }}{% else %}{{ t('settings.profile.timezone_help') }}{% endif %}</p>
+                                {% endif %}
                             </div>
                         </div>
                     </div>

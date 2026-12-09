@@ -11,7 +11,7 @@ use crate::models::{ActivityLog, User};
 use crate::services::activity;
 use crate::services::settings::Settings;
 use crate::services::team;
-use crate::support::{paging, timezones};
+use crate::support::paging;
 
 #[laravel::query]
 #[derive(Serialize)]
@@ -48,7 +48,7 @@ pub async fn index(
         filters.category = None;
     }
 
-    let zone = timezones::display_zone(&user.timezone, &Settings::load().await?.string("app.display_timezone"));
+    let zone = Settings::load().await?.member_zone(&user.timezone);
     let day_start = |day: Date| day.in_tz(&zone).map(|start| start.timestamp());
     let from = filters.from.map(day_start).transpose()?;
     let until = filters.to.map(|day| day_start(day.tomorrow()?)).transpose()?;

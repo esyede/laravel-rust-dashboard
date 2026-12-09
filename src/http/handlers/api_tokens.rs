@@ -11,7 +11,7 @@ use crate::models::{ApiToken, Team, User};
 use crate::services::settings::Settings;
 use crate::services::team::{self, Permissions};
 use crate::services::{activity, api_tokens, entitlements};
-use crate::support::{lang, paging, timezones};
+use crate::support::{lang, paging};
 
 const RAW_TOKEN: &str = "api_token";
 
@@ -42,8 +42,7 @@ async fn api_team(user: &User, team_id: u64) -> laravel::Result<(Team, bool)> {
 }
 
 async fn zone(user: &User) -> laravel::Result<String> {
-    let app_zone = Settings::load().await?.string("app.display_timezone");
-    Ok(timezones::display_zone(&user.timezone, &app_zone))
+    Ok(Settings::load().await?.member_zone(&user.timezone))
 }
 
 pub async fn index(

@@ -57,7 +57,9 @@
     "suppressions_link": "Suppressed addresses (:count)",
     "suppressions_help": "Addresses the mail server refused for good (no such mailbox). They get no more mail.",
     "field_lock_locale": "Lock to the default language",
-    "field_lock_locale_hint": "Every page and email uses the default language; the language switchers are hidden and members' own choice is ignored (and kept for when this is turned off)."
+    "field_lock_locale_hint": "Every page and email uses the default language; the language switchers are hidden and members' own choice is ignored (and kept for when this is turned off).",
+    "field_lock_timezone": "Lock to the display timezone",
+    "field_lock_timezone_hint": "Every page, email and export uses the display timezone; the timezone choice on members' profiles is hidden and their own zone is ignored (and kept for when this is turned off)."
   },
   "two_factor": {
     "required": "Set up two-factor authentication to continue using the admin panel."

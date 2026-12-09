@@ -50,6 +50,7 @@
     "locale": "Bahasa",
     "timezone": "Zona waktu",
     "timezone_help": "Tanggal di aplikasi, email, dan ekspor data Anda memakai zona ini.",
+    "timezone_locked": "Administrator menampilkan semua waktu dalam zona ini.",
     "timezone_follow": "Ikuti aplikasi: :zone",
     "timezone_invalid": "Pilih zona waktu dari daftar.",
     "theme": "Tema",

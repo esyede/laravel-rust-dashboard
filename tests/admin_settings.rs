@@ -45,11 +45,16 @@ async fn the_system_page_saves_valid_settings_and_logs_the_change(app: Applicati
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("data-settings-form");
+        .assert_see("data-settings-form")
+        .assert_see(r#"name="lock_timezone""#);
 
     app.patch("/admin/settings")
         .acting_as(&admin)
-        .form(form(&[("maintenance", "true"), ("signup_enabled", "")]))
+        .form(form(&[
+            ("maintenance", "true"),
+            ("signup_enabled", ""),
+            ("lock_timezone", "true"),
+        ]))
         .await
         .assert_redirect_to("/admin/settings")
         .assert_session_has("flash.success", "admin.settings.updated");
@@ -58,6 +63,7 @@ async fn the_system_page_saves_valid_settings_and_logs_the_change(app: Applicati
     assert_eq!(settings.string("app.name"), "Acme Cloud");
     assert_eq!(settings.string("app.display_timezone"), "Asia/Jakarta");
     assert!(settings.bool("app.maintenance"));
+    assert!(settings.bool("app.lock_timezone"));
     assert!(!settings.bool("auth.signup_enabled"));
     app.assert_database_has(
         "activity_logs",

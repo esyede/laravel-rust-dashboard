@@ -56,6 +56,7 @@
                     {{ zone_select('timezone', old('timezone', values.timezone), values.timezone) }}
                     <p class="help-block">{% if error('timezone') %}{{ t(error('timezone')) }}{% else %}{{ t('admin.settings.field_timezone_hint') }}{% endif %}</p>
                 </div>
+                <div class="form-group">{{ switch('lock_timezone', t('admin.settings.field_lock_timezone'), t('admin.settings.field_lock_timezone_hint')) }}</div>
             {% endcall %}
             {% call card(1, t('admin.settings.group_access'), t('admin.settings.group_access_desc')) %}
                 {{ switch('signup_enabled', t('admin.settings.field_signup_enabled'), t('admin.settings.field_signup_enabled_hint')) }}

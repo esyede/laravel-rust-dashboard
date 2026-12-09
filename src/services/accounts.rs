@@ -10,7 +10,6 @@ use laravel::time::Timestamp;
 
 use crate::models::{ActivityLog, ApiToken, Notification, Passkey, Team, TeamInvitation, TeamUser, User};
 use crate::services::settings::Settings;
-use crate::support::timezones;
 
 #[derive(Debug, thiserror::Error)]
 pub enum AccountError {
@@ -33,7 +32,7 @@ pub fn export_time(zone: &str, at: impl Into<Option<Timestamp>>) -> Value {
 /// Everything stored about the member, and nothing about anyone else.
 /// Times are written in the member's own display zone.
 pub async fn export(user: &User) -> laravel::Result<Value> {
-    let zone = timezones::display_zone(&user.timezone, &Settings::load().await?.string("app.display_timezone"));
+    let zone = Settings::load().await?.member_zone(&user.timezone);
     let at = |time: Option<Timestamp>| export_time(&zone, time);
     let mut memberships = Vec::new();
     for membership in TeamUser::query()

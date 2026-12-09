@@ -62,7 +62,7 @@ async fn show(account: Account, side: Side, session: &Session) -> laravel::Resul
     ensure_reachable(&account).await?;
     let settings = Settings::load().await?;
     let zone = match &account {
-        Account::User(user) => timezones::display_zone(&user.timezone, &settings.string("app.display_timezone")),
+        Account::User(user) => settings.member_zone(&user.timezone),
         Account::Admin(_) => timezones::display_zone("", &settings.string("app.display_timezone")),
     };
     let passkeys = account.passkeys().await?;

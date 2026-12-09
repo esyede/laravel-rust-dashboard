@@ -72,11 +72,10 @@ async fn issue_revoke_token(row: &UserDevice) -> laravel::Result<String> {
 
 /// The email and the notification; a failure never blocks the sign-in.
 async fn send_alert(user: &User, row: &UserDevice, raw: &str) {
-    let app_zone = Settings::load()
-        .await
-        .map(|settings| settings.string("app.display_timezone"))
-        .unwrap_or_default();
-    let zone = timezones::display_zone(&user.timezone, &app_zone);
+    let zone = match Settings::load().await {
+        Ok(settings) => settings.member_zone(&user.timezone),
+        Err(_) => timezones::display_zone(&user.timezone, ""),
+    };
     let time = row
         .created_at
         .in_tz(&zone)

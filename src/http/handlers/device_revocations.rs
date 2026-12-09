@@ -9,14 +9,12 @@ use serde_json::json;
 use crate::models::User;
 use crate::services::settings::Settings;
 use crate::services::{activity, devices};
-use crate::support::timezones;
 
 pub async fn show(auth: Auth<User>, Params(token): Params<String>) -> laravel::Result<Response> {
     let row = devices::find_by_token(&token).await?;
     // The reader's zone: theirs when signed in, else the app's.
-    let app_zone = Settings::load().await?.string("app.display_timezone");
     let own_zone = auth.user().await?.map(|user| user.timezone).unwrap_or_default();
-    let zone = timezones::display_zone(&own_zone, &app_zone);
+    let zone = Settings::load().await?.member_zone(&own_zone);
     let signed_in = row
         .as_ref()
         .and_then(|row| row.created_at.in_tz(&zone).ok())

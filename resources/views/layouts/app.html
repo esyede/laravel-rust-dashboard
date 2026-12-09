@@ -160,9 +160,13 @@
         <strong>{{ app_name }}</strong>
         {% if tz %}
         {% set zone_label = tz ~ ' (' ~ tz|zone_offset ~ ')' %}
-        {% set zone_hint = t('ui.footer.timezone_admin') if is_admin else t('ui.footer.timezone_member') %}
         <span class="text-muted footer-sep" aria-hidden="true">·</span>
+        {% if not is_admin and timezone_locked %}
+        <span class="text-muted footer-zone" title="{{ t('settings.profile.timezone_locked') }}"><i class="fa fa-clock-o" aria-hidden="true"></i> {{ zone_label }}</span>
+        {% else %}
+        {% set zone_hint = t('ui.footer.timezone_admin') if is_admin else t('ui.footer.timezone_member') %}
         <a href="{{ '/admin/settings' if is_admin else '/settings/profile' }}" class="text-muted footer-zone" title="{{ zone_hint }}" aria-label="{{ zone_label }}. {{ zone_hint }}"><i class="fa fa-clock-o" aria-hidden="true"></i> {{ zone_label }}</a>
+        {% endif %}
         {% endif %}
     </footer>
     <aside class="control-sidebar" aria-label="{{ t('ui.prefs.title') }}">

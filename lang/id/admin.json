@@ -57,7 +57,9 @@
     "suppressions_link": "Alamat diblokir (:count)",
     "suppressions_help": "Alamat yang ditolak permanen oleh server email (kotak surat tidak ada). Tidak dikirimi email lagi.",
     "field_lock_locale": "Kunci ke bahasa default",
-    "field_lock_locale_hint": "Semua halaman dan email memakai bahasa default; pemilih bahasa disembunyikan dan pilihan bahasa member diabaikan (tetap tersimpan untuk saat kunci dimatikan)."
+    "field_lock_locale_hint": "Semua halaman dan email memakai bahasa default; pemilih bahasa disembunyikan dan pilihan bahasa member diabaikan (tetap tersimpan untuk saat kunci dimatikan).",
+    "field_lock_timezone": "Kunci ke zona waktu tampilan",
+    "field_lock_timezone_hint": "Semua halaman, email dan ekspor memakai zona waktu tampilan; pilihan zona waktu di profil anggota disembunyikan dan zona pilihan mereka diabaikan (tetap disimpan untuk saat fitur ini dimatikan)."
   },
   "two_factor": {
     "required": "Siapkan autentikasi dua faktor untuk melanjutkan penggunaan panel admin."

@@ -50,6 +50,7 @@
     "locale": "Language",
     "timezone": "Timezone",
     "timezone_help": "Dates in the app, your emails and your data export use this zone.",
+    "timezone_locked": "Your administrator shows every time in this zone.",
     "timezone_follow": "Same as the app: :zone",
     "timezone_invalid": "Choose a timezone from the list.",
     "theme": "Theme",

@@ -102,3 +102,39 @@ async fn the_zone_select_shows_offsets_and_a_locked_locale_hides_the_language(ap
         .assert_see(r#"type="hidden" name="locale""#);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_locked_timezone_wins_over_the_members_own(app: Application) -> laravel::Result<()> {
+    let user = member().await?;
+    laravel::model::update!(User::query().filter(User::id.eq(user.id)) { timezone: "Asia/Jakarta" }).await?;
+    let user = User::find_or_fail(user.id).await?;
+    app::services::settings::update(&[
+        ("app.display_timezone".into(), "Asia/Tokyo".into()),
+        ("app.lock_timezone".into(), "true".into()),
+    ])
+    .await?
+    .expect("saved");
+
+    app.get("/settings/profile")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_see(r#"data-timezone="Asia/Tokyo""#)
+        .assert_see("data-timezone-locked")
+        .assert_dont_see(r#"x-data="zoneField""#);
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .form([("name", "Taylor"), ("locale", "en"), ("timezone", "Europe/London")])
+        .await
+        .assert_redirect_to("/settings/profile");
+    assert_eq!(User::find_or_fail(user.id).await?.timezone, "Asia/Jakarta");
+
+    app::services::settings::update(&[("app.lock_timezone".into(), "false".into())])
+        .await?
+        .expect("saved");
+    app.get("/settings/profile")
+        .acting_as(&user)
+        .await
+        .assert_see(r#"data-timezone="Asia/Jakarta""#);
+    Ok(())
+}

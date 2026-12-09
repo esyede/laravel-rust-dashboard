@@ -13,7 +13,6 @@ use crate::services::notifications::notify;
 use crate::services::payment_gateways::{self, Gateway, PaymentEvent, PaymentRequest};
 use crate::services::plans::{self, MONTHLY, TRIAL, YEARLY};
 use crate::services::settings::Settings;
-use crate::support::timezones;
 
 pub const FREE: &str = "free";
 pub const TRIALING: &str = "trialing";
@@ -789,11 +788,12 @@ async fn issue(
     .await
 }
 
-fn date_for(user: &User, at: Option<Timestamp>) -> String {
-    let zone = timezones::display_zone(&user.timezone, "UTC");
-    at.and_then(|at| at.in_tz(&zone).ok())
+async fn date_for(user: &User, at: Option<Timestamp>) -> laravel::Result<String> {
+    let zone = Settings::load().await?.member_zone(&user.timezone);
+    Ok(at
+        .and_then(|at| at.in_tz(&zone).ok())
         .map(|at| at.strftime("%d-%m-%Y").to_string())
-        .unwrap_or_default()
+        .unwrap_or_default())
 }
 
 async fn notify_paid(invoice: &Invoice) -> laravel::Result<()> {
@@ -803,7 +803,7 @@ async fn notify_paid(invoice: &Invoice) -> laravel::Result<()> {
     let (Some(owner), Some(sub)) = (User::find(team.owner_id).await?, subscription_of(team.id).await?) else {
         return Ok(());
     };
-    let until = date_for(&owner, sub.ends_at);
+    let until = date_for(&owner, sub.ends_at).await?;
     let path = invoice_path(team.id, invoice.id);
     let replace = [
         ("plan", invoice.plan_name.clone()),
@@ -1007,7 +1007,7 @@ async fn remind(sub: Subscription) -> laravel::Result<bool> {
         return Ok(false);
     };
     let plan = Plan::find(sub.plan_id).await?.map(|plan| plan.name).unwrap_or_default();
-    let date = date_for(&owner, Some(ends));
+    let date = date_for(&owner, Some(ends)).await?;
     let billing = format!("/teams/{}/billing", team.id);
     let replace = [
         ("plan", plan.clone()),

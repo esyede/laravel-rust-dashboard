@@ -59,7 +59,7 @@ pub async fn index(
     Query(filters): Query<Filters>,
 ) -> laravel::Result<Response> {
     let filters = filters.sanitized();
-    let zone = timezones::display_zone(&user.timezone, &Settings::load().await?.string("app.display_timezone"));
+    let zone = Settings::load().await?.member_zone(&user.timezone);
     let day = |text: &Option<String>| text.as_deref().and_then(valid_day);
     let (since, until) = timezones::day_bounds(&zone, day(&filters.from), day(&filters.to))?;
     let state = match filters.state.as_deref() {

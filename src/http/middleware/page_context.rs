@@ -35,6 +35,7 @@ pub async fn share_page(request: Request, next: Next) -> Response {
     laravel::view::share("locale", &locale);
     laravel::view::share("app_name", settings.string("app.name"));
     laravel::view::share("locale_locked", settings.bool("app.lock_locale"));
+    laravel::view::share("timezone_locked", settings.bool("app.lock_timezone"));
     laravel::view::share("path", &path);
     laravel::view::share("features", &features);
     // Pages read without a session (the legal pages) have no token.
@@ -82,10 +83,7 @@ pub async fn share_page(request: Request, next: Next) -> Response {
         laravel::view::share("display_name", &display_name);
         laravel::view::share("unread", unread);
         laravel::view::share("onboarded", !crate::services::auth::needs_onboarding(user));
-        laravel::view::share(
-            "tz",
-            timezones::display_zone(&user.timezone, &settings.string("app.display_timezone")),
-        );
+        laravel::view::share("tz", settings.member_zone(&user.timezone));
         if settings.feature("notifications") {
             laravel::view::share("latest_notifications", latest_notifications(user.id).await);
         }
