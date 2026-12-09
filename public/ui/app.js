@@ -65,6 +65,13 @@
   d.addEventListener('htmx:configRequest', function (e) {
     var token = meta('csrf-token');
     if (token) e.detail.headers['X-CSRF-TOKEN'] = token;
+    // A boosted form keeps the action it had when the page loaded; one that
+    // Alpine fills in later (a dialog shared by every row) is sent to its
+    // current action.
+    var form = e.detail.elt;
+    if (form && form.tagName === 'FORM' && form.hasAttribute('x-bind:action')) {
+      e.detail.path = form.getAttribute('action');
+    }
   });
 
   // HX-Trigger: {"toast": {"type": "success", "message": "…"}}
