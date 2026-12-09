@@ -4,7 +4,7 @@
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
 
-use super::billing::{billing_path, flash_error, log, owned_for_action};
+use super::billing::{billing_path, flash_error, log, outcome, owned_for_action};
 use crate::models::User;
 use crate::services::billing;
 
@@ -29,7 +29,7 @@ async fn renewal(user: User, team_id: u64, request: Request, cancel: bool) -> la
         Ok(team) => team,
         Err(refused) => return Ok(refused),
     };
-    match billing::cancel_renewal(&user, &team, cancel).await? {
+    match outcome(billing::cancel_renewal(&user, &team, cancel).await) {
         Ok(()) if cancel => {
             log(&request, &user, &team, "billing.renewal_canceled").await;
             request.session()?.flash("flash.success", "billing.flash.canceled");

@@ -32,10 +32,13 @@ pub async fn api_error(request: &Request, status: u16, code: &str, details: Opti
 
 /// 60 requests a minute per token, before anything else: every answer
 /// carries `X-RateLimit-Limit` and `-Remaining`; a refused one is a plain
-/// 429 with `Retry-After` and `X-RateLimit-Reset`.
+/// 429 with `Retry-After` and `X-RateLimit-Reset`. The key is the whole
+/// Authorization value (less a `Bearer ` prefix), so other schemes do not
+/// share one bucket.
 #[middleware]
 pub async fn throttle_api(request: Request, next: Next) -> laravel::Result<Response> {
-    let raw = request.bearer_token().unwrap_or_default().trim().to_string();
+    let header = request.header("Authorization").unwrap_or_default();
+    let raw = header.strip_prefix("Bearer ").unwrap_or(header).trim().to_string();
     match rate_limit::attempt(&format!("api:token:{}", hash_token(&raw)), Limit::per_minute(60)).await? {
         Ok(quota) => {
             let mut response = next.run(request).await;
@@ -69,7 +72,9 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
     // otherwise leave the token alive.
     let role = team::role_in(&team, user.id).await?;
     if !role.is_some_and(|role| Permissions::of(&role).manage_settings) {
-        team::revoke_api_tokens(user.id, team.id).await?;
+        if let Err(error) = team::revoke_api_tokens(user.id, team.id).await {
+            tracing::error!(%error, "revoke api tokens of a member without manage_settings");
+        }
         return Ok(api_error(&request, 401, "unauthorized", None).await);
     }
     api_tokens::touch(&token).await;

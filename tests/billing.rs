@@ -134,6 +134,14 @@ async fn an_owner_subscribes_and_pays_through_tripay(app: Application) -> larave
         .body("{}")
         .await
         .assert_status(401);
+    app.post("/api/webhooks/tripay")
+        .header("X-Callback-Event", "payment_status")
+        .await
+        .assert_status(401);
+    callback(&app, json!({}))
+        .await
+        .assert_status(404)
+        .assert_json_path("success", false);
     Ok(())
 }
 

@@ -1,4 +1,4 @@
-use app::models::{Team, TeamInvitation, TeamUser, User};
+use app::models::{ActivityLog, Team, TeamInvitation, TeamUser, User};
 use app::services::{auth, invitations, team};
 use laravel::mail::{self, Message};
 use laravel::model::create;
@@ -197,9 +197,13 @@ async fn admins_invite_editors_but_not_admins_and_viewers_cannot_invite(app: App
         .assert_session_has("flash.error", "team.forbidden");
     app.post(&url)
         .acting_as(&admin)
-        .form([("email", "x@example.com"), ("role", "editor")])
+        .form([("email", "x@example.com"), ("role", "Editor")])
         .await
         .assert_session_has("flash.success", "invitation.sent");
+    let logged = ActivityLog::first_where(ActivityLog::action.eq("invite.create"))
+        .await?
+        .expect("logged");
+    assert_eq!(logged.properties.unwrap()["role"], "editor");
     app.post(&url)
         .acting_as(&viewer)
         .form([("email", "y@example.com")])

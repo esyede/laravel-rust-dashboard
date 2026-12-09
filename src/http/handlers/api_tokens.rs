@@ -29,16 +29,16 @@ struct Row {
     expired: bool,
 }
 
-/// The team, when the member may manage its tokens and the team may use
-/// the API.
-async fn managed_team(user: &User, team_id: u64) -> laravel::Result<Team> {
+/// The member's team when it may use the API (403 otherwise), and whether
+/// the member may manage its tokens.
+async fn api_team(user: &User, team_id: u64) -> laravel::Result<(Team, bool)> {
     let Some((team, role)) = team::membership(user, team_id).await? else {
         laravel::abort!(403);
     };
-    if !Permissions::of(&role).manage_settings || !entitlements::team_allows(&team, "api").await? {
+    if !entitlements::team_allows(&team, "api").await? {
         laravel::abort!(403);
     }
-    Ok(team)
+    Ok((team, Permissions::of(&role).manage_settings))
 }
 
 async fn zone(user: &User) -> laravel::Result<String> {
@@ -52,7 +52,10 @@ pub async fn index(
     Query(mut filters): Query<Filters>,
     session: Session,
 ) -> laravel::Result<Response> {
-    let team = managed_team(&user, team_id).await?;
+    let (team, manages) = api_team(&user, team_id).await?;
+    if !manages {
+        laravel::abort!(403);
+    }
     filters.status = filters
         .status
         .filter(|status| matches!(status.as_str(), "active" | "expired" | "revoked"));
@@ -119,7 +122,7 @@ pub async fn store(
     input: ValidRequest<NewToken>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
-    let team = managed_team(&user, team_id).await?;
+    let (team, manages) = api_team(&user, team_id).await?;
     let page = format!("/teams/{}/settings/api", team.id);
     let session = request.session()?;
     let zone = zone(&user).await?;
@@ -143,6 +146,10 @@ pub async fn store(
             Some(start)
         }
     };
+    if !manages {
+        session.flash("flash.error", "team.forbidden");
+        return Ok(Redirect::to(page));
+    }
     match api_tokens::create(&user, &team, form.name.trim(), expires_at).await? {
         Ok((raw, token)) => {
             let entry = activity::Entry {
@@ -168,13 +175,17 @@ pub async fn destroy(
     Params((team_id, token_id)): Params<(u64, u64)>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let team = managed_team(&user, team_id).await?;
+    let (team, manages) = api_team(&user, team_id).await?;
     let session = request.session()?;
     let page = format!("/teams/{}/settings/api", team.id);
     let Some(token) = ApiToken::first_where(ApiToken::team_id.eq(team.id) & ApiToken::id.eq(token_id)).await? else {
         session.flash("flash.error", "team.api.not_found");
         return Ok(crate::support::htmx::location(&request, &page));
     };
+    if !manages {
+        session.flash("flash.error", "team.forbidden");
+        return Ok(crate::support::htmx::location(&request, &page));
+    }
     api_tokens::revoke(&token).await?;
     let entry = activity::Entry {
         action: "api_token.revoked",

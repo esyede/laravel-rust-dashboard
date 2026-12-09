@@ -44,7 +44,7 @@ pub fn expired(invitation: &TeamInvitation) -> bool {
 }
 
 async fn ttl() -> laravel::Result<std::time::Duration> {
-    let days = Settings::load().await?.int("invitations.expiry_days").max(1) as u64;
+    let days = Settings::load().await?.int("invitations.expiry_days").max(0) as u64;
     Ok(std::time::Duration::from_secs(days * 24 * 60 * 60))
 }
 
@@ -303,7 +303,10 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
         if seated >= limit {
             return Err(laravel::Error::msg("team.member_limit"));
         }
-        create!(TeamUser { team_id: team.id, user_id: user.id, role: role }).await?;
+        // unique(team_user.user_id) turns away a second team joined meanwhile.
+        if create!(TeamUser { team_id: team.id, user_id: user.id, role: role }).await.is_err() {
+            return Err(laravel::Error::msg("invitation.has_team"));
+        }
         update!(user { current_team_id: team.id }).await?;
         Ok(Ok(()))
     })
@@ -312,6 +315,7 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
         Ok(Ok(())) => {}
         Ok(Err(error)) => return Ok(Err(error)),
         Err(error) if error.to_string() == "team.member_limit" => return Ok(Err(InvitationError::MemberLimit)),
+        Err(error) if error.to_string() == "invitation.has_team" => return Ok(Err(InvitationError::HasTeam)),
         Err(error) => return Err(error),
     }
 

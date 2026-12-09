@@ -11,7 +11,11 @@ pub async fn show(Params(team_id): Params<String>, request: Request) -> laravel:
     let Some(team) = token_team(&request, &team_id) else {
         return Ok(api_error(&request, 404, "not_found", None).await);
     };
-    let members_count = TeamUser::query().filter(TeamUser::team_id.eq(team.id)).count().await?;
+    let members_count = TeamUser::query()
+        .filter(TeamUser::team_id.eq(team.id))
+        .count()
+        .await
+        .unwrap_or(0);
     Ok(data(json!({
         "id": team.id,
         "name": team.name,

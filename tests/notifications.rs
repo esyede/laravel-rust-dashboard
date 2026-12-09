@@ -133,6 +133,12 @@ async fn the_inbox_filters_by_type_state_and_day(app: Application) -> laravel::R
         .await
         .assert_dont_see(r#"data-category="member""#)
         .assert_see("No notifications");
+    app.get("/notifications?state=bogus&type=nope&from=2026-13-45&to=yesterday")
+        .acting_as(&me)
+        .await
+        .assert_ok()
+        .assert_see(r#"data-category="security""#)
+        .assert_see(r#"data-category="member""#);
     Ok(())
 }
 

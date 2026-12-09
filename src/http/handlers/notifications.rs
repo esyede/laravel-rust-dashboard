@@ -21,17 +21,30 @@ pub const CATEGORIES: [&str; 8] = [
     "billing",
 ];
 
+/// Read as text so an unknown state, type or day is dropped, not refused.
 #[laravel::query]
 #[derive(Serialize)]
 pub struct Filters {
-    #[validate(one_of("read", "unread"))]
     state: Option<String>,
     #[serde(rename = "type")]
-    #[validate(one_of("invite", "member", "permissions", "team", "security", "kyc", "news", "billing"))]
     kind: Option<String>,
-    from: Option<Date>,
-    to: Option<Date>,
+    from: Option<String>,
+    to: Option<String>,
     per_page: Option<u64>,
+}
+
+impl Filters {
+    fn sanitized(mut self) -> Self {
+        self.state = self.state.filter(|state| matches!(state.as_str(), "read" | "unread"));
+        self.kind = self.kind.filter(|kind| CATEGORIES.contains(&kind.as_str()));
+        self.from = self.from.filter(|day| valid_day(day).is_some());
+        self.to = self.to.filter(|day| valid_day(day).is_some());
+        self
+    }
+}
+
+fn valid_day(text: &str) -> Option<Date> {
+    text.parse::<Date>().ok().filter(|day| day.to_string() == text)
 }
 
 #[derive(Serialize)]
@@ -45,8 +58,10 @@ pub async fn index(
     Authenticated(user): Authenticated<User>,
     Query(filters): Query<Filters>,
 ) -> laravel::Result<Response> {
+    let filters = filters.sanitized();
     let zone = timezones::display_zone(&user.timezone, &Settings::load().await?.string("app.display_timezone"));
-    let (since, until) = timezones::day_bounds(&zone, filters.from, filters.to)?;
+    let day = |text: &Option<String>| text.as_deref().and_then(valid_day);
+    let (since, until) = timezones::day_bounds(&zone, day(&filters.from), day(&filters.to))?;
     let state = match filters.state.as_deref() {
         Some("unread") => Some(Notification::read_at.is_null()),
         Some("read") => Some(Notification::read_at.is_not_null()),

@@ -190,6 +190,11 @@ async fn members_read_published_news(app: Application) -> laravel::Result<()> {
             .await
             .assert_not_found();
     }
+    app.get("/news?page=9")
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_see(&format!(r#"data-news="{}""#, launch.id));
 
     app.delete(format!("/admin/news/{}", launch.id))
         .acting_as(&admin)

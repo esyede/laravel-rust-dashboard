@@ -5,7 +5,7 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
-use super::billing::{flash_error, owned_for_action};
+use super::billing::{flash_error, outcome, owned_for_action};
 use super::invoices::find;
 use crate::models::User;
 use crate::services::billing;
@@ -28,8 +28,8 @@ pub async fn store(
     };
     let invoice = find(&team, invoice_id).await?;
     let code = method.method.unwrap_or_default();
-    if let Err(error) = billing::pay(&user, &team, &invoice, &code).await? {
-        tracing::error!(invoice = %invoice.number, ?error, "billing pay");
+    if let Err(error) = outcome(billing::pay(&user, &team, &invoice, &code).await) {
+        tracing::error!(invoice = %invoice.number, %error, "billing pay");
         flash_error(&request, error)?;
     }
     Ok(Redirect::to(billing::invoice_path(team.id, invoice.id)).into_response())

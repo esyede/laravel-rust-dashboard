@@ -18,8 +18,17 @@ pub struct UpdateProfile {
     name: String,
     #[validate(required, one_of("en", "id"))]
     locale: String,
-    #[serde(default)]
-    timezone: String,
+    timezone: Option<String>,
+}
+
+/// Whether the body names `field` at all: an emptied field reaches the form
+/// struct as null, just like one that was left out.
+fn sent(request: &Request, field: &str) -> bool {
+    let body: &[u8] = request.content().map(|body| body.as_ref()).unwrap_or_default();
+    match serde_json::from_slice::<serde_json::Map<String, serde_json::Value>>(body) {
+        Ok(json) => json.contains_key(field),
+        Err(_) => url::form_urlencoded::parse(body).any(|(key, _)| key == field),
+    }
 }
 
 pub async fn edit(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
@@ -42,18 +51,25 @@ pub async fn edit(Authenticated(user): Authenticated<User>) -> laravel::Result<R
 pub async fn update(
     Authenticated(mut user): Authenticated<User>,
     session: Session,
-    Valid(form): Valid<UpdateProfile>,
+    input: ValidRequest<UpdateProfile>,
 ) -> laravel::Result<Redirect> {
-    let zone = form.timezone.trim();
-    if !zone.is_empty() && !TIMEZONES.contains(&zone) {
+    let (form, request) = input.into_parts();
+    // Left out: keep the stored zone; sent empty: follow the app's.
+    let zone = sent(&request, "timezone").then(|| form.timezone.as_deref().unwrap_or_default().trim().to_string());
+    if let Some(zone) = &zone
+        && !zone.is_empty()
+        && !TIMEZONES.contains(&zone.as_str())
+    {
         invalid!(timezone => "settings.profile.timezone_invalid");
     }
     update!(user {
         name: form.name.trim(),
-        locale: &form.locale,
-        timezone: zone
+        locale: &form.locale
     })
     .await?;
+    if let Some(zone) = zone {
+        update!(user { timezone: zone }).await?;
+    }
     session.put("locale", &form.locale);
     session.flash("flash.success", "settings.profile.updated");
     Ok(Redirect::to("/settings/profile"))

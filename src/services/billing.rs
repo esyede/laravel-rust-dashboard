@@ -343,12 +343,23 @@ pub async fn checkout(
     } else if let (true, Some(sub), Some(current)) = (paid, sub, status.plan.as_ref())
         && monthly_equivalent(&plan, period) < monthly_equivalent(current, &sub.period)
     {
-        db::table("subscriptions")
-            .filter(col("id").eq(sub.id))
-            .update(
-                values! { next_plan_id: plan.id, next_period: period, cancel_at_period_end: false, updated_at: now() },
-            )
-            .await?;
+        let (team_id, plan_id) = (team.id, plan.id);
+        let scheduled = db::transaction(async |_| {
+            let Some(locked) = locked_subscription(team_id).await? else {
+                return Ok::<_, laravel::Error>(false);
+            };
+            db::table("subscriptions")
+                .filter(col("id").eq(locked.id))
+                .update(
+                    values! { next_plan_id: plan_id, next_period: period, cancel_at_period_end: false, updated_at: now() },
+                )
+                .await?;
+            Ok(true)
+        })
+        .await?;
+        if !scheduled {
+            return Ok(Err(Error::NotSubscribed));
+        }
         cancel_open_invoices(team.id, 0).await?;
         return Ok(Ok(None));
     }
@@ -549,7 +560,11 @@ pub async fn handle_callback(
             return Ok(Err(CallbackError::Invalid));
         }
     };
-    let Some(invoice) = invoice_for_event(gateway_name, &event).await? else {
+    let invoice = invoice_for_event(gateway_name, &event).await.unwrap_or_else(|error| {
+        tracing::error!(%error, gateway = gateway_name, "callback: invoice lookup");
+        None
+    });
+    let Some(invoice) = invoice else {
         return Ok(Err(CallbackError::Unknown));
     };
     match event.status.as_str() {
@@ -821,7 +836,8 @@ pub struct RunResult {
 }
 
 /// Issues renewal invoices, sends reminders, expires unpaid invoices and
-/// announces lapsed plans (`billing:run`, every five minutes).
+/// announces lapsed plans (`billing:run`, every five minutes). A failing step
+/// or row is logged and the rest still runs.
 pub async fn run() -> laravel::Result<RunResult> {
     let mut result = RunResult::default();
     let settings = Settings::load().await?;
@@ -832,23 +848,27 @@ pub async fn run() -> laravel::Result<RunResult> {
     let renewal_days = settings.int("billing.renewal_days");
     let now = now();
 
-    let open: Vec<u64> = Invoice::query()
-        .filter(Invoice::status.eq(UNPAID))
-        .get()
-        .await?
-        .into_iter()
-        .map(|invoice| invoice.team_id)
-        .collect();
-    let due = Subscription::query()
-        .filter(Subscription::period.is_in([MONTHLY, YEARLY]))
-        .filter(Subscription::canceled_at.is_null() & Subscription::cancel_at_period_end.eq(false))
-        .filter(Subscription::ends_at.le(now + days(renewal_days)) & Subscription::ends_at.gt(now - days(grace)))
-        .filter(Subscription::team_id.is_not_in(&open))
-        .get()
-        .await?;
-    for sub in due {
-        if issue_renewal(&sub, grace).await? {
-            result.renewals += 1;
+    let due = async {
+        let open: Vec<u64> = Invoice::query()
+            .filter(Invoice::status.eq(UNPAID))
+            .get()
+            .await?
+            .into_iter()
+            .map(|invoice| invoice.team_id)
+            .collect();
+        Subscription::query()
+            .filter(Subscription::period.is_in([MONTHLY, YEARLY]))
+            .filter(Subscription::canceled_at.is_null() & Subscription::cancel_at_period_end.eq(false))
+            .filter(Subscription::ends_at.le(now + days(renewal_days)) & Subscription::ends_at.gt(now - days(grace)))
+            .filter(Subscription::team_id.is_not_in(&open))
+            .get()
+            .await
+    };
+    for sub in logged("due renewals", due.await) {
+        match issue_renewal(&sub, grace).await {
+            Ok(true) => result.renewals += 1,
+            Ok(false) => {}
+            Err(error) => tracing::error!(%error, team = sub.team_id, "billing run: renewal"),
         }
     }
 
@@ -856,24 +876,31 @@ pub async fn run() -> laravel::Result<RunResult> {
         .filter(Subscription::canceled_at.is_null() & Subscription::cancel_at_period_end.eq(false))
         .filter(Subscription::ends_at.gt(now) & Subscription::ends_at.le(now + days(7)))
         .get()
-        .await?;
-    for sub in ending {
-        if remind(sub).await? {
-            result.reminders += 1;
+        .await;
+    for sub in logged("reminders", ending) {
+        let team = sub.team_id;
+        match remind(sub).await {
+            Ok(true) => result.reminders += 1,
+            Ok(false) => {}
+            Err(error) => tracing::error!(%error, team, "billing run: reminder"),
         }
     }
 
-    result.expired = db::table("invoices")
+    let expired = db::table("invoices")
         .filter(col("status").eq(UNPAID) & col("due_at").lt(now))
         .update(values! { status: EXPIRED, updated_at: now })
-        .await?;
+        .await;
+    match expired {
+        Ok(expired) => result.expired = expired,
+        Err(error) => tracing::error!(%error, "billing run: expire invoices"),
+    }
 
     let lapsed = Subscription::query()
         .filter(Subscription::canceled_at.is_null() & Subscription::ended_notified_at.is_null())
         .filter(Subscription::ends_at.le(now))
         .get()
-        .await?;
-    for sub in lapsed {
+        .await;
+    for sub in logged("lapsed plans", lapsed) {
         if state(Some(&sub), grace) != FREE {
             continue; // still in grace
         }
@@ -886,26 +913,40 @@ pub async fn run() -> laravel::Result<RunResult> {
             .filter(col("id").eq(sub.id) & col("canceled_at").is_null() & col("ended_notified_at").is_null())
             .filter(col("ends_at").le(now - days(wait)))
             .update(values! { ended_notified_at: now })
-            .await?;
-        if claimed == 0 {
+            .await;
+        if !matches!(claimed, Ok(1..)) {
             continue;
         }
         result.ended += 1;
-        if let Some(team) = Team::find(sub.team_id).await?
-            && let Some(owner) = User::find(team.owner_id).await?
-        {
-            let plan = Plan::find(sub.plan_id).await?.map(|plan| plan.name).unwrap_or_default();
-            let replace = [("plan", plan), ("team", team.name.clone())];
-            notify(
-                &owner,
-                "billing.ended",
-                &replace,
-                Some(json!({ "url": format!("/teams/{}/billing", team.id) })),
-            )
-            .await;
+        if let Err(error) = announce_ended(&sub).await {
+            tracing::error!(%error, team = sub.team_id, "billing run: ended notice");
         }
     }
     Ok(result)
+}
+
+fn logged<T>(step: &str, rows: laravel::Result<Vec<T>>) -> Vec<T> {
+    rows.unwrap_or_else(|error| {
+        tracing::error!(%error, "billing run: {step}");
+        Vec::new()
+    })
+}
+
+async fn announce_ended(sub: &Subscription) -> laravel::Result<()> {
+    if let Some(team) = Team::find(sub.team_id).await?
+        && let Some(owner) = User::find(team.owner_id).await?
+    {
+        let plan = Plan::find(sub.plan_id).await?.map(|plan| plan.name).unwrap_or_default();
+        let replace = [("plan", plan), ("team", team.name.clone())];
+        notify(
+            &owner,
+            "billing.ended",
+            &replace,
+            Some(json!({ "url": format!("/teams/{}/billing", team.id) })),
+        )
+        .await;
+    }
+    Ok(())
 }
 
 async fn issue_renewal(sub: &Subscription, grace: i64) -> laravel::Result<bool> {

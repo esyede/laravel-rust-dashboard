@@ -88,6 +88,14 @@ async fn deleting_removes_the_account_and_anonymizes_its_audit_trail(app: Applic
         category: "auth"
     })
     .await?;
+    let detailed = create!(ActivityLog {
+        actor_type: "user",
+        actor_id: me.id,
+        action: "user.profile_updated",
+        category: "account",
+        properties: Some(json!({ "field": "name" }))
+    })
+    .await?;
 
     app.delete("/settings/profile")
         .acting_as(&me)
@@ -100,5 +108,11 @@ async fn deleting_removes_the_account_and_anonymizes_its_audit_trail(app: Applic
     let log = ActivityLog::find_or_fail(log.id).await?;
     assert_eq!((log.actor_type.as_str(), log.actor_id), ("system", None));
     assert_eq!(log.properties.unwrap()["anonymized"], true);
+    let detailed = ActivityLog::find_or_fail(detailed.id).await?;
+    assert_eq!(detailed.actor_id, None);
+    assert_eq!(
+        detailed.properties.unwrap(),
+        json!({ "field": "name", "anonymized": true })
+    );
     Ok(())
 }

@@ -40,7 +40,7 @@ pub async fn store(
         Ok(raw) => {
             let link = send_mail(&user, &team, &form.email, &raw).await;
             let entry = activity::Entry::team("invite.create", team.id)
-                .with(serde_json::json!({ "email": form.email, "role": invite_role }));
+                .with(serde_json::json!({ "email": form.email, "role": team::normalize_role(invite_role) }));
             activity::log(&request, user.id, entry).await;
             session.flash("flash.success", "invitation.sent");
             session.flash("invite.link", link);
@@ -95,8 +95,9 @@ pub async fn find_in(team: &Team, invitation_id: u64) -> laravel::Result<Option<
 pub async fn send_mail(actor: &User, team: &Team, email: &str, raw: &str) -> String {
     let link = laravel::url::to(&format!("/invitations/{raw}"));
     let locale = match User::first_where(User::email.eq(email)).await {
-        Ok(Some(invitee)) => invitee.locale,
-        _ => actor.locale.clone(),
+        Ok(Some(invitee)) if !invitee.locale.is_empty() => invitee.locale,
+        _ if !actor.locale.is_empty() => actor.locale.clone(),
+        _ => "en".into(),
     };
     let data = [
         ("team", team.name.clone()),

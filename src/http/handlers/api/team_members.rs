@@ -30,12 +30,17 @@ pub async fn index(
         .filter(TeamUser::team_id.eq(team.id))
         .order_by(TeamUser::id)
         .get()
-        .await?;
+        .await;
+    let Ok(memberships) = memberships else {
+        return Ok(api_error(&request, 500, "server_error", None).await);
+    };
     let total = memberships.len();
     let start = ((page - 1) * PER_PAGE).min(total);
     let end = (start + PER_PAGE).min(total);
     let slice = &memberships[start..end];
-    let users = User::find_many(slice.iter().map(|m| m.user_id).collect::<Vec<_>>()).await?;
+    let Ok(users) = User::find_many(slice.iter().map(|m| m.user_id).collect::<Vec<_>>()).await else {
+        return Ok(api_error(&request, 500, "server_error", None).await);
+    };
     let members: Vec<Value> = slice
         .iter()
         .filter_map(|membership| {

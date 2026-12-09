@@ -33,6 +33,19 @@ async fn members_update_their_profile(app: Application) -> laravel::Result<()> {
         (user.name.as_str(), user.locale.as_str(), user.timezone.as_str()),
         ("Budi", "id", "Asia/Jakarta")
     );
+
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .form([("name", "Budi"), ("locale", "en")])
+        .await
+        .assert_redirect_to("/settings/profile");
+    assert_eq!(User::find_or_fail(user.id).await?.timezone, "Asia/Jakarta");
+    app.patch("/settings/profile")
+        .acting_as(&user)
+        .form([("name", "Budi"), ("locale", "en"), ("timezone", "")])
+        .await
+        .assert_redirect_to("/settings/profile");
+    assert_eq!(User::find_or_fail(user.id).await?.timezone, "");
     Ok(())
 }
 

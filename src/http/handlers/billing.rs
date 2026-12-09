@@ -151,9 +151,21 @@ pub fn invoice_row(team_id: u64, invoice: &Invoice) -> Value {
     })
 }
 
-/// Flashes a billing refusal and logs nothing else.
-pub fn flash_error(request: &Request, error: billing::Error) -> laravel::Result<()> {
-    request.session()?.flash("flash.error", error.to_string());
+/// A billing action's result, its failure as the flash key to show: the
+/// refusal's own, or the generic one for an unexpected error.
+pub fn outcome<T>(result: laravel::Result<Result<T, billing::Error>>) -> Result<T, String> {
+    match result {
+        Ok(Ok(value)) => Ok(value),
+        Ok(Err(refusal)) => Err(refusal.to_string()),
+        Err(error) => {
+            tracing::error!(%error, "billing");
+            Err("app.errors.server".into())
+        }
+    }
+}
+
+pub fn flash_error(request: &Request, key: String) -> laravel::Result<()> {
+    request.session()?.flash("flash.error", key);
     Ok(())
 }
 

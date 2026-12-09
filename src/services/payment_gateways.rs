@@ -5,7 +5,9 @@
 use std::time::Duration;
 
 use hmac::{Hmac, Mac};
+use laravel::cache;
 use laravel::http::client;
+use laravel::time::ToSpan;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::Sha256;
@@ -17,6 +19,8 @@ pub const PENDING: &str = "UNPAID";
 pub const EXPIRED: &str = "EXPIRED";
 pub const FAILED: &str = "FAILED";
 pub const REFUND: &str = "REFUND";
+
+const CHANNELS_CACHE: &str = "billing.tripay.channels";
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
@@ -147,7 +151,7 @@ impl Gateway {
 
     /// Checks the credentials with a harmless call.
     pub async fn test(self) -> laravel::Result<Result<(), Error>> {
-        Ok(Tripay::load().await?.channels().await?.map(|_| ()))
+        Ok(Tripay::load().await?.fetch_channels().await?.map(|_| ()))
     }
 
     pub fn callback_path(self) -> String {
@@ -176,7 +180,7 @@ struct Tripay {
     base_url: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct TripayChannel {
     #[serde(default)]
     group: String,
@@ -194,7 +198,7 @@ struct TripayChannel {
     fee_customer: TripayFee,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 struct TripayFee {
     #[serde(default)]
     flat: Option<i64>,
@@ -223,12 +227,14 @@ struct TripayTransaction {
 
 #[derive(Deserialize)]
 struct TripayCallback {
+    #[serde(default)]
     reference: String,
     merchant_ref: Option<String>,
     #[serde(default)]
     total_amount: u64,
     #[serde(default)]
     fee_customer: u64,
+    #[serde(default)]
     status: String,
     paid_at: Option<i64>,
 }
@@ -276,16 +282,34 @@ impl Tripay {
         hex::encode(mac.finalize().into_bytes())
     }
 
+    async fn fetch_channels(&self) -> laravel::Result<Result<Vec<TripayChannel>, Error>> {
+        if !self.configured() {
+            return Ok(Err(Error::NotConfigured));
+        }
+        match self
+            .call(client::get(format!("{}/merchant/payment-channel", self.base_url())))
+            .await?
+        {
+            Ok(data) => Ok(serde_json::from_value(data).map_err(|error| Error::Request(error.to_string()))),
+            Err(error) => Ok(Err(error)),
+        }
+    }
+
     async fn channels(&self) -> laravel::Result<Result<Vec<GatewayChannel>, Error>> {
         if !self.configured() {
             return Ok(Err(Error::NotConfigured));
         }
-        let channels: Vec<TripayChannel> = match self
-            .call(client::get(format!("{}/merchant/payment-channel", self.base_url())))
-            .await?
-        {
-            Ok(data) => serde_json::from_value(data).map_err(|error| Error::Request(error.to_string()))?,
-            Err(error) => return Ok(Err(error)),
+        let channels = match cache::get::<Vec<TripayChannel>>(CHANNELS_CACHE).await {
+            Ok(Some(channels)) => channels,
+            _ => match self.fetch_channels().await? {
+                Ok(channels) => {
+                    if let Err(error) = cache::put(CHANNELS_CACHE, &channels, 10.minutes()).await {
+                        tracing::warn!(%error, "tripay channels: caching failed");
+                    }
+                    channels
+                }
+                Err(error) => return Ok(Err(error)),
+            },
         };
         Ok(Ok(channels
             .into_iter()

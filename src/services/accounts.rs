@@ -1,5 +1,7 @@
 //! Self-service data export and account deletion.
 
+use std::collections::BTreeMap;
+
 use laravel::db;
 use laravel::model::update;
 use serde_json::{Value, json};
@@ -138,6 +140,36 @@ pub async fn export(user: &User) -> laravel::Result<Value> {
     }))
 }
 
+/// One UPDATE per distinct result and batch of ids, not per row: most rows
+/// share their properties (none at all, typically).
+async fn anonymize_activity(user_id: u64) -> laravel::Result<()> {
+    let rows = ActivityLog::query()
+        .filter(ActivityLog::actor_type.eq("user") & ActivityLog::actor_id.eq(user_id))
+        .get()
+        .await?;
+    let mut groups: BTreeMap<String, (Value, Vec<u64>)> = BTreeMap::new();
+    for row in rows {
+        let mut properties = row.properties.filter(Value::is_object).unwrap_or_else(|| json!({}));
+        properties["anonymized"] = json!(true);
+        groups
+            .entry(properties.to_string())
+            .or_insert_with(|| (properties, Vec::new()))
+            .1
+            .push(row.id);
+    }
+    for (properties, ids) in groups.into_values() {
+        for chunk in ids.chunks(500) {
+            update!(ActivityLog::query().filter(ActivityLog::id.is_in(chunk.to_vec())) {
+                actor_id: None::<u64>,
+                actor_type: "system",
+                properties: properties.clone()
+            })
+            .await?;
+        }
+    }
+    Ok(())
+}
+
 /// Hard delete with cascades; refused while the member owns a team. Their
 /// audit rows stay, anonymized.
 pub async fn delete(user: User) -> laravel::Result<Result<(), AccountError>> {
@@ -148,24 +180,7 @@ pub async fn delete(user: User) -> laravel::Result<Result<(), AccountError>> {
     // a failed delete keeps the images its rows point to.
     let files = db::transaction(async |_tx| {
         let files = crate::services::kyc::delete_rows_for(&user).await?;
-        let rows = ActivityLog::query()
-            .filter(ActivityLog::actor_type.eq("user") & ActivityLog::actor_id.eq(user.id))
-            .get()
-            .await?;
-        for mut row in rows {
-            let mut properties = row
-                .properties
-                .clone()
-                .filter(Value::is_object)
-                .unwrap_or_else(|| json!({}));
-            properties["anonymized"] = json!(true);
-            update!(row {
-                actor_id: None::<u64>,
-                actor_type: "system",
-                properties: properties
-            })
-            .await?;
-        }
+        anonymize_activity(user.id).await?;
         TeamInvitation::query()
             .filter(TeamInvitation::email.eq(&user.email))
             .delete()

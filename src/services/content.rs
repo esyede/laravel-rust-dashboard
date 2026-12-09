@@ -106,7 +106,7 @@ pub async fn active_banners() -> laravel::Result<Vec<Banner>> {
 
 /// The dashboard carousel: `banners.dashboard_count` active slides.
 pub async fn banner_slides() -> laravel::Result<Vec<serde_json::Value>> {
-    let limit = Settings::load().await?.int("banners.dashboard_count").max(1) as usize;
+    let limit = Settings::load().await?.int("banners.dashboard_count").max(0) as usize;
     Ok(active_banners()
         .await?
         .into_iter()

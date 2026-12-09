@@ -4,7 +4,7 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
-use super::billing::{billing_path, flash_error, log, owned_for_action};
+use super::billing::{billing_path, flash_error, log, outcome, owned_for_action};
 use crate::models::User;
 use crate::services::billing;
 
@@ -25,7 +25,7 @@ pub async fn store(
         Err(refused) => return Ok(refused),
     };
     let plan = choice.plan.and_then(|plan| plan.parse().ok()).unwrap_or(0);
-    match billing::start_trial(&user, &team, plan).await? {
+    match outcome(billing::start_trial(&user, &team, plan).await) {
         Ok(()) => {
             log(&request, &user, &team, "billing.trial_started").await;
             request.session()?.flash("flash.success", "billing.flash.trial_started");

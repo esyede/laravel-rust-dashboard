@@ -138,3 +138,47 @@ async fn switching_the_api_off_closes_every_endpoint(app: Application) -> larave
         .assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn a_member_without_manage_settings_is_told_and_sent_back(app: Application) -> laravel::Result<()> {
+    let (team, owner, editor) = team_with_editor().await?;
+    let page = format!("/teams/{}/settings/api", team.id);
+    let (_, token) = api_tokens::create(&owner, &team, "CI", None).await?.unwrap();
+
+    app.post(&page)
+        .acting_as(&editor)
+        .form([("name", "Mine")])
+        .await
+        .assert_redirect_to(&page)
+        .assert_session_has("flash.error", "team.forbidden");
+    app.delete(format!("{page}/{}", token.id))
+        .acting_as(&editor)
+        .await
+        .assert_session_has("flash.error", "team.forbidden");
+    assert_eq!(
+        ApiToken::query().filter(ApiToken::team_id.eq(team.id)).count().await?,
+        1
+    );
+    assert!(ApiToken::find(token.id).await?.unwrap().revoked_at.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn callers_without_a_bearer_token_do_not_share_one_bucket(app: Application) -> laravel::Result<()> {
+    team_with_editor().await?;
+    for _ in 0..60 {
+        app.get("/api/v1/me")
+            .header("Authorization", "Basic one")
+            .await
+            .assert_status(401);
+    }
+    app.get("/api/v1/me")
+        .header("Authorization", "Basic one")
+        .await
+        .assert_status(429);
+    app.get("/api/v1/me")
+        .header("Authorization", "Basic two")
+        .await
+        .assert_status(401);
+    Ok(())
+}

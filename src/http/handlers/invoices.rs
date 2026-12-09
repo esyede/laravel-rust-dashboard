@@ -69,18 +69,17 @@ pub async fn show(
     .into_response())
 }
 
+/// Drops every closed `<...>` tag; a `<` that is never closed stays as text.
 fn plain_step(step: &str) -> String {
     let text = step.replace("<br>", " ");
     let mut out = String::new();
-    let mut in_tag = false;
-    for c in text.chars() {
-        match c {
-            '<' => in_tag = true,
-            '>' if in_tag => in_tag = false,
-            _ if !in_tag => out.push(c),
-            _ => {}
-        }
+    let mut rest = text.as_str();
+    while let Some(open) = rest.find('<') {
+        let Some(close) = rest[open..].find('>') else { break };
+        out.push_str(&rest[..open]);
+        rest = &rest[open + close + 1..];
     }
+    out.push_str(rest);
     out.trim().to_string()
 }
 
@@ -88,5 +87,17 @@ pub async fn find(team: &Team, id: u64) -> laravel::Result<Invoice> {
     match billing::invoice_of(team, id).await? {
         Some(invoice) => Ok(invoice),
         None => laravel::abort!(404),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::plain_step;
+
+    #[test]
+    fn steps_lose_closed_tags_only() {
+        assert_eq!(plain_step("Insert <b>card</b><br>then pay"), "Insert card then pay");
+        assert_eq!(plain_step("Pay if total < 100"), "Pay if total < 100");
+        assert_eq!(plain_step("a <x<y> b"), "a  b");
     }
 }

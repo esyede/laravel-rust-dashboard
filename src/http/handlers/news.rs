@@ -12,7 +12,11 @@ const PER_PAGE: u64 = 10;
 const OTHERS: usize = 5;
 
 pub async fn index(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
-    let page = content::published_query().paginate(PER_PAGE).await?;
+    let mut page = content::published_query().paginate(PER_PAGE).await?;
+    let last = page.last_page().max(1);
+    if page.current_page() > last {
+        page = content::published_query().paginate(PER_PAGE).page(last).await?;
+    }
     let pager = paging::pager(&page);
     let items = content::cards(&user, page.items(), 220).await?;
     Ok(view("news.index", data! { items, pager }).into_response())

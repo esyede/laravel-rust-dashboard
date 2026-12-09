@@ -9,7 +9,7 @@ use laravel::view::View;
 use crate::http::handlers::invitation_links::LOGIN_INTENT;
 use crate::models::User;
 use crate::services::activity;
-use crate::services::{auth, team};
+use crate::services::team;
 use crate::support::lang;
 
 #[laravel::input]
@@ -25,10 +25,8 @@ pub struct CompleteOnboarding {
 }
 
 pub async fn show(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
-    if !auth::needs_onboarding(&user) {
-        return Ok(Redirect::to("/dashboard").into_response());
-    }
-    let page: View = view("auth.onboarding", data! { user_locale => &user.locale });
+    let locale = if user.locale.is_empty() { "en" } else { &user.locale };
+    let page: View = view("auth.onboarding", data! { user_locale => locale });
     Ok(page.into_response())
 }
 
