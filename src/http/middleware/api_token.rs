@@ -1,6 +1,6 @@
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
-use laravel::rate_limit::{self, Limit};
+use laravel::rate_limit::{self, Limit, TooManyAttempts};
 use serde_json::{Value, json};
 
 use crate::http::middleware::resolve_locale;
@@ -58,11 +58,7 @@ pub async fn throttle_api(request: Request, next: Next) -> laravel::Result<Respo
             }
             Ok(response)
         }
-        Err(throttled) => {
-            let mut response = (StatusCode::TOO_MANY_REQUESTS, "Too Many Requests").into_response();
-            response.headers_mut().extend(throttled.headers());
-            Ok(response)
-        }
+        Err(throttled) => Ok(too_many_requests(&throttled)),
     }
 }
 
@@ -94,11 +90,22 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
         .clamp(1, u32::MAX as i64) as u32;
     let key = format!("api:team:{per_minute}:{}", team.id);
     if let Err(throttled) = rate_limit::attempt(&key, Limit::per_minute(per_minute)).await? {
-        let mut response = (StatusCode::TOO_MANY_REQUESTS, "Too Many Requests").into_response();
-        response.headers_mut().extend(throttled.headers());
-        return Ok(response);
+        return Ok(too_many_requests(&throttled));
     }
     api_tokens::touch(&token).await;
     request.extensions_mut().insert(ApiCaller { token, user, team });
     Ok(next.run(request).await)
+}
+
+/// The plain `429` with `Retry-After` and the bucket's `X-RateLimit-*` headers.
+fn too_many_requests(throttled: &TooManyAttempts) -> Response {
+    let seconds = throttled.retry_after().as_secs().max(1);
+    let reset = laravel::now().timestamp().as_second() as u64 + seconds;
+    let mut response = (StatusCode::TOO_MANY_REQUESTS, "Too Many Requests").into_response();
+    let headers = response.headers_mut();
+    headers.insert("Retry-After", seconds.into());
+    headers.insert("X-RateLimit-Limit", throttled.limit().into());
+    headers.insert("X-RateLimit-Remaining", 0.into());
+    headers.insert("X-RateLimit-Reset", reset.into());
+    response
 }

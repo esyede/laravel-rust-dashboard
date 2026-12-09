@@ -18,6 +18,4 @@ pub fn routes(route: &mut Router) {
     route
         .post("/webhooks/{gateway}", payment_callbacks::store)
         .middleware(maintenance_mode);
-
-    route.fallback(async || laravel::abort(404));
 }

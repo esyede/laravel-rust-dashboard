@@ -2,7 +2,7 @@
 
 use laravel::auth::Authenticated;
 use laravel::cache;
-use laravel::db::sqlx::AssertSqlSafe;
+use laravel::db::AssertSqlSafe;
 use laravel::db::{self, Condition, col};
 use laravel::prelude::*;
 use laravel::time::Timestamp;

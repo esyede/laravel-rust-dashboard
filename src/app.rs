@@ -4,8 +4,9 @@ use laravel::foundation::ApplicationBuilder;
 
 use crate::config::site::Site;
 use laravel::cookie::EncryptCookies;
+use laravel::http::Redirect;
 use laravel::http::layer;
-use laravel::http::middleware::{LimitBody, LimitUploads, PreventRequestForgery, Timeout};
+use laravel::http::middleware::{LimitBody, LimitUploads, PreventRequestForgery, Timeout, TokenMismatch};
 use laravel::session::StartSession;
 use laravel::time::ToSpan;
 use tower_http::compression::CompressionLayer;
@@ -43,6 +44,16 @@ pub fn configure() -> ApplicationBuilder {
         .with_ticks(crate::services::instances::ticks)
         .with_views(|views, _| {
             views.minijinja(crate::support::view::register);
+        })
+        .with_errors(|errors, _| {
+            // An expired form goes back with a notice; htmx reads the
+            // X-CSRF-Error header of the 403 itself.
+            errors.render(|_: &TokenMismatch, request, _| {
+                if request.header("HX-Request").is_some() {
+                    return None;
+                }
+                Some(Redirect::back().with("flash.error", "ui.errors.expired"))
+            });
         })
         .with_routing(|routing, _| {
             routing

@@ -8,8 +8,8 @@ use std::io::{BufRead, Read, Write};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use laravel::db::sqlx::AssertSqlSafe;
-use laravel::db::{self, AnyRow, Driver, Values};
+use laravel::db::AssertSqlSafe;
+use laravel::db::{self, Driver, Row, Values};
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
@@ -64,7 +64,7 @@ fn kind_of(type_name: &str) -> Kind {
     }
 }
 
-fn connection() -> laravel::Result<db::AnyConnection> {
+fn connection() -> laravel::Result<db::Connection> {
     db::default_connection()
 }
 
@@ -112,7 +112,7 @@ async fn columns(table: &str) -> laravel::Result<Vec<(String, Kind)>> {
         .collect())
 }
 
-fn dump_value(row: &AnyRow, index: usize, kind: Kind) -> laravel::Result<Value> {
+fn dump_value(row: &Row, index: usize, kind: Kind) -> laravel::Result<Value> {
     Ok(match kind {
         Kind::Bool => match row.try_get::<Option<bool>>(index) {
             Ok(value) => json!(value),

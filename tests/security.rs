@@ -343,3 +343,28 @@ async fn the_api_answers_no_cross_origin_request(app: Application) {
         .await
         .assert_header_missing("access-control-allow-origin");
 }
+
+#[laravel::test]
+async fn an_expired_form_goes_back_with_a_notice(app: Application) {
+    // A cross-site request must carry the CSRF token, which these lack.
+    app.post("/login/magic-link")
+        .header("Sec-Fetch-Site", "cross-site")
+        .header("Referer", "http://localhost:8000/login")
+        .form([("email", "a@example.com")])
+        .await
+        .assert_redirect_to("/login")
+        .assert_session_has("flash.error", "ui.errors.expired");
+    app.post("/login/magic-link")
+        .header("Sec-Fetch-Site", "cross-site")
+        .header("HX-Request", "true")
+        .form([("email", "a@example.com")])
+        .await
+        .assert_status(403)
+        .assert_header("X-CSRF-Error", "token-mismatch");
+}
+
+#[laravel::test]
+async fn unknown_api_addresses_and_methods_answer_in_json(app: Application) {
+    app.get("/api/missing").await.assert_status(404).assert_header("content-type", "application/json");
+    app.post("/login/missing-page").await.assert_status(404);
+}

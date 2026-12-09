@@ -1,6 +1,6 @@
 use laravel::config::database::{ConnectionConfig, Database, Source};
 use laravel::config::{self, Env};
-use laravel::db::sqlx::{AssertSqlSafe, SqlSafeStr};
+use laravel::db::{AssertSqlSafe, SqlSafeStr};
 use url::Url;
 
 use crate::support::preflight::serving;

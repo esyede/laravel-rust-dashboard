@@ -388,8 +388,9 @@
   });
 
   d.addEventListener('htmx:responseError', function (e) {
-    var status = e.detail.xhr ? e.detail.xhr.status : 0;
-    w.AdminLTE.toast({ type: 'danger', message: message(status === 419 ? 'expired' : status === 403 ? 'forbidden' : 'error') });
+    var xhr = e.detail.xhr, status = xhr ? xhr.status : 0;
+    var expired = xhr && xhr.getResponseHeader('X-CSRF-Error') === 'token-mismatch';
+    w.AdminLTE.toast({ type: 'danger', message: message(expired ? 'expired' : status === 403 ? 'forbidden' : 'error') });
   });
 
   // <form data-confirm="question">: a plain (or boosted) form asks in the

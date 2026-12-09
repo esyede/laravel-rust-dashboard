@@ -2,8 +2,8 @@ use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::middleware::{
-    check_device, feature, needs_onboarding, not_impersonating, prevent_request_forgery, redirect_if_signed_in,
-    throttle_device_revoke, throttle_magic_link, throttle_two_factor, throttle_two_factor_login, verify_turnstile,
+    check_device, feature, needs_onboarding, not_impersonating, redirect_if_signed_in, throttle_device_revoke,
+    throttle_magic_link, throttle_two_factor, throttle_two_factor_login, verify_turnstile,
 };
 
 use crate::http::handlers::{
@@ -190,7 +190,5 @@ pub fn routes(route: &mut Router) {
 
     super::admin::routes(route);
 
-    route
-        .fallback(async || laravel::abort(404))
-        .without_middleware::<prevent_request_forgery>();
+    route.fallback(async || laravel::abort(404));
 }

@@ -1,11 +1,11 @@
-use laravel::db::sqlx::AssertSqlSafe;
-use laravel::db::{AnyConnection, Driver};
+use laravel::db::AssertSqlSafe;
+use laravel::db::{Connection, Driver};
 
 /// MySQL and MariaDB tables take the database's default character set,
 /// which is often latin1: names, news and invoice instructions with an
 /// emoji or an arrow then fail to save. Everything becomes utf8mb4.
 /// Safe to run again; other engines are always UTF-8.
-pub async fn migrate(db: &AnyConnection) -> laravel::Result<()> {
+pub async fn migrate(db: &Connection) -> laravel::Result<()> {
     if !matches!(db.driver(), Driver::MySql | Driver::MariaDb) {
         return Ok(());
     }

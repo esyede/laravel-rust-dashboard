@@ -175,7 +175,7 @@ leaves a few knobs out. Each has a stand-in:
 | Missing | Why | Instead |
 | --- | --- | --- |
 | A drain delay after SIGTERM | The server stops accepting connections as soon as the signal arrives; the application cannot delay it | Take the instance out of the balancer first: a Kubernetes `preStop` sleep or a deregistration delay (see [Stopping and probes](#stopping-and-probes)). `/ready` answers `503` on connections still open |
-| Read, write and idle timeouts for slow clients | The server has no such settings | The proxy's timeouts (nginx `client_header_timeout`, `client_body_timeout`, `send_timeout`, `keepalive_timeout`; an ALB's idle timeout), plus `SERVER_MAX_CONNECTIONS` |
+| Read and write timeouts for slow clients | The server has no such settings (it only closes a connection idle for `SERVER_IDLE_TIMEOUT`, 75 seconds by default; keep that above the proxy's upstream idle timeout, or `0` to never close) | The proxy's timeouts (nginx `client_header_timeout`, `client_body_timeout`, `send_timeout`, `keepalive_timeout`; an ALB's idle timeout), plus `SERVER_MAX_CONNECTIONS` |
 | A command that frees jobs of a dead worker | Not needed: a reserved job is leased for 60 seconds and renewed while it runs, so another worker takes it about a minute after its worker died | Nothing to run |
 | Worker and scheduler inside the server process | Each runs as its own command | Run `queue:work` and `schedule:work` (or cron `schedule:run`) beside the server; `laravel dev` starts all three |
 | A worker concurrency setting | `queue:work` reads it only as a flag | `QUEUE_CONCURRENCY` fills the flag when it is not given, so an image without a shell can set it |
