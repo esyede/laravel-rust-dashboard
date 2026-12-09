@@ -12,6 +12,26 @@
             <a href="#" class="sidebar-toggle" data-toggle="push-menu" role="button" aria-label="{{ t('ui.nav.toggle') }}"></a>
             <div class="navbar-custom-menu">
                 <ul class="nav navbar-nav">
+                    {% if not is_admin and onboarded and (my_teams|length > 1 or (my_teams and can_create_team)) %}
+                    <li class="dropdown team-menu" data-team-menu>
+                        <a href="#" class="dropdown-toggle" data-toggle="dropdown" aria-label="{{ t('ui.teams.switch') }}">
+                            <i class="fa fa-briefcase"></i> <span class="hidden-xs">{{ t('ui.teams.switch') }}</span>
+                        </a>
+                        <ul class="dropdown-menu">
+                            <li class="header">{{ t('ui.teams.yours') }}</li>
+                            <li>
+                                <ul class="menu">
+                                    {% for team in my_teams %}
+                                    <li><a href="/teams/{{ team.id }}/dashboard"{% if team.current %} aria-current="true"{% endif %}><i class="fa {% if team.current %}fa-check-circle text-primary{% else %}fa-circle-o text-muted{% endif %}"></i> {{ team.name }}</a></li>
+                                    {% endfor %}
+                                </ul>
+                            </li>
+                            {% if can_create_team %}
+                            <li class="footer"><a href="/teams/create" data-create-team><i class="fa fa-plus"></i> {{ t('ui.nav.create_team') }}</a></li>
+                            {% endif %}
+                        </ul>
+                    </li>
+                    {% endif %}
                     {% if not is_admin and features.notifications %}
                     <li class="dropdown notifications-menu" data-unread="{{ unread }}">
                         <a href="#" class="dropdown-toggle" data-toggle="dropdown" aria-label="{{ t('ui.account.notifications') }}">

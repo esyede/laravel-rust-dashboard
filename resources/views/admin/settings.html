@@ -59,6 +59,8 @@
             {% endcall %}
             {% call card(1, t('admin.settings.group_access'), t('admin.settings.group_access_desc')) %}
                 {{ switch('signup_enabled', t('admin.settings.field_signup_enabled'), t('admin.settings.field_signup_enabled_hint')) }}
+                <hr>
+                <div data-card="teams">{{ setting_inputs(teams) }}</div>
             {% endcall %}
             {% call card(2, t('admin.settings.group_maintenance'), t('admin.settings.group_maintenance_desc'), tone='warning' if values.maintenance == 'true' else '') %}
                 {{ switch('maintenance', t('admin.settings.field_maintenance'), t('admin.settings.field_maintenance_hint')) }}

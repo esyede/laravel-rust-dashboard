@@ -1,4 +1,8 @@
 {
+  "teams": {
+    "switch": "Ganti tim",
+    "yours": "Tim Anda"
+  },
   "nav": {
     "dashboard": "Dasbor",
     "teams": "Tim",
@@ -359,6 +363,14 @@
     "env_badge": "Dari env",
     "secret_empty": "Belum diisi",
     "secret_clear": "Hapus nilai yang tersimpan",
+    "limits_teams_per_user": {
+      "label": "Tim per anggota",
+      "help": "Berapa tim yang boleh dibuat satu anggota (1–100). Bergabung ke tim lain lewat undangan tidak dihitung."
+    },
+    "limits_api_tokens": {
+      "label": "API key per tim",
+      "help": "Key aktif sekaligus (1–1000); yang dicabut atau kedaluwarsa tidak dihitung. Paket bisa menimpanya."
+    },
     "limits_team_invites": {
       "label": "Kursi undangan per team",
       "help": "Anggota selain pemilik ditambah undangan terbuka (1–1000). Paket dapat menggantinya."

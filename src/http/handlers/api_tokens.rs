@@ -11,7 +11,7 @@ use crate::models::{ApiToken, Team, User};
 use crate::services::settings::Settings;
 use crate::services::team::{self, Permissions};
 use crate::services::{activity, api_tokens, entitlements};
-use crate::support::{paging, timezones};
+use crate::support::{lang, paging, timezones};
 
 const RAW_TOKEN: &str = "api_token";
 
@@ -88,6 +88,8 @@ pub async fn index(
             token,
         })
         .collect();
+    let active = api_tokens::active_count(&team).await?;
+    let limit = entitlements::team_limit(&team, entitlements::LIMIT_API_TOKENS).await?;
     let tz = zone(&user).await?;
     let tomorrow = now.in_tz(&tz)?.date().tomorrow()?.to_string();
     Ok(view(
@@ -97,6 +99,8 @@ pub async fn index(
             rows,
             pager,
             total,
+            active,
+            limit,
             status => filters.status.clone().unwrap_or_default(),
             per_page => paging::per_page(filters.per_page),
             raw_token => session.get::<String>(RAW_TOKEN),
@@ -162,6 +166,14 @@ pub async fn store(
             activity::log(&request, user.id, entry).await;
             session.flash(RAW_TOKEN, raw);
             session.flash("flash.success", "team.api.created");
+        }
+        Err(api_tokens::Error::LimitReached(limit)) => {
+            let message = lang::get_with(
+                &user.locale,
+                "team.settings.api.limit_reached",
+                &[("n", limit.to_string())],
+            );
+            session.flash("flash.error", message);
         }
         Err(error) => {
             return Err(invalid(&error.to_string()));

@@ -8,7 +8,7 @@
   "member_limit": "Tim ini sudah mencapai batas undangan. Hapus anggota atau batalkan undangan terlebih dahulu.",
   "permissions_updated": "Peran diperbarui.",
   "member_removed": "Anggota dihapus.",
-  "already_in_team": "Anda sudah tergabung dalam tim. Keluar atau hapus tim tersebut terlebih dahulu.",
+  "limit_reached": "Anda sudah mencapai batas jumlah tim yang boleh dibuat.",
   "invalid_role": "Pilih peran yang valid.",
   "default_name": "Tim :name",
   "roles": {
@@ -68,7 +68,7 @@
     "usage_full": "Semua slot undangan sudah terpakai. Hapus anggota atau batalkan undangan untuk mengundang orang baru."
   },
   "create": {
-    "subtitle": "Tim adalah ruang kerja bersama Anda. Setiap akun hanya bisa berada di satu tim — jika Anda diundang, buka tautan dari email undangan.",
+    "subtitle": "Tim adalah ruang kerja bersama. Untuk bergabung ke tim orang lain, buka tautan undangan dari email mereka.",
     "title": "Buat tim",
     "name": "Nama tim",
     "submit": "Buat tim"
@@ -180,7 +180,9 @@
       "status_expired": "Kedaluwarsa",
       "expires_invalid": "Isi tanggal yang valid.",
       "expires_past": "Pilih tanggal di masa depan.",
-      "expires_too_far": "Masa berlaku melewati batas terlama yang diizinkan administrator."
+      "expires_too_far": "Masa berlaku melewati batas terlama yang diizinkan administrator.",
+      "limit_reached": "Tim ini sudah memiliki :n API key aktif, batas maksimumnya. Cabut salah satu terlebih dahulu.",
+      "usage": ":used dari :limit key aktif"
     }
   },
   "api": {

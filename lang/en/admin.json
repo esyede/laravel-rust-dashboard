@@ -38,7 +38,7 @@
     "two_factor_manage": "Manage two-factor authentication",
     "save_hint": "Saves every tab at once.",
     "group_app_desc": "Name, support contact, default language and timezone.",
-    "group_access_desc": "Who can create an account.",
+    "group_access_desc": "Who can create an account and how many teams each member may start.",
     "group_maintenance_desc": "Take the member app offline while you work on it.",
     "group_security_desc": "Two-factor authentication for users and admins.",
     "two_factor_manage_hint": "Set up two-factor authentication for your own admin account.",

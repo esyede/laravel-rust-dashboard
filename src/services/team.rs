@@ -1,10 +1,11 @@
 //! Teams, roles and capabilities.
 
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::model::{create, update};
 
 use crate::models::{ApiToken, Team, TeamUser, User};
 use crate::services::notifications::notify;
+use crate::services::settings::Settings;
 
 pub const ROLE_OWNER: &str = "owner";
 pub const ROLE_ADMIN: &str = "admin";
@@ -15,8 +16,8 @@ pub const ASSIGNABLE_ROLES: [&str; 3] = [ROLE_ADMIN, ROLE_EDITOR, ROLE_VIEWER];
 /// Refusals; the message is the lang key shown to the member.
 #[derive(Debug, thiserror::Error)]
 pub enum TeamError {
-    #[error("team.already_in_team")]
-    AlreadyInTeam,
+    #[error("team.limit_reached")]
+    LimitReached,
     #[error("team.forbidden")]
     Forbidden,
     #[error("team.owner_protected")]
@@ -67,38 +68,76 @@ pub fn can_manage_member(actor_role: &str, member_role: &str) -> bool {
     }
 }
 
-/// A member's team and role there (a user has at most one).
+/// The team the member works in and their role there: the one they
+/// last opened, else the first they joined.
 pub async fn team_and_role_of(user: &User) -> laravel::Result<Option<(Team, String)>> {
-    let Some(membership) = TeamUser::first_where(TeamUser::user_id.eq(user.id)).await? else {
+    if let Some(id) = user.current_team_id
+        && let Some(current) = membership(user, id).await?
+    {
+        return Ok(Some(current));
+    }
+    let Some(first) = TeamUser::query()
+        .filter(TeamUser::user_id.eq(user.id))
+        .order_by(TeamUser::id)
+        .first()
+        .await?
+    else {
         return Ok(None);
     };
-    let Some(team) = Team::find(membership.team_id).await? else {
-        return Ok(None);
-    };
-    let role = if team.owner_id == user.id {
-        ROLE_OWNER.to_string()
-    } else {
-        membership.role
-    };
-    Ok(Some((team, role)))
+    membership(user, first.team_id).await
 }
 
 /// The team behind `/teams/{team}` with the member's role, or `None` for
 /// strangers (the caller answers 403).
 pub async fn membership(user: &User, team_id: u64) -> laravel::Result<Option<(Team, String)>> {
-    Ok(team_and_role_of(user).await?.filter(|(team, _)| team.id == team_id))
+    let Some(team) = Team::find(team_id).await? else {
+        return Ok(None);
+    };
+    Ok(role_in(&team, user.id).await?.map(|role| (team, role)))
+}
+
+/// Every team the member belongs to, by name.
+pub async fn teams_of(user: &User) -> laravel::Result<Vec<Team>> {
+    let ids = TeamUser::query()
+        .filter(TeamUser::user_id.eq(user.id))
+        .pluck(TeamUser::team_id)
+        .await?;
+    let mut teams = Team::find_many(ids).await?;
+    teams.sort_by_key(|team| team.name.to_lowercase());
+    Ok(teams)
 }
 
 pub async fn has_team(user: &User) -> laravel::Result<bool> {
     TeamUser::query().filter(TeamUser::user_id.eq(user.id)).exists().await
 }
 
-/// Creates a team owned by `user`, only while they have none.
+/// Whether the member may start another team under `limits.teams_per_user`.
+pub async fn can_create_team(user: &User) -> laravel::Result<bool> {
+    let owned = Team::query().filter(Team::owner_id.eq(user.id)).count().await? as i64;
+    Ok(owned < Settings::load().await?.int("limits.teams_per_user"))
+}
+
+/// Creates a team owned by `user` and makes it their current one.
 pub async fn create_team(user: &mut User, name: &str) -> laravel::Result<Result<Team, TeamError>> {
-    if has_team(user).await? {
-        return Ok(Err(TeamError::AlreadyInTeam));
-    }
+    create_owned(user, name, false).await
+}
+
+/// With `first_only`, refuses (as `LimitReached`) once the user is in any
+/// team, so a repeated onboarding submit makes one team.
+async fn create_owned(user: &mut User, name: &str, first_only: bool) -> laravel::Result<Result<Team, TeamError>> {
+    let limit = Settings::load().await?.int("limits.teams_per_user");
     let team = db::transaction(async |_tx| {
+        // The user's row is locked so a double submit cannot pass the limit.
+        db::table("users")
+            .filter(col("id").eq(user.id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?;
+        if (first_only && has_team(user).await?)
+            || Team::query().filter(Team::owner_id.eq(user.id)).count().await? as i64 >= limit
+        {
+            return Ok(None);
+        }
         let team = create!(Team {
             name: name,
             owner_id: user.id
@@ -114,12 +153,21 @@ pub async fn create_team(user: &mut User, name: &str) -> laravel::Result<Result<
             current_team_id: team.id
         })
         .await?;
-        Ok(team)
+        Ok(Some(team))
     })
     .await?;
-    // Heading a team voids every pending invitation.
-    crate::services::invitations::cancel_pending_for(&user.email).await?;
-    Ok(Ok(team))
+    Ok(team.ok_or(TeamError::LimitReached))
+}
+
+/// Makes `team` the one `/dashboard` and the header open.
+pub async fn switch_to(user: &mut User, team: &Team) -> laravel::Result<()> {
+    if user.current_team_id != Some(team.id) {
+        update!(user {
+            current_team_id: team.id
+        })
+        .await?;
+    }
+    Ok(())
 }
 
 /// The head user's own team, named after them. Skipped while they are
@@ -139,7 +187,7 @@ pub async fn auto_create(user: &mut User) -> laravel::Result<Option<Team>> {
         name
     };
     // A double submit races the first one to the team: it already exists.
-    Ok(create_team(user, &name).await?.ok())
+    Ok(create_owned(user, &name, true).await?.ok())
 }
 
 /// The member's role in `team`, if they belong to it.

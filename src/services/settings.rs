@@ -120,6 +120,9 @@ pub const MAIL: &[Field] = &[
     field("mail.from_name", "mail", Kind::Text, "SaaS Starter").env("MAIL_FROM_NAME"),
 ];
 
+/// How many teams one member may start.
+pub const TEAMS: &[Field] = &[int("limits.teams_per_user", "teams", "1", 1, 100)];
+
 /// What `app:prune` keeps.
 pub const RETENTION: &[Field] = &[
     int("prune.token_grace_hours", "retention", "1", 0, 720).env("PRUNE_TOKEN_GRACE_HOURS"),
@@ -223,6 +226,7 @@ pub const FEATURES: &[Feature] = &[
         "features.api",
         "integrations",
         &[
+            int("limits.api_tokens", "api", "5", 1, 1000),
             int("api.max_token_days", "api", "90", 0, 3650),
             int("api.rate_per_minute", "api", "60", 1, 10_000),
         ],
@@ -305,7 +309,7 @@ pub fn spec(key: &str) -> Option<Field> {
             if feature.on { "true" } else { "false" },
         ));
     }
-    [SYSTEM, MAIL, RETENTION, TRIPAY]
+    [SYSTEM, TEAMS, MAIL, RETENTION, TRIPAY]
         .into_iter()
         .chain(FEATURES.iter().map(|feature| feature.settings))
         .flatten()

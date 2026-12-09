@@ -28,8 +28,8 @@ const FIELDS: &[(&str, &str)] = &[
 ];
 
 /// The cards rendered from the registry, each saved only when posted.
-fn cards() -> [&'static [Field]; 3] {
-    [settings::RETENTION, settings::MAIL, login_guard()]
+fn cards() -> [&'static [Field]; 4] {
+    [settings::TEAMS, settings::RETENTION, settings::MAIL, login_guard()]
 }
 
 fn login_guard() -> &'static [Field] {
@@ -51,6 +51,7 @@ pub async fn show(Authenticated(_admin): Authenticated<Admin>) -> laravel::Resul
         "admin.settings",
         data! {
             values,
+            teams => setting_inputs::inputs(&stored, settings::TEAMS, None, None),
             retention => setting_inputs::inputs(&stored, settings::RETENTION, None, None),
             mail => setting_inputs::inputs(&stored, settings::MAIL, None, None),
             login => setting_inputs::inputs(&stored, login_guard(), None, None),

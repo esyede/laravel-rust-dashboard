@@ -12,7 +12,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 use crate::models::{PaymentChannel, Plan, Subscription};
-use crate::services::entitlements::LIMIT_TEAM_INVITES;
+use crate::services::entitlements::{LIMIT_API_TOKENS, LIMIT_TEAM_INVITES};
 use crate::services::payment_gateways::{self, Gateway};
 use crate::support::images;
 
@@ -23,7 +23,7 @@ pub const YEARLY: &str = "yearly";
 pub const TRIAL: &str = "trial";
 
 /// The limits a plan can set.
-pub const LIMIT_KEYS: [&str; 1] = [LIMIT_TEAM_INVITES];
+pub const LIMIT_KEYS: [&str; 2] = [LIMIT_TEAM_INVITES, LIMIT_API_TOKENS];
 
 /// What a plan grants; keys it leaves out fall back to the admin defaults.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

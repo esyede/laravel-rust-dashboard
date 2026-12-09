@@ -97,7 +97,28 @@ pub async fn share_page(request: Request, next: Next) -> Response {
                 .map_or("none".to_string(), |row| row.status);
             laravel::view::share("kyc_status", status);
         }
-        let membership = team::team_and_role_of(user).await.ok().flatten();
+        // A team page shows its own team; elsewhere the member's current one.
+        let membership = match team_in_path(&path) {
+            Some(id) => team::membership(user, id).await.ok().flatten(),
+            None => None,
+        };
+        let membership = match membership {
+            Some(membership) => Some(membership),
+            None => team::team_and_role_of(user).await.ok().flatten(),
+        };
+        let teams = team::teams_of(user).await.unwrap_or_default();
+        let switcher: Vec<serde_json::Value> = teams
+            .iter()
+            .map(|t| {
+                serde_json::json!({
+                    "id": t.id,
+                    "name": t.name,
+                    "current": membership.as_ref().is_some_and(|(current, _)| current.id == t.id),
+                })
+            })
+            .collect();
+        laravel::view::share("my_teams", switcher);
+        laravel::view::share("can_create_team", team::can_create_team(user).await.unwrap_or(false));
         let api_allowed = match &membership {
             Some((team, _)) => crate::services::entitlements::team_allows(team, "api")
                 .await
@@ -203,4 +224,9 @@ async fn member_or_suspended_notice(request: &Request) -> Option<User> {
         session.flash("flash.error", "auth.suspended");
     }
     user
+}
+
+/// `5` for `/teams/5/…`.
+fn team_in_path(path: &str) -> Option<u64> {
+    path.strip_prefix("/teams/")?.split('/').next()?.parse().ok()
 }

@@ -39,7 +39,8 @@
     "grace": "Menunggu pembayaran"
   },
   "limits": {
-    "team_invites": "Hingga :n anggota undangan"
+    "team_invites": "Hingga :n anggota undangan",
+    "api_tokens": "Hingga :n API key"
   },
   "allows": {
     "invitations": "Undangan tim",
@@ -149,6 +150,7 @@
     "entitlements": "Isi paket",
     "entitlements_desc": "Kosong atau \"Default admin\" memakai pengaturan sistem.",
     "limit_team_invites": "Anggota undangan",
+    "limit_api_tokens": "API key",
     "limit_help": "Kosong = default admin.",
     "allow_default": "Default admin",
     "allow_yes": "Termasuk",

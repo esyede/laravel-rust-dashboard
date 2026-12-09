@@ -1,4 +1,4 @@
-//! Creating the member's team and its dashboard.
+//! Creating a member's teams and their dashboards.
 
 use laravel::auth::Authenticated;
 use laravel::cache;
@@ -26,8 +26,9 @@ pub struct StoreTeam {
     name: String,
 }
 
-pub async fn create(Authenticated(user): Authenticated<User>) -> laravel::Result<Response> {
-    if team::has_team(&user).await? {
+pub async fn create(Authenticated(user): Authenticated<User>, session: Session) -> laravel::Result<Response> {
+    if !team::can_create_team(&user).await? {
+        session.flash("flash.error", "team.limit_reached");
         return Ok(Redirect::to("/dashboard").into_response());
     }
     Ok(view("teams.create", data! {}).into_response())
@@ -53,12 +54,13 @@ pub async fn store(
 }
 
 pub async fn dashboard(
-    Authenticated(user): Authenticated<User>,
+    Authenticated(mut user): Authenticated<User>,
     Params(team_id): Params<u64>,
 ) -> laravel::Result<Response> {
     let Some((team, role)) = team::membership(&user, team_id).await? else {
         laravel::abort!(403);
     };
+    team::switch_to(&mut user, &team).await?;
     let settings = Settings::load().await?;
     let invitations_on = entitlements::team_allows(&team, "invitations").await?;
     let permissions = team::Permissions::of(&role);

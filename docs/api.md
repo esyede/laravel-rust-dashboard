@@ -17,6 +17,8 @@ Authorization: Bearer sk_…
   hash is stored. Lost tokens cannot be recovered — revoke and create a new one.
 - Tokens are scoped to **one team** and act with the creator's **current**
   effective permissions in that team (no scopes in v1).
+- A team holds at most 5 working tokens at once by default (Admin › Settings ›
+  Features › API, or the team's plan); revoked and expired ones do not count.
 - Removing a member from the team (or the member leaving), or changing their
   role to one that cannot manage settings (`editor`, `viewer`), auto-revokes
   that member's tokens for the team. Deleting a team removes its tokens. A suspended

@@ -151,9 +151,9 @@ async fn the_seat_cap_counts_members_and_pending_invitations(app: Application) -
 }
 
 #[laravel::test]
-async fn duplicates_and_people_in_other_teams_are_refused(_app: Application) -> laravel::Result<()> {
+async fn duplicates_are_refused_but_members_of_other_teams_can_join(app: Application) -> laravel::Result<()> {
     let (team, owner) = owned_team("owner@example.com").await?;
-    owned_team("busy@example.com").await?;
+    let (own, busy) = owned_team("busy@example.com").await?;
     invitations::invite(&owner, "owner", &team, "twice@example.com", "editor")
         .await?
         .expect("invited");
@@ -162,9 +162,26 @@ async fn duplicates_and_people_in_other_teams_are_refused(_app: Application) -> 
         invitations::invite(&owner, "owner", &team, "TWICE@example.com", "editor").await?,
         Err(invitations::InvitationError::Pending)
     ));
+    let raw = invitations::invite(&owner, "owner", &team, "busy@example.com", "editor")
+        .await?
+        .expect("a member of another team can be invited");
+    app.get(format!("/invitations/{raw}"))
+        .acting_as(&busy)
+        .await
+        .assert_ok()
+        .assert_see("data-accept");
+    app.post(format!("/invitations/{raw}/accept"))
+        .acting_as(&busy)
+        .await
+        .assert_redirect_to(format!("/teams/{}/dashboard", team.id));
+
+    assert_eq!(team::teams_of(&busy).await?.len(), 2);
+    assert_eq!(team::role_in(&own, busy.id).await?.as_deref(), Some("owner"));
+    let busy = User::find(busy.id).await?.expect("user");
+    assert_eq!(busy.current_team_id, Some(team.id));
     assert!(matches!(
         invitations::invite(&owner, "owner", &team, "busy@example.com", "editor").await?,
-        Err(invitations::InvitationError::InOtherTeam)
+        Err(invitations::InvitationError::AlreadyMember)
     ));
     Ok(())
 }
@@ -352,26 +369,17 @@ async fn a_signed_in_invitee_who_declines_gets_a_team_of_their_own(app: Applicat
 }
 
 #[laravel::test]
-async fn heading_a_team_cancels_pending_invitations_and_tells_the_inviter(_app: Application) -> laravel::Result<()> {
+async fn starting_a_team_keeps_pending_invitations(_app: Application) -> laravel::Result<()> {
     let (team, owner) = owned_team("owner@example.com").await?;
     let mut invitee = onboarded("later@example.com").await?;
-    invitations::invite(&owner, "owner", &team, "later@example.com", "editor")
+    let raw = invitations::invite(&owner, "owner", &team, "later@example.com", "editor")
         .await?
         .expect("invite");
 
     team::create_team(&mut invitee, "Mine").await?.expect("team");
 
-    assert!(
-        !TeamInvitation::query()
-            .filter(TeamInvitation::email.eq("later@example.com"))
-            .exists()
-            .await?
-    );
-    let declined = app::models::Notification::query()
-        .filter(app::models::Notification::user_id.eq(owner.id) & app::models::Notification::kind.eq("invite.declined"))
-        .exists()
-        .await?;
-    assert!(declined);
+    invitations::accept(&mut invitee, &raw).await?.expect("joined");
+    assert_eq!(team::teams_of(&invitee).await?.len(), 2);
     Ok(())
 }
 

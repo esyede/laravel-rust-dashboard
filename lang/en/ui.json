@@ -1,4 +1,8 @@
 {
+  "teams": {
+    "switch": "Switch team",
+    "yours": "Your teams"
+  },
   "nav": {
     "dashboard": "Dashboard",
     "teams": "Team",
@@ -359,6 +363,14 @@
     "env_badge": "From env",
     "secret_empty": "Not set",
     "secret_clear": "Remove the stored value",
+    "limits_teams_per_user": {
+      "label": "Teams per member",
+      "help": "How many teams one member may create (1–100). Joining other teams by invitation is not counted."
+    },
+    "limits_api_tokens": {
+      "label": "API keys per team",
+      "help": "Active keys at once (1–1000); revoked and expired ones do not count. A plan may override it."
+    },
     "limits_team_invites": {
       "label": "Invited seats per team",
       "help": "Members besides the owner plus open invitations (1–1000). A plan may override it."

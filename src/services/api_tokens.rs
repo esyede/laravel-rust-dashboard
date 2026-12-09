@@ -8,6 +8,7 @@ use rand::RngCore;
 
 use crate::models::{ApiToken, Team, User};
 use crate::services::auth::hash_token;
+use crate::services::entitlements;
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
 
@@ -15,6 +16,21 @@ use crate::services::settings::Settings;
 pub enum Error {
     #[error("team.settings.api.expires_too_far")]
     TooLong,
+    #[error("team.settings.api.limit_reached")]
+    LimitReached(i64),
+}
+
+/// The team's tokens that still work.
+pub async fn active_count(team: &Team) -> laravel::Result<i64> {
+    let now = laravel::now().timestamp();
+    Ok(ApiToken::query()
+        .filter(
+            ApiToken::team_id.eq(team.id)
+                & ApiToken::revoked_at.is_null()
+                & (ApiToken::expires_at.is_null() | ApiToken::expires_at.gt(now)),
+        )
+        .count()
+        .await? as i64)
 }
 
 /// Mints a token; no expiry means the longest `api.max_token_days` allows.
@@ -24,6 +40,7 @@ pub async fn create(
     name: &str,
     expires_at: Option<Timestamp>,
 ) -> laravel::Result<Result<(String, ApiToken), Error>> {
+    let limit = entitlements::team_limit(team, entitlements::LIMIT_API_TOKENS).await?;
     let days = Settings::load().await?.int("api.max_token_days");
     let mut expires_at = expires_at;
     if days > 0 {
@@ -37,14 +54,31 @@ pub async fn create(
     let mut bytes = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut bytes);
     let raw = format!("sk_{}", hex::encode(bytes));
-    let token = create!(ApiToken {
-        user_id: actor.id,
-        team_id: team.id,
-        name: name,
-        token_hash: hash_token(&raw),
-        expires_at: expires_at
+    let token = laravel::db::transaction(async |_tx| {
+        // The team's row is locked so two creates cannot share the last slot.
+        laravel::db::table("teams")
+            .filter(col("id").eq(team.id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?;
+        if active_count(team).await? >= limit {
+            return Ok(None);
+        }
+        Ok(Some(
+            create!(ApiToken {
+                user_id: actor.id,
+                team_id: team.id,
+                name: name,
+                token_hash: hash_token(&raw),
+                expires_at: expires_at
+            })
+            .await?,
+        ))
     })
     .await?;
+    let Some(token) = token else {
+        return Ok(Err(Error::LimitReached(limit)));
+    };
     let url = serde_json::json!({ "url": format!("/teams/{}/settings/api", team.id) });
     notify(
         actor,

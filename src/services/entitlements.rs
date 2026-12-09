@@ -10,6 +10,9 @@ use crate::services::{billing, plans};
 /// Invited seats besides the owner.
 pub const LIMIT_TEAM_INVITES: &str = "team_invites";
 
+/// Active API keys at once.
+pub const LIMIT_API_TOKENS: &str = "api_tokens";
+
 /// Capabilities a plan can grant or withhold.
 pub const TEAM_CAPABILITIES: [&str; 2] = ["invitations", "api"];
 

@@ -62,20 +62,57 @@ async fn creating_a_team_makes_the_member_its_owner(app: Application) -> laravel
 }
 
 #[laravel::test]
-async fn a_member_cannot_create_a_second_team(app: Application) -> laravel::Result<()> {
+async fn members_start_teams_up_to_the_admin_limit_and_switch_between_them(app: Application) -> laravel::Result<()> {
     let mut user = onboarded("busy@example.com").await?;
-    team::create_team(&mut user, "First").await?.expect("first team");
+    let first = team::create_team(&mut user, "First").await?.expect("first team");
 
     app.get("/teams/create")
         .acting_as(&user)
         .await
-        .assert_redirect_to("/dashboard");
+        .assert_redirect_to("/dashboard")
+        .assert_session_has("flash.error", "team.limit_reached");
     app.post("/teams")
         .acting_as(&user)
         .form([("name", "Second")])
         .await
-        .assert_session_has("flash.error", "team.already_in_team");
+        .assert_session_has("flash.error", "team.limit_reached");
     app.assert_database_count("teams", 1).await;
+
+    app::services::settings::update(&[("limits.teams_per_user".into(), "2".into())])
+        .await?
+        .expect("saved");
+    let page = app.get(format!("/teams/{}/dashboard", first.id)).acting_as(&user).await;
+    page.assert_ok()
+        .assert_see("data-team-menu")
+        .assert_see("data-create-team");
+    let created = app.post("/teams").acting_as(&user).form([("name", "Second")]).await;
+    let second = Team::first_where(Team::name.eq("Second")).await?.expect("second team");
+    created.assert_redirect_to(format!("/teams/{}/dashboard", second.id));
+
+    let user = User::find(user.id).await?.expect("user");
+    assert_eq!(user.current_team_id, Some(second.id));
+    app.get("/dashboard")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(format!("/teams/{}/dashboard", second.id));
+    app.get(format!("/teams/{}/dashboard", first.id))
+        .acting_as(&user)
+        .await
+        .assert_ok()
+        .assert_see("First")
+        .assert_see("Second")
+        .assert_dont_see("data-create-team");
+    let user = User::find(user.id).await?.expect("user");
+    app.get("/dashboard")
+        .acting_as(&user)
+        .await
+        .assert_redirect_to(format!("/teams/{}/dashboard", first.id));
+    app.post("/teams")
+        .acting_as(&user)
+        .form([("name", "Third")])
+        .await
+        .assert_session_has("flash.error", "team.limit_reached");
+    app.assert_database_count("teams", 2).await;
     Ok(())
 }
 

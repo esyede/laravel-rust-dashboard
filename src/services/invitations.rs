@@ -25,10 +25,6 @@ pub enum InvitationError {
     Pending,
     #[error("invitation.already_member")]
     AlreadyMember,
-    #[error("invitation.in_other_team")]
-    InOtherTeam,
-    #[error("invitation.has_team")]
-    HasTeam,
     #[error("team.member_limit")]
     MemberLimit,
     #[error("team.forbidden")]
@@ -94,13 +90,10 @@ pub async fn invite(actor: &User, actor_role: &str, team: &Team, email: &str, ro
     }
     let email = normalize_email(email);
     let invitee = User::first_where(User::email.eq(&email)).await?;
-    if let Some(invitee) = &invitee {
-        if team::role_in(team, invitee.id).await?.is_some() {
-            return Ok(Err(InvitationError::AlreadyMember));
-        }
-        if team::has_team(invitee).await? {
-            return Ok(Err(InvitationError::InOtherTeam));
-        }
+    if let Some(invitee) = &invitee
+        && team::role_in(team, invitee.id).await?.is_some()
+    {
+        return Ok(Err(InvitationError::AlreadyMember));
     }
 
     let (raw, hash) = generate_token();
@@ -282,9 +275,6 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
     if team::role_in(&team, user.id).await?.is_some() {
         return Ok(Err(InvitationError::AlreadyMember));
     }
-    if team::has_team(user).await? {
-        return Ok(Err(InvitationError::HasTeam));
-    }
     let role = team::normalize_role(&invitation.role).unwrap_or(ROLE_EDITOR);
     let limit = invite_limit(&team).await?;
 
@@ -303,9 +293,9 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
         if seated >= limit {
             return Err(laravel::Error::msg("team.member_limit"));
         }
-        // unique(team_user.user_id) turns away a second team joined meanwhile.
+        // unique(team_id, user_id) turns away a second accept meanwhile.
         if create!(TeamUser { team_id: team.id, user_id: user.id, role: role }).await.is_err() {
-            return Err(laravel::Error::msg("invitation.has_team"));
+            return Err(laravel::Error::msg("invitation.already_member"));
         }
         update!(user { current_team_id: team.id }).await?;
         Ok(Ok(()))
@@ -315,11 +305,12 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
         Ok(Ok(())) => {}
         Ok(Err(error)) => return Ok(Err(error)),
         Err(error) if error.to_string() == "team.member_limit" => return Ok(Err(InvitationError::MemberLimit)),
-        Err(error) if error.to_string() == "invitation.has_team" => return Ok(Err(InvitationError::HasTeam)),
+        Err(error) if error.to_string() == "invitation.already_member" => {
+            return Ok(Err(InvitationError::AlreadyMember));
+        }
         Err(error) => return Err(error),
     }
 
-    cancel_pending_for(&user.email).await?;
     let name = if user.name.is_empty() {
         user.email.clone()
     } else {
@@ -346,24 +337,4 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
         .await;
     }
     Ok(Ok(team))
-}
-
-/// Joining or creating a team ends every other open invitation: live ones
-/// are dropped with a word to their inviter, expired ones quietly.
-pub async fn cancel_pending_for(email: &str) -> laravel::Result<()> {
-    let pending = TeamInvitation::query()
-        .filter(TeamInvitation::email.eq(normalize_email(email)) & TeamInvitation::accepted_at.is_null())
-        .get()
-        .await?;
-    for invitation in pending {
-        if expired(&invitation) {
-            TeamInvitation::query()
-                .filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null())
-                .delete()
-                .await?;
-        } else {
-            drop(&invitation).await?;
-        }
-    }
-    Ok(())
 }

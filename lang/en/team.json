@@ -8,7 +8,7 @@
   "member_limit": "This team has reached its invite limit. Remove a member or revoke an invitation first.",
   "permissions_updated": "Role updated.",
   "member_removed": "Member removed.",
-  "already_in_team": "You already belong to a team. Leave or delete it first.",
+  "limit_reached": "You have reached the number of teams you may create.",
   "invalid_role": "Pick a valid role.",
   "default_name": ":name's Team",
   "roles": {
@@ -68,7 +68,7 @@
     "usage_full": "You have used every invite slot. Remove a member or revoke an invitation to invite someone new."
   },
   "create": {
-    "subtitle": "Your team is your shared workspace. Each account belongs to one team — if someone invited you, open the link from their email instead.",
+    "subtitle": "A team is a shared workspace. To join someone else's team, open the invitation link from their email instead.",
     "title": "Create a team",
     "name": "Team name",
     "submit": "Create team"
@@ -180,7 +180,9 @@
       "status_expired": "Expired",
       "expires_invalid": "Enter a valid date.",
       "expires_past": "Pick a date in the future.",
-      "expires_too_far": "That expiry is past the longest token lifetime the administrator allows."
+      "expires_too_far": "That expiry is past the longest token lifetime the administrator allows.",
+      "limit_reached": "This team already has :n active API keys, the most it may hold. Revoke one first.",
+      "usage": ":used of :limit active keys"
     }
   },
   "api": {

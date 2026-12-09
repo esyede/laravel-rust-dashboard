@@ -57,7 +57,7 @@
         </div>
         <div class="box-body">
             <div class="row">
-                {% for key in ['team_invites'] %}
+                {% for key in ['team_invites', 'api_tokens'] %}
                 <div class="col-sm-6">{{ field('limit_' ~ key, t('billing.admin.limit_' ~ key), form.limits[key], 'number', t('billing.admin.limit_help')) }}</div>
                 {% endfor %}
                 {% for key in ['invitations', 'api'] %}

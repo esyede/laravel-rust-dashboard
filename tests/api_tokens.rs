@@ -202,3 +202,59 @@ async fn the_api_rate_follows_its_setting(app: Application) -> laravel::Result<(
         .assert_status(429);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_team_holds_up_to_its_limit_of_working_tokens(app: Application) -> laravel::Result<()> {
+    let (team, owner, _) = team_with_editor().await?;
+    let page = format!("/teams/{}/settings/api", team.id);
+    settings::update(&[("limits.api_tokens".into(), "2".into())])
+        .await?
+        .expect("saved");
+    let (_, first) = api_tokens::create(&owner, &team, "One", None).await?.unwrap();
+    api_tokens::create(&owner, &team, "Two", None).await?.unwrap();
+
+    app.get(&page)
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_see("2 of 2 active keys");
+    app.post(&page)
+        .acting_as(&owner)
+        .form([("name", "Three")])
+        .await
+        .assert_redirect_to(&page)
+        .assert_session_has(
+            "flash.error",
+            "This team already has 2 active API keys, the most it may hold. Revoke one first.",
+        );
+    app.assert_database_count("api_tokens", 2).await;
+
+    api_tokens::revoke(&first).await?;
+    app.post(&page)
+        .acting_as(&owner)
+        .form([("name", "Three")])
+        .await
+        .assert_session_has("flash.success", "team.api.created");
+
+    settings::update(&[("features.billing".into(), "true".into())])
+        .await?
+        .expect("saved");
+    create!(app::models::Plan {
+        code: "free",
+        name: "Free",
+        is_active: true,
+        is_default: true,
+        entitlements: Some(r#"{"limits":{"api_tokens":3}}"#.to_string())
+    })
+    .await?;
+    app.post(&page)
+        .acting_as(&owner)
+        .form([("name", "Four")])
+        .await
+        .assert_session_has("flash.success", "team.api.created");
+    assert!(matches!(
+        api_tokens::create(&owner, &team, "Five", None).await?,
+        Err(api_tokens::Error::LimitReached(3))
+    ));
+    Ok(())
+}
