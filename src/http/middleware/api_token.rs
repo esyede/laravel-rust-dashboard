@@ -4,6 +4,7 @@ use laravel::rate_limit::{self, Limit, TooManyAttempts};
 use serde_json::{Value, json};
 
 use crate::http::middleware::resolve_locale;
+use crate::http::middleware::throttles::warn_throttled;
 use crate::models::{ApiToken, Team, User};
 use crate::services::auth::hash_token;
 use crate::services::settings::Settings;
@@ -58,7 +59,10 @@ pub async fn throttle_api(request: Request, next: Next) -> laravel::Result<Respo
             }
             Ok(response)
         }
-        Err(throttled) => Ok(too_many_requests(&throttled)),
+        Err(throttled) => {
+            warn_throttled(&request, "api:token");
+            Ok(too_many_requests(&throttled))
+        }
     }
 }
 
@@ -90,6 +94,7 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
         .clamp(1, u32::MAX as i64) as u32;
     let key = format!("api:team:{per_minute}:{}", team.id);
     if let Err(throttled) = rate_limit::attempt(&key, Limit::per_minute(per_minute)).await? {
+        warn_throttled(&request, "api:team");
         return Ok(too_many_requests(&throttled));
     }
     api_tokens::touch(&token).await;

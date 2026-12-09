@@ -1,4 +1,4 @@
-use app::models::{Admin, AuthToken, Team, User};
+use app::models::{ActivityLog, Admin, AuthToken, Team, User};
 use app::services::{auth, team};
 use laravel::model::{create, update};
 use laravel::testing::prelude::*;
@@ -65,12 +65,28 @@ async fn the_export_is_the_filtered_set_as_csv(app: Application) -> laravel::Res
     team::create_team(&mut owner, "Acme").await?.expect("team");
     member("Other", "other@example.com").await?;
 
-    let response = app.get("/admin/users/export?q=csv").acting_as(&admin).await;
+    let response = app
+        .get("/admin/users/export?q=csv&status=active")
+        .acting_as(&admin)
+        .await;
     response.assert_ok().assert_header("content-type", "text/csv");
     let body = response.text();
     assert!(body.starts_with("id,name,email,status,teams,last_login_at (UTC),created_at (UTC)\n"));
     assert!(body.contains(",\"'=Danger, Inc\",csv@example.com,active,1,,"));
     assert!(!body.contains("other@example.com"));
+
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "admin.users_exported", "actor_type": "admin", "actor_id": admin.id }),
+    )
+    .await;
+    let exported = ActivityLog::first_where(ActivityLog::action.eq("admin.users_exported"))
+        .await?
+        .expect("logged");
+    assert_eq!(
+        exported.properties,
+        Some(json!({ "rows": 1, "filters": { "status": "active", "search": true } }))
+    );
     Ok(())
 }
 

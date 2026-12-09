@@ -38,8 +38,8 @@ pub async fn app_backup(
 }
 
 /// Replace the database and the uploads with a backup (a .zip file, or a
-/// name on the backup disk). Stop the app first; APP_KEY must be the key of
-/// the server the backup came from.
+/// name on the backup disk). Stop the app first; APP_KEY (or a previous key)
+/// must be the key of the server the backup came from.
 #[command("app:restore")]
 pub async fn app_restore(
     /// A .zip file, or the name of a backup on the backup disk.
@@ -51,6 +51,10 @@ pub async fn app_restore(
     /// and may write during the restore).
     #[arg(long)]
     while_running: bool,
+    /// Restore a plain zip (a download, or a backup made before archives
+    /// were encrypted): nothing proves it unchanged.
+    #[arg(long)]
+    allow_unencrypted: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
     // Servers left running would write into the tables being replaced and
@@ -77,6 +81,15 @@ pub async fn app_restore(
             }
         }
     };
+    // Opened and authenticated whole before anything changes, migrations
+    // included.
+    let path = match backup::open(&path, work.path(), allow_unencrypted) {
+        Ok(path) => path,
+        Err(error) => {
+            console.error(format!("{source}: {error}"));
+            return Ok(1);
+        }
+    };
     let database = laravel::config().database.default.clone();
     let question =
         format!("Every row of database {database:?} and the uploads will be replaced with {source}. Continue?");
@@ -94,7 +107,7 @@ pub async fn app_restore(
         console.error("migrate failed");
         return Ok(1);
     }
-    let restored = match backup::restore(&path).await? {
+    let restored = match backup::restore(&path, true).await? {
         Ok(restored) => restored,
         Err(_) => {
             console.warn("A backup or restore is running; try again when it ends.");

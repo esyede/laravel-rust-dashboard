@@ -79,9 +79,11 @@ It runs beside the live app, so no downtime is needed. Restart the app and
 run it once more: it skips what is already rotated and picks up anything
 written with the old key before the restart. It works in batches (`--batch`,
 `--pause` in milliseconds), one KYC file at a time, and stops before writing
-anything when `OLD_APP_KEY` is wrong. If the database leaked together with
-the old key, also replace the TriPay keys and the SMTP password at their
-providers.
+anything when `OLD_APP_KEY` is wrong. Backup archives stay sealed with the
+key they were made with: keep the old key in `APP_PREVIOUS_KEYS` until no
+backup made before the change is needed (see [Backups](backups.md#app_key)).
+If the database leaked together with the old key, also replace the TriPay
+keys and the SMTP password at their providers.
 
 ## Commands
 

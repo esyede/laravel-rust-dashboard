@@ -5,11 +5,12 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 
 use crate::models::{Admin, KycSubmission};
-use crate::services::kyc;
+use crate::services::{activity, kyc};
 
 pub async fn show(
-    Authenticated(_admin): Authenticated<Admin>,
+    Authenticated(admin): Authenticated<Admin>,
     Params((id, kind)): Params<(u64, String)>,
+    request: Request,
 ) -> laravel::Result<Response> {
     let Some(row) = KycSubmission::find(id)
         .await?
@@ -24,6 +25,14 @@ pub async fn show(
             laravel::abort!(404);
         }
     };
+    let entry = activity::Entry {
+        action: "admin.kyc_file_viewed",
+        subject_type: "kyc",
+        subject_id: row.id,
+        team_id: None,
+        properties: Some(serde_json::json!({ "file": kind })),
+    };
+    activity::log_admin(&request, admin.id, entry).await;
     Ok(bytes
         .into_response()
         .with_header("Content-Type", mime)

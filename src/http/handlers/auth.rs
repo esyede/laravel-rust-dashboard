@@ -140,6 +140,7 @@ pub async fn mail_login_link(user: &User) -> laravel::Result<()> {
 pub async fn confirm(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
     let locale = resolve_locale(&request).await;
     let Some(preview) = auth::preview(&token).await? else {
+        tracing::warn!(link = "member", ip = %request.ip(), "invalid or used magic link");
         request.session()?.flash("flash.error", "auth.invalid_link");
         return Ok(Redirect::to("/login").into_response());
     };
@@ -179,6 +180,9 @@ pub async fn consume(
     let (mut user, is_new) = match auth::consume_magic_link(&token, signup_enabled, &locale).await? {
         Ok(result) => result,
         Err(error) => {
+            if matches!(error, auth::AuthError::InvalidLink) {
+                tracing::warn!(link = "member", ip = %request.ip(), "invalid or used magic link");
+            }
             session.flash("flash.error", error.lang_key());
             return Ok(Redirect::to("/login"));
         }
@@ -260,6 +264,9 @@ async fn change_email(auth_guard: &Auth<User>, request: &Request, token: &str) -
     let (user, previous) = match auth::consume_email_change(token, auth_guard.id().await?).await? {
         Ok(changed) => changed,
         Err(error) => {
+            if matches!(error, auth::AuthError::InvalidLink) {
+                tracing::warn!(link = "email-change", ip = %request.ip(), "invalid or used magic link");
+            }
             session.flash("flash.error", error.lang_key());
             return Ok(Redirect::to("/login"));
         }

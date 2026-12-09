@@ -1,7 +1,8 @@
-//! Backups: a zip of the database plus a manifest on the backup disk.
-//! Uploads are stored apart, once per content (`backups/blobs/<sha256>`),
-//! each archive listing its files in `backups/<archive>.json`; a download
-//! puts them back into the zip.
+//! Backups: a zip of the database plus a manifest, sealed with a key
+//! derived from APP_KEY (`backup_crypt`) on the backup disk. Uploads are
+//! stored apart, once per content (`backups/blobs/<sha256>`), each archive
+//! listing its files in `backups/<archive>.json`; a download opens the
+//! archive and puts them back into the zip.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Write};
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::models::{Banner, KycSubmission, News};
+use crate::services::backup_crypt::{self, Kind};
 use crate::services::backup_db::{self, zip_error};
 use crate::services::backup_disks::{self, BackupDisk};
 use crate::services::content::{BANNER_FOLDER, NEWS_IMAGE_FOLDER, NEWS_IMAGE_PATH};
@@ -28,7 +30,7 @@ pub const FOLDER: &str = "backups";
 const BLOB_FOLDER: &str = "backups/blobs";
 const LOCK: &str = "backup:running";
 const LAST: &str = "backup:last";
-const FORMAT: u32 = 3;
+const FORMAT: u32 = 4;
 const MANIFEST: &str = "manifest.json";
 const UPLOADS: &str = "uploads/";
 const KYC_FOLDER: &str = "kyc";
@@ -264,8 +266,10 @@ async fn run_inner() -> laravel::Result<RunResult> {
 
     let outcome = async {
         let sent = Box::pin(store_blobs(&disk, &manifest.files, &mut stored)).await?;
+        let zip = work.0.join("archive.zip");
+        Box::pin(write_archive(&zip, &mut manifest)).await?;
         let path = work.0.join(&name);
-        Box::pin(write_archive(&path, &mut manifest)).await?;
+        backup_crypt::seal(&zip, &path, &backup_crypt::current_key()?)?;
         let size = std::fs::metadata(&path)?.len();
         Box::pin(disk.put_file(&format!("{FOLDER}/{name}"), &path)).await?;
         Ok::<_, laravel::Error>((sent, size))
@@ -460,7 +464,8 @@ async fn collect(disk: &BackupDisk) {
     }
 }
 
-/// Copies the archive as stored (database and manifest only) into `dir`.
+/// Copies the archive as stored (sealed, or a plain zip from before
+/// archives were sealed) into `dir`.
 pub async fn fetch(name: &str, dir: &Path) -> laravel::Result<Result<PathBuf, Error>> {
     if !ARCHIVE_NAME.is_match(name) {
         return Ok(Err(Error::NotFound));
@@ -488,9 +493,9 @@ fn read_manifest<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R>) -> l
     entry.read_to_string(&mut raw)?;
     let manifest: Manifest =
         serde_json::from_str(&raw).map_err(|error| laravel::Error::msg(format!("manifest.json: {error}")))?;
-    if manifest.format != FORMAT && manifest.format != 2 {
+    if !(2..=FORMAT).contains(&manifest.format) {
         return Err(laravel::Error::msg(format!(
-            "backup format {} is not supported (this version reads 2 and {FORMAT})",
+            "backup format {} is not supported (this version reads 2 to {FORMAT})",
             manifest.format
         )));
     }
@@ -502,12 +507,30 @@ fn read_manifest<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R>) -> l
     Ok(manifest)
 }
 
-/// Writes the archive with its uploads put back in to `out`: a backup that
-/// restores anywhere.
+/// The zip inside the archive at `source`, checked whole before it is
+/// returned: opened into `dir` when sealed; a plain zip only when
+/// `allow_unencrypted`, as nothing proves it unchanged.
+pub fn open(source: &Path, dir: &Path, allow_unencrypted: bool) -> laravel::Result<PathBuf> {
+    match backup_crypt::kind(source)? {
+        Kind::Sealed => {
+            let zip = dir.join("archive.zip");
+            backup_crypt::open(source, &zip)?;
+            Ok(zip)
+        }
+        Kind::Zip if allow_unencrypted => Ok(source.to_path_buf()),
+        Kind::Zip => Err(laravel::Error::msg(
+            "this backup is a plain zip (a download, or made before archives were encrypted): nothing proves it unchanged; pass --allow-unencrypted to restore it anyway",
+        )),
+        Kind::Unknown => Err(laravel::Error::msg("not a backup archive")),
+    }
+}
+
+/// Writes the archive with its uploads put back in to `out`: a plain zip
+/// that restores anywhere.
 pub async fn export(name: &str, out: &Path) -> laravel::Result<Result<(), Error>> {
     let work = WorkDir::new("backup-export")?;
     let stored = match fetch(name, work.path()).await? {
-        Ok(stored) => stored,
+        Ok(stored) => open(&stored, work.path(), true)?,
         Err(error) => return Ok(Err(error)),
     };
     let mut source = zip::ZipArchive::new(std::fs::File::open(&stored)?).map_err(zip_error)?;
@@ -578,19 +601,22 @@ pub struct Restored {
     pub uploads: usize,
 }
 
-/// Replaces the database and the uploads with the archive at `path`.
-pub async fn restore(path: &Path) -> laravel::Result<Result<Restored, Error>> {
+/// Replaces the database and the uploads with the archive at `source`,
+/// once it opened and authenticated whole (see [`open`]).
+pub async fn restore(source: &Path, allow_unencrypted: bool) -> laravel::Result<Result<Restored, Error>> {
     let lock = lock()?;
     if !lock.acquire().await? {
         return Ok(Err(Error::Running));
     }
-    let outcome = Box::pin(restore_locked(path)).await;
+    let outcome = Box::pin(restore_locked(source, allow_unencrypted)).await;
     lock.release().await?;
     outcome.map(Ok)
 }
 
-async fn restore_locked(path: &Path) -> laravel::Result<Restored> {
-    let mut archive = zip::ZipArchive::new(std::fs::File::open(path)?).map_err(zip_error)?;
+async fn restore_locked(source: &Path, allow_unencrypted: bool) -> laravel::Result<Restored> {
+    let work = WorkDir::new("restore-open")?;
+    let path = open(source, work.path(), allow_unencrypted)?;
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(&path)?).map_err(zip_error)?;
     let manifest = read_manifest(&mut archive)?;
     let carries_uploads = archive
         .file_names()

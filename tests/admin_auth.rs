@@ -135,7 +135,7 @@ async fn suspended_admins_are_refused_and_signed_out(app: Application) -> larave
 
 #[laravel::test]
 async fn admin_logout_ends_the_whole_session(app: Application) -> laravel::Result<()> {
-    single_factor_admin("both@example.com").await?;
+    let admin = single_factor_admin("both@example.com").await?;
     create!(User {
         name: "Member",
         email: "both-member@example.com",
@@ -155,6 +155,11 @@ async fn admin_logout_ends_the_whole_session(app: Application) -> laravel::Resul
         .await;
     let after = app.post("/admin/logout").with_cookies_from(&both).await;
     after.assert_redirect_to("/admin/login");
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "admin.logout", "actor_type": "admin", "actor_id": admin.id }),
+    )
+    .await;
 
     app.get("/admin/dashboard")
         .with_cookies_from(&after)

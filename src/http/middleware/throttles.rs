@@ -4,7 +4,7 @@
 use laravel::auth::Auth;
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
-use laravel::rate_limit::{self, Limit};
+use laravel::rate_limit::{self, Limit, TooManyAttempts};
 
 use serde_json::Value;
 
@@ -14,11 +14,26 @@ use crate::services::auth::{hash_token, normalize_email};
 use crate::services::login_guard;
 use crate::services::settings::Settings;
 
-async fn spend(buckets: &[(String, Limit)]) -> laravel::Result<()> {
+async fn spend(request: &Request, buckets: &[(String, Limit)]) -> laravel::Result<()> {
     for (key, limit) in buckets {
-        rate_limit::attempt(key, *limit).await??;
+        if let Err(limited) = rate_limit::attempt(key, *limit).await? {
+            let bucket = key.splitn(3, ':').take(2).collect::<Vec<_>>().join(":");
+            return Err(throttled(request, &bucket, limited));
+        }
     }
     Ok(())
+}
+
+/// The 429 for a refused request, logged.
+fn throttled(request: &Request, bucket: &str, limited: TooManyAttempts) -> laravel::Error {
+    warn_throttled(request, bucket);
+    limited.into()
+}
+
+/// A log line, not an activity row, so a flood cannot fill the table; the
+/// bucket's key is left out, as it may hold an address.
+pub(super) fn warn_throttled(request: &Request, bucket: &str) {
+    tracing::warn!(bucket, ip = %request.ip(), "rate limit hit");
 }
 
 fn ten_minutes(max: u32) -> Limit {
@@ -42,7 +57,9 @@ async fn posted_email(request: &mut Request) -> laravel::Result<String> {
 pub async fn throttle_magic_link(mut request: Request, next: Next) -> laravel::Result<Response> {
     let email = posted_email(&mut request).await?;
     let settings = Settings::load().await?;
-    login_guard::throttle(&email, &request.ip().to_string(), &settings).await??;
+    if let Err(limited) = login_guard::throttle(&email, &request.ip().to_string(), &settings).await? {
+        return Err(throttled(&request, "magic-link", limited));
+    }
     Ok(next.run(request).await)
 }
 
@@ -51,7 +68,9 @@ pub async fn throttle_magic_link(mut request: Request, next: Next) -> laravel::R
 #[middleware]
 pub async fn throttle_admin_magic_link(mut request: Request, next: Next) -> laravel::Result<Response> {
     let email = posted_email(&mut request).await?;
-    login_guard::throttle_admin(&email, &request.ip().to_string()).await??;
+    if let Err(limited) = login_guard::throttle_admin(&email, &request.ip().to_string()).await? {
+        return Err(throttled(&request, "admin-magic-link", limited));
+    }
     Ok(next.run(request).await)
 }
 
@@ -63,7 +82,7 @@ pub async fn throttle_two_factor(request: Request, next: Next) -> laravel::Resul
     if let Ok(session) = request.session() {
         buckets.push((format!("2fa:session:{}", session.id()), ten_minutes(10)));
     }
-    spend(&buckets).await?;
+    spend(&request, &buckets).await?;
     Ok(next.run(request).await)
 }
 
@@ -83,7 +102,7 @@ pub async fn throttle_two_factor_login(request: Request, next: Next) -> laravel:
         buckets.push((format!("2fa-login:account:{hour}:{kind}:{id}"), Limit::per_hour(hour)));
         buckets.push((format!("2fa-login:account-day:{day}:{kind}:{id}"), Limit::per_day(day)));
     }
-    spend(&buckets).await?;
+    spend(&request, &buckets).await?;
     Ok(next.run(request).await)
 }
 
@@ -92,10 +111,13 @@ pub async fn throttle_two_factor_login(request: Request, next: Next) -> laravel:
 #[middleware]
 pub async fn throttle_device_revoke(request: Request, next: Next) -> laravel::Result<Response> {
     let token = request.path().rsplit('/').next().unwrap_or_default();
-    spend(&[
-        (format!("device-revoke:ip:{}", request.ip()), ten_minutes(30)),
-        (format!("device-revoke:link:{}", hash_token(token)), ten_minutes(10)),
-    ])
+    spend(
+        &request,
+        &[
+            (format!("device-revoke:ip:{}", request.ip()), ten_minutes(30)),
+            (format!("device-revoke:link:{}", hash_token(token)), ten_minutes(10)),
+        ],
+    )
     .await?;
     Ok(next.run(request).await)
 }
@@ -114,6 +136,6 @@ pub async fn throttle_billing(auth: Auth<User>, request: Request, next: Next) ->
     if let Some(user) = auth.user().await? {
         buckets.push((format!("billing:user:{}", user.id), ten_minutes(10)));
     }
-    spend(&buckets).await?;
+    spend(&request, &buckets).await?;
     Ok(next.run(request).await)
 }

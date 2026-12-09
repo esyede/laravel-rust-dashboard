@@ -11,6 +11,7 @@ use laravel::time::Timestamp;
 
 use super::users::{Filters, admin_zone};
 use crate::models::{Admin, User};
+use crate::services::activity;
 
 const BATCH: u64 = 1000;
 
@@ -21,11 +22,16 @@ struct TeamCount {
 }
 
 pub async fn index(
-    Authenticated(_admin): Authenticated<Admin>,
+    Authenticated(admin): Authenticated<Admin>,
     Query(filters): Query<Filters>,
+    request: Request,
 ) -> laravel::Result<Download> {
     let zone = admin_zone().await?;
     let conditions = filters.conditions().await?;
+    let count = User::query().filter(db::all(conditions.clone())).count().await?;
+    let entry = activity::Entry::panel("admin.users_exported")
+        .with(serde_json::json!({ "rows": count, "filters": logged_filters(&filters)? }));
+    activity::log_admin(&request, admin.id, entry).await;
     Ok(Download::try_stream("users.csv", rows(conditions, zone)))
 }
 
@@ -71,6 +77,22 @@ fn rows(conditions: Vec<Condition>, zone: String) -> impl Stream<Item = laravel:
             }
         }
     }
+}
+
+/// The filters as set, the search text left out: it may be a name or an
+/// address.
+fn logged_filters(filters: &Filters) -> laravel::Result<serde_json::Value> {
+    let mut logged = serde_json::Map::new();
+    if let serde_json::Value::Object(set) = serde_json::to_value(filters)? {
+        logged.extend(
+            set.into_iter()
+                .filter(|(key, value)| !value.is_null() && !matches!(key.as_str(), "q" | "per_page")),
+        );
+    }
+    if filters.q.as_deref().is_some_and(|q| !q.trim().is_empty()) {
+        logged.insert("search".into(), true.into());
+    }
+    Ok(logged.into())
 }
 
 async fn team_counts(users: Vec<u64>) -> laravel::Result<HashMap<u64, i64>> {

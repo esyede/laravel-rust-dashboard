@@ -1,4 +1,4 @@
-use app::models::{Admin, KycSubmission, User};
+use app::models::{ActivityLog, Admin, KycSubmission, User};
 use app::services::settings;
 use laravel::http::client::Attachment;
 use laravel::model::create;
@@ -98,6 +98,15 @@ async fn an_admin_reviews_a_submission(app: Application) -> laravel::Result<()> 
         .await
         .assert_ok()
         .assert_header("Content-Type", "image/png");
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "admin.kyc_file_viewed", "actor_id": admin.id, "subject_type": "kyc", "subject_id": row.id }),
+    )
+    .await;
+    let viewed = ActivityLog::first_where(ActivityLog::action.eq("admin.kyc_file_viewed"))
+        .await?
+        .expect("logged");
+    assert_eq!(viewed.properties, Some(json!({ "file": "selfie" })));
     app.get(format!("/admin/kyc/{}/files/selfie", row.id))
         .acting_as(&user)
         .await

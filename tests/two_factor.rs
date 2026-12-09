@@ -1,4 +1,4 @@
-use app::models::{Admin, Passkey, User};
+use app::models::{ActivityLog, Admin, Passkey, User};
 use app::services::two_factor::{self, Account};
 use app::services::{admin_auth, auth, settings};
 use laravel::model::create;
@@ -84,7 +84,7 @@ async fn a_code_cannot_be_replayed(app: Application) -> laravel::Result<()> {
 #[laravel::test]
 async fn five_wrong_answers_burn_the_challenge(app: Application) -> laravel::Result<()> {
     let user = member("burn@example.com").await?;
-    arm(Account::User(user)).await?;
+    arm(Account::User(user.clone())).await?;
     let raw = auth::request_magic_link("burn@example.com").await?;
     let mut last = app.post(format!("/login/magic/{raw}")).await;
 
@@ -101,6 +101,20 @@ async fn five_wrong_answers_burn_the_challenge(app: Application) -> laravel::Res
         .form([("code", "000000")])
         .await
         .assert_session_has("flash.error", "auth.two_factor.too_many_attempts");
+    let failed = json!({ "action": "auth.2fa_failed", "actor_type": "user", "actor_id": user.id, "ip": "127.0.0.1" });
+    app.assert_database_has("activity_logs", failed).await;
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "auth.2fa_locked", "actor_type": "user", "actor_id": user.id }),
+    )
+    .await;
+    assert_eq!(
+        ActivityLog::query()
+            .filter(ActivityLog::action.eq("auth.2fa_failed"))
+            .count()
+            .await?,
+        5
+    );
     Ok(())
 }
 
@@ -206,11 +220,21 @@ async fn an_armed_admin_passes_the_challenge_too(app: Application) -> laravel::R
         locale: "en"
     })
     .await?;
-    let (secret, _) = arm(Account::Admin(admin)).await?;
+    let (secret, _) = arm(Account::Admin(admin.clone())).await?;
 
     let (_, raw) = admin_auth::request_magic_link("root@example.com").await?.unwrap();
     let login = app.post(format!("/admin/login/magic/{raw}")).await;
     login.assert_redirect_to("/login/2fa");
+    app.post("/login/2fa/passkey")
+        .with_cookies_from(&login)
+        .form([("credential", "{}")])
+        .await
+        .assert_ok();
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "auth.2fa_failed", "actor_type": "admin", "actor_id": admin.id }),
+    )
+    .await;
     app.get("/admin/dashboard")
         .with_cookies_from(&login)
         .await

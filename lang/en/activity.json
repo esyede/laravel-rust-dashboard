@@ -55,13 +55,19 @@
     "backup_started": "started a backup",
     "backup_downloaded": "downloaded a backup",
     "backup_deleted": "deleted a backup",
-    "mail_suppression_removed": "took an address off the suppression list"
+    "mail_suppression_removed": "took an address off the suppression list",
+    "kyc_file_viewed": "viewed an identity verification file",
+    "users_exported": "exported the user list",
+    "log_downloaded": "downloaded a log file",
+    "logout": "signed out of the admin panel"
   },
   "auth": {
     "login": "signed in",
     "logout": "signed out",
     "magic_link": "requested a login link",
-    "login_mail_cap_reached": "reached the daily login email cap"
+    "login_mail_cap_reached": "reached the daily login email cap",
+    "2fa_failed": "entered a wrong second-factor answer",
+    "2fa_locked": "was locked out of the second-factor step"
   },
   "impersonation": {
     "start": "started impersonating a user",

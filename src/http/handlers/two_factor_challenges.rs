@@ -9,6 +9,7 @@ use laravel::validation::ValidRequest;
 use crate::http::handlers::admin::auth as admin_auth;
 use crate::http::handlers::auth;
 use crate::models::User;
+use crate::services::activity;
 use crate::services::settings::Settings;
 use crate::services::two_factor::{self, Account};
 
@@ -122,7 +123,10 @@ pub async fn complete(
         return Ok("/login".into());
     };
     if !check(&mut account).await? {
-        let key = if record_failure(session) {
+        let burnt = record_failure(session);
+        audit(request, &account, "auth.2fa_failed").await;
+        let key = if burnt {
+            audit(request, &account, "auth.2fa_locked").await;
             "auth.two_factor.too_many_attempts"
         } else {
             fail_key
@@ -134,5 +138,13 @@ pub async fn complete(
     match account {
         Account::Admin(admin) => admin_auth::sign_in(auth_guard, request, &admin).await,
         Account::User(user) => auth::sign_in(auth_guard, request, &user).await,
+    }
+}
+
+/// Records a challenge event with the pending account as the actor.
+async fn audit(request: &Request, account: &Account, action: &str) {
+    match account {
+        Account::User(user) => activity::log(request, user.id, activity::Entry::user(action, user.id)).await,
+        Account::Admin(admin) => activity::log_admin(request, admin.id, activity::Entry::admin(action, admin.id)).await,
     }
 }

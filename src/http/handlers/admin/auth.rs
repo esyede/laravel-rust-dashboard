@@ -55,6 +55,7 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
 /// Confirm-before-use: a mail scanner's prefetch never spends the link.
 pub async fn confirm(Params(token): Params<String>, request: Request) -> laravel::Result<Response> {
     let Some(preview) = admin_auth::preview(&token).await? else {
+        tracing::warn!(link = "admin", ip = %request.ip(), "invalid or used magic link");
         request.session()?.flash("flash.error", "admin.invalid_link");
         return Ok(Redirect::to("/admin/login").into_response());
     };
@@ -82,6 +83,9 @@ pub async fn consume(
     let admin = match admin_auth::consume_magic_link(&token).await? {
         Ok(admin) => admin,
         Err(error) => {
+            if matches!(error, admin_auth::AdminAuthError::InvalidLink) {
+                tracing::warn!(link = "admin", ip = %request.ip(), "invalid or used magic link");
+            }
             session.flash("flash.error", error.to_string());
             return Ok(Redirect::to("/admin/login"));
         }
@@ -112,7 +116,8 @@ pub async fn sign_in(members: &Auth<User>, request: &Request, admin: &Admin) -> 
 }
 
 /// Ends the whole session, as the member logout does.
-pub async fn logout(Authenticated(_admin): Authenticated<Admin>, session: Session) -> laravel::Result<Redirect> {
-    session.invalidate()?;
+pub async fn logout(Authenticated(admin): Authenticated<Admin>, request: Request) -> laravel::Result<Redirect> {
+    activity::log_admin(&request, admin.id, activity::Entry::admin("admin.logout", admin.id)).await;
+    request.session()?.invalidate()?;
     Ok(Redirect::to("/admin/login"))
 }

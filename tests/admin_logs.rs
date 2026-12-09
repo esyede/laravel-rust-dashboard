@@ -159,6 +159,15 @@ async fn the_log_viewer_lists_reads_searches_and_deletes(app: Application) -> la
     let download = app.get(format!("/admin/logs/{name}/download")).acting_as(&admin).await;
     download.assert_ok();
     assert!(download.text().contains("booted"));
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "admin.log_downloaded", "actor_id": admin.id }),
+    )
+    .await;
+    let downloaded = ActivityLog::first_where(ActivityLog::action.eq("admin.log_downloaded"))
+        .await?
+        .expect("logged");
+    assert_eq!(downloaded.properties, Some(json!({ "file": name })));
 
     app.delete(format!("/admin/logs/{name}"))
         .acting_as(&admin)

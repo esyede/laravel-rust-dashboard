@@ -26,12 +26,21 @@ read through the query builder, so no `pg_dump` or `mysqldump` is needed)
 and `manifest.json`. Tables are read one after another: run backups in quiet
 hours.
 
+**Archives are encrypted at rest.** The zip is sealed with AES-256-GCM in
+64 KiB chunks under a key derived from `APP_KEY` before it leaves the
+server, so the object on the disk is not a zip: a copy taken straight from
+the bucket or the Drive folder only opens through `app:restore` or
+**Download**. Any change to the stored archive (an edited, cut or reordered
+byte) makes it fail its check, and a restore refuses it before touching the
+database. The name stays `.zip`, and so do listing and pruning.
+
 **Uploads are incremental** on every disk: each file (KYC photos, banner and
 news images) is stored once as `backups/blobs/<sha256>`, and a run only sends
 the files no kept backup has yet. `backup-….json` beside each archive lists
 the blobs it needs; pruning or deleting an archive deletes the blobs no other
 archive needs. Every backup still restores on its own, and **Download**
-builds a self-contained zip with the uploads inside.
+decrypts the archive and builds a plain, self-contained zip with the uploads
+inside: keep downloads as safe as the database itself.
 
 ## S3
 
@@ -83,17 +92,32 @@ The token and folder live in the settings table (the token encrypted with
 
 ## APP_KEY
 
-**`APP_KEY` is not in the archive.** 2FA secrets, KYC photos and stored keys
-are encrypted with it: keep it in a password manager, apart from the backups,
-and restore with the same key.
+**`APP_KEY` is not in the archive, and it opens the archive.** The archives
+themselves, 2FA secrets, KYC photos and stored keys are encrypted with it:
+**losing `APP_KEY` loses every backup.** Keep it in a password manager, apart
+from the backups (a key stored next to them would let anyone who reads the
+bucket read the backups too), and restore with the same key.
+
+After a key change (see [Rotating APP_KEY](development.md#rotating-app_key)),
+archives made before it still open while the old key is listed in
+`APP_PREVIOUS_KEYS` (or set as `OLD_APP_KEY`): restore tries `APP_KEY` first,
+then each previous key.
 
 ## Restore
 
 ```bash
-# a backup on the backup disk, or a downloaded .zip
+# a backup on the backup disk, or a copy of it
 laravel app:restore backup-20261202-023000.zip
 laravel app:restore /path/to/backup-20261202-023000.zip --force   # no prompt
+
+# a plain zip: a download, or a backup made before archives were encrypted
+laravel app:restore /path/to/downloaded.zip --allow-unencrypted
 ```
+
+`app:restore` first decrypts and checks the whole archive, and stops there
+when it was changed, cut short or made with another key. A plain zip carries
+no such proof, so it is refused unless you pass `--allow-unencrypted`: only
+pass it for a file you know to be yours.
 
 `app:restore` runs the migrations, then replaces every row in one transaction
 (a failure leaves the database as it was) and writes the uploads back to the

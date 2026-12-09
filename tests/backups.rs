@@ -1,8 +1,20 @@
+use std::io::Write;
+use std::path::{Path, PathBuf};
+
 use app::models::{Admin, Banner, User};
-use app::services::{backup, instances, settings};
+use app::services::{backup, backup_crypt, instances, settings};
+use laravel::crypt::Encrypter;
 use laravel::model::create;
 use laravel::storage;
 use laravel::testing::prelude::*;
+
+const PREVIOUS_KEY: &str = "base64:AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
+
+fn with_a_previous_key() -> Application {
+    app::testing::configure()
+        .with_env("APP_PREVIOUS_KEYS", PREVIOUS_KEY)
+        .create()
+}
 
 async fn admin() -> laravel::Result<Admin> {
     create!(Admin {
@@ -22,6 +34,50 @@ async fn enable() -> laravel::Result<()> {
     .await?
     .ok();
     Ok(())
+}
+
+async fn member(email: &str) -> laravel::Result<User> {
+    create!(User {
+        name: "Taylor",
+        email: email,
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await
+}
+
+/// Runs a backup and copies the archive as stored into `dir`.
+async fn stored_backup(dir: &Path) -> laravel::Result<PathBuf> {
+    let name = backup::run().await?.expect("ran").name;
+    Ok(backup::fetch(&name, dir).await?.expect("stored"))
+}
+
+fn contains(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.windows(needle.len()).any(|window| window == needle)
+}
+
+/// The archive as it was stored before archives were sealed: a plain zip
+/// whose manifest says format 3.
+fn legacy_zip(sealed: &Path, dir: &Path) -> laravel::Result<PathBuf> {
+    let zip = backup::open(sealed, dir, false)?;
+    let mut source = zip::ZipArchive::new(std::fs::File::open(&zip)?).expect("a zip");
+    let mut manifest: serde_json::Value =
+        serde_json::from_reader(source.by_name("manifest.json").expect("a manifest"))?;
+    manifest["format"] = 3.into();
+    let path = dir.join("legacy.zip");
+    let mut legacy = zip::ZipWriter::new(std::fs::File::create(&path)?);
+    for i in 0..source.len() {
+        let entry = source.by_index_raw(i).expect("an entry");
+        if entry.name().is_ok_and(|name| name != "manifest.json") {
+            legacy.raw_copy_file(entry).expect("copied");
+        }
+    }
+    legacy
+        .start_file("manifest.json", zip::write::SimpleFileOptions::default())
+        .expect("started");
+    legacy.write_all(manifest.to_string().as_bytes())?;
+    legacy.finish().expect("finished");
+    Ok(path)
 }
 
 #[laravel::test]
@@ -56,7 +112,7 @@ async fn a_backup_restores_the_database_and_uploads(_app: Application) -> larave
     User::query().filter(User::id.eq(user.id)).delete().await?;
     storage::delete("banners/aa.img").await?;
 
-    let restored = backup::restore(&zip).await?.expect("restored");
+    let restored = backup::restore(&zip, true).await?.expect("restored");
     assert_eq!(restored.uploads, 1);
     assert_eq!(restored.tables.get("users"), Some(&1));
     let back = User::find(user.id).await?.expect("user is back");
@@ -101,7 +157,7 @@ async fn admins_run_download_and_delete_backups(app: Application) -> laravel::Re
         .await;
     download.assert_ok().assert_download(&name).assert_nothing_reported();
     let zip = download.text();
-    assert!(zip.starts_with("PK") && zip.contains("manifest.json"));
+    assert!(zip.starts_with("PK\u{3}\u{4}") && zip.contains("manifest.json") && zip.contains("PK\u{5}\u{6}"));
     app.get("/admin/backups/backup-20200101-000000.zip/download")
         .acting_as(&admin)
         .await
@@ -117,6 +173,128 @@ async fn admins_run_download_and_delete_backups(app: Application) -> laravel::Re
         .acting_as(&admin)
         .await
         .assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_stored_archive_is_sealed_and_restores(_app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    enable().await?;
+    let user = member("sealed@example.com").await?;
+    let result = backup::run().await?.expect("ran");
+
+    let stored = storage::get(&format!("backups/{}", result.name)).await?.to_vec();
+    assert!(stored.starts_with(backup_crypt::MAGIC));
+    assert!(!contains(&stored, b"sealed@example.com"));
+    assert!(!contains(&stored, b"manifest.json"));
+
+    let work = backup::WorkDir::new("test-sealed")?;
+    let copy = backup::fetch(&result.name, work.path()).await?.expect("stored");
+    User::query().filter(User::id.eq(user.id)).delete().await?;
+    let restored = backup::restore(&copy, false).await?.expect("restored");
+    assert_eq!(restored.tables.get("users"), Some(&1));
+    assert_eq!(
+        User::find(user.id).await?.expect("user is back").email,
+        "sealed@example.com"
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_changed_or_cut_archive_is_refused_before_the_database(_app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    enable().await?;
+    let user = member("tamper@example.com").await?;
+    let work = backup::WorkDir::new("test-tamper")?;
+    let stored = stored_backup(work.path()).await?;
+    User::query().filter(User::id.eq(user.id)).delete().await?;
+    let bytes = std::fs::read(&stored)?;
+
+    let mut flipped = bytes.clone();
+    flipped[bytes.len() / 2] ^= 1;
+    std::fs::write(&stored, &flipped)?;
+    assert!(backup::restore(&stored, false).await.is_err());
+    assert!(User::find(user.id).await?.is_none(), "nothing was restored");
+
+    std::fs::write(&stored, &bytes[..bytes.len() - 10])?;
+    assert!(backup::restore(&stored, true).await.is_err());
+    std::fs::write(&stored, &bytes[..15])?;
+    assert!(backup::restore(&stored, true).await.is_err());
+    assert!(User::find(user.id).await?.is_none(), "nothing was restored");
+    Ok(())
+}
+
+#[laravel::test]
+async fn chunks_open_whole_and_in_order_only(_app: Application) -> laravel::Result<()> {
+    const CHUNK: usize = 64 * 1024;
+    let work = backup::WorkDir::new("test-chunks")?;
+    let (plain, sealed, opened) = (
+        work.path().join("plain"),
+        work.path().join("sealed"),
+        work.path().join("opened"),
+    );
+    let data: Vec<u8> = (0..2 * CHUNK).map(|i| (i % 251) as u8).collect();
+    std::fs::write(&plain, &data)?;
+    backup_crypt::seal(&plain, &sealed, &backup_crypt::current_key()?)?;
+    let bytes = std::fs::read(&sealed)?;
+    assert_eq!(bytes.len(), 15 + 2 * (CHUNK + 16) + 16, "an empty final chunk");
+    backup_crypt::open(&sealed, &opened)?;
+    assert_eq!(std::fs::read(&opened)?, data);
+
+    let first = 15..15 + CHUNK + 16;
+    let second = first.end..first.end + CHUNK + 16;
+    let mut swapped = bytes[..15].to_vec();
+    swapped.extend_from_slice(&bytes[second.clone()]);
+    swapped.extend_from_slice(&bytes[first]);
+    swapped.extend_from_slice(&bytes[second.end..]);
+    std::fs::write(&sealed, &swapped)?;
+    assert!(backup_crypt::open(&sealed, &opened).is_err(), "reordered");
+
+    std::fs::write(&sealed, &bytes[..second.end])?;
+    assert!(backup_crypt::open(&sealed, &opened).is_err(), "the final chunk is gone");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_plain_zip_restores_only_when_allowed_and_still_downloads(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    enable().await?;
+    let user = member("legacy@example.com").await?;
+    let work = backup::WorkDir::new("test-legacy")?;
+    let legacy = legacy_zip(&stored_backup(work.path()).await?, work.path())?;
+    User::query().filter(User::id.eq(user.id)).delete().await?;
+
+    assert!(backup::restore(&legacy, false).await.is_err());
+    assert!(User::find(user.id).await?.is_none());
+    backup::restore(&legacy, true).await?.expect("restored");
+    assert!(User::find(user.id).await?.is_some());
+
+    let name = "backup-20200101-000000.zip";
+    storage::put(&format!("backups/{name}"), std::fs::read(&legacy)?).await?;
+    let download = app
+        .get(format!("/admin/backups/{name}/download"))
+        .acting_as(&admin().await?)
+        .await;
+    download.assert_ok().assert_download(name);
+    let zip = download.text();
+    assert!(zip.starts_with("PK\u{3}\u{4}") && zip.contains("manifest.json") && zip.contains("PK\u{5}\u{6}"));
+    Ok(())
+}
+
+#[laravel::test(app = with_a_previous_key)]
+async fn an_archive_sealed_with_a_previous_key_restores(_app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    enable().await?;
+    let user = member("rotated@example.com").await?;
+    let work = backup::WorkDir::new("test-rotated")?;
+    let zip = backup::open(&stored_backup(work.path()).await?, work.path(), false)?;
+    let previous = Encrypter::new(PREVIOUS_KEY, laravel::config().app.cipher)?;
+    let sealed = work.path().join("previous.zip");
+    backup_crypt::seal(&zip, &sealed, previous.key())?;
+    User::query().filter(User::id.eq(user.id)).delete().await?;
+
+    backup::restore(&sealed, false).await?.expect("restored");
+    assert!(User::find(user.id).await?.is_some());
     Ok(())
 }
 

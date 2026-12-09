@@ -5,6 +5,7 @@ pub mod admin_users;
 pub mod api_tokens;
 pub mod auth;
 pub mod backup;
+pub mod backup_crypt;
 pub mod backup_db;
 pub mod backup_disks;
 pub mod billing;
