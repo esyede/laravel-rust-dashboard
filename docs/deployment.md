@@ -1,0 +1,167 @@
+# Deployment
+
+## Build a release
+
+```bash
+./release.sh                            # dist/saas-starter-<version>.tar.gz for this machine
+./release.sh x86_64-unknown-linux-gnu   # another target (its toolchain and linker installed)
+```
+
+The version comes from `git describe --tags --always --dirty` (override with
+`VERSION=…`). It is compiled in and shown on the admin dashboard; a plain
+`cargo build` stamps it the same way, falling back to the package version
+without Git.
+
+## What ships
+
+The binary holds the code, the migrations and the schema. It reads these
+from disk while it runs, so they ship beside it (the release archive already
+holds them):
+
+| Path | Holds |
+| --- | --- |
+| `public/` | CSS, JS and images under `/ui` (versioned with a content hash) |
+| `lang/` | translations (`en`, `id`) |
+| `resources/views/` | page, mail and legal templates |
+| `storage/` | written at run time: logs, dev mail, local uploads, local backups, SQLite; keep it writable and persistent |
+
+Start the binary from the directory that holds them, or set `APP_BASE_PATH`
+to it in the process manager's environment (systemd `WorkingDirectory=` works
+too; `APP_BASE_PATH` cannot be set in `.env`, which is read from that very
+directory). With `FILESYSTEM_DISK=s3` the uploads go to an S3-compatible
+bucket (AWS S3, Cloudflare R2, MinIO; `AWS_*` in `.env.example`); keep it
+private. Switching disks does not move existing files: copy the `kyc`,
+`banners` and `news-images` folders of `storage/app/private` to the bucket
+under the same keys first.
+
+On every release:
+
+```bash
+./saas-starter migrate --force
+./saas-starter admin:create admin@example.com "Your Name"   # first deploy only
+```
+
+Then restart the three processes (see [Getting Started](getting-started.md#run)):
+the server, a queue worker (`queue:work`, `--concurrency=N` for N jobs at
+once) and the scheduler (`schedule:run` from cron every minute, or a long
+running `schedule:work`).
+
+## Container image
+
+The `Dockerfile` builds the release binary and copies it with `public/`,
+`lang/` and `resources/views` into a distroless image (glibc, CA
+certificates and time zones; no shell) that runs as an unprivileged user.
+
+```bash
+docker build --build-arg VERSION=$(git describe --tags --always --dirty) -t saas-starter .
+docker run --rm --env-file prod.env -v app-storage:/app/storage saas-starter migrate --force
+docker run -d --name web --env-file prod.env -v app-storage:/app/storage -p 8000:8000 --stop-timeout 30 saas-starter
+docker run -d --name worker --env-file prod.env -v app-storage:/app/storage --stop-timeout 30 saas-starter queue:work
+docker run -d --name scheduler --env-file prod.env -v app-storage:/app/storage saas-starter schedule:work
+```
+
+The image is configured with environment variables only (there is no `.env`
+inside); it listens on `0.0.0.0:8000` and logs to stdout. `/app/storage` is
+its only writable path: keep it on a volume, or use `FILESYSTEM_DISK=s3` and a
+server database. CI builds the image on every push (the "Container image"
+job) and starts it once.
+
+## Production environment
+
+```ini
+APP_ENV=production
+APP_DEBUG=false
+APP_URL=https://your-domain.example   # links in mails are built from it; passkeys are bound to its domain
+APP_KEY=base64:…                      # keep it stable and backed up: 2FA secrets, KYC files and stored secrets depend on it
+DATABASE_URL=postgres://app:secret@db.internal/app
+MAIL_MAILER=smtp                      # SMTP itself is set in Admin › Settings › System › Mail
+QUEUE_CONNECTION=database
+HTTP_TRUSTED_PROXIES=10.0.0.0/8       # behind a load balancer: the client IP comes from X-Forwarded-For
+```
+
+Generate a key with `./saas-starter key:generate --show`. SMTP, payment
+gateways, limits and features are set in the admin panel, not in the
+environment.
+
+With `APP_ENV=production` the server refuses to start (exit code 1, the
+reason on stderr) while `APP_DEBUG` is on, `APP_URL` is missing or points at
+localhost, or `MAIL_MAILER` is `dev`; a missing or malformed `APP_KEY` is
+refused in every environment. Plain http, a per-process cache and SQLite are
+logged as warnings.
+
+More than one instance needs a shared cache and session store
+(`CACHE_STORE=database` and `SESSION_DRIVER=database`, the defaults, or
+`redis`), so rate limits, cached settings and sign-ins follow a visitor
+across instances. Backups, restores and archive deletions take a lock and
+never overlap.
+
+## Stopping and probes
+
+- `GET /up` is liveness: `200` while the process serves.
+- `GET /ready` is readiness: `503` while the database does not answer, and
+  from the moment a shutdown signal arrives.
+
+On SIGTERM the server keeps serving for `SHUTDOWN_DRAIN_SECONDS` (default
+`0`) while `/ready` fails, so the load balancer stops routing to the
+instance; it then stops accepting connections and lets requests in flight
+finish for up to `SERVER_SHUTDOWN_TIMEOUT` seconds (default `20`). Give the
+process manager a kill timeout above the sum of both: `docker run
+--stop-timeout 30`, systemd `TimeoutStopSec=30`, or Kubernetes
+`terminationGracePeriodSeconds: 30`. The image has no shell or `sleep`
+for a Kubernetes `preStop` hook: set `SHUTDOWN_DRAIN_SECONDS=5` instead
+(or use the balancer's deregistration delay), which gives endpoints time to
+drop the pod before it stops accepting connections.
+
+Point the load balancer at `/ready` and restarts at `/up`.
+
+## Logs
+
+`LOG_CHANNEL` picks the channels (`stderr`, `stdout`, `daily` in
+`storage/logs`, comma separated) and `LOG_FORMAT=json` suits a log collector.
+`LOG_LEVEL` is `info` unless set; add one line per request with
+`LOG_LEVEL=info,laravel::request=debug`. Every response carries an
+`X-Request-Id`, and every log line of a request carries it too.
+
+## Timeouts
+
+- `HTTP_REQUEST_TIMEOUT` (10 s) caps one request's handler; keep it above
+  the payment gateway's 8 s.
+- `DB_STATEMENT_TIMEOUT` (0, off) caps one SQL statement in the web server:
+  PostgreSQL `statement_timeout`, MySQL `max_execution_time` (`SELECT`
+  only), MariaDB `max_statement_time` (use a `mariadb://` URL). Commands,
+  the worker and the scheduler never get it, so backups read whole tables.
+- Slow clients (reading headers and bodies, idle keep-alive connections) are
+  best limited by the proxy in front; the server itself caps open
+  connections with `SERVER_MAX_CONNECTIONS` (8192).
+
+## Environment names
+
+Older deployments may use other names for some variables. These are still
+read when the current name is unset:
+
+| Current | Also read | Notes |
+| --- | --- | --- |
+| `DATABASE_URL` | `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, `DB_SSLMODE` | Built into a URL for the driver named by `DB_CONNECTION` (`postgres`, `mysql`, `mariadb`; with `sqlite`, `DB_DATABASE` is the file) |
+| `DB_MAX_CONNECTIONS` | `DB_MAX_OPEN_CONNS` | Pool size per instance |
+| `SERVER_HOST`, `SERVER_PORT` | `APP_HOST`, `APP_PORT` | |
+| `SESSION_SECURE_COOKIE` | `SESSION_SECURE` | Unset: secure when `APP_URL` is https |
+| `MAIL_MAILER` | `MAIL_DRIVER` | `dev` or `smtp` |
+| `AWS_SECRET_ACCESS_KEY` | `AWS_ACCESS_KEY_SECRET` | Uploads and backups |
+| `AWS_DEFAULT_REGION` | `AWS_REGION` | Uploads and backups |
+| `AWS_USE_PATH_STYLE_ENDPOINT` | `AWS_USE_PATH_STYLE` | Uploads and backups |
+
+Some older variables have no counterpart:
+
+| Variable | Instead |
+| --- | --- |
+| `DB_MAX_IDLE_CONNS` | Idle connections close after 10 minutes |
+| `QUEUE_CONCURRENCY` | `queue:work --concurrency=N` |
+| `RUN_QUEUE_WORKER`, `RUN_SCHEDULER` | The worker and the scheduler are separate processes: run them where wanted |
+| `HTTP_READ_TIMEOUT`, `HTTP_IDLE_TIMEOUT`, `HTTP_WRITE_TIMEOUT` | The proxy's timeouts; `HTTP_REQUEST_TIMEOUT` for handlers |
+| `LOG_STDOUT` | `LOG_CHANNEL=stdout` (or `stderr,daily`, …) |
+| `LOG_REQUESTS` | `LOG_LEVEL=info,laravel::request=debug` |
+| `JWT_SECRET`, `GRPC_HOST`, `GRPC_PORT` | Unused |
+
+---
+
+[← Back to README](../README.md)

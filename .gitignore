@@ -1,6 +1,9 @@
 # Rust
 /target
 
+# Release archives (release.sh)
+/dist
+
 # Node (the dev runner: concurrently + nodemon)
 /node_modules
 

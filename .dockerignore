@@ -1,0 +1,17 @@
+.git
+.github
+.claude
+.agents
+.idea
+.vscode
+.DS_Store
+.env
+.env.*
+!.env.example
+.cargo/config.local.toml
+target
+dist
+node_modules
+storage
+docs
+tests/*/storage

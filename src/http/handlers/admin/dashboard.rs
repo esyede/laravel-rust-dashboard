@@ -90,7 +90,7 @@ pub async fn show(Authenticated(admin): Authenticated<Admin>) -> laravel::Result
             signup_open => settings.bool("auth.signup_enabled"),
             log_size => log_files::total_size(),
             log_viewer => settings.feature("log_viewer"),
-            version => env!("CARGO_PKG_VERSION"),
+            version => env!("APP_VERSION"),
             login_refused => login_guard::refused_today(&settings).await,
             kyc_waiting => if settings.feature("kyc") { kyc::pending_count().await } else { 0 },
         },

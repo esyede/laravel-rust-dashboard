@@ -14,15 +14,15 @@ static CATALOG: OnceLock<HashMap<String, HashMap<String, String>>> = OnceLock::n
 
 fn catalog() -> &'static HashMap<String, HashMap<String, String>> {
     CATALOG.get_or_init(|| {
-        let base = std::env::var("APP_BASE_PATH").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
+        let base = super::view::base_path();
         LOCALES
             .iter()
-            .map(|locale| (locale.to_string(), load_locale(&format!("{base}/lang/{locale}"))))
+            .map(|locale| (locale.to_string(), load_locale(&base.join("lang").join(locale))))
             .collect()
     })
 }
 
-fn load_locale(dir: &str) -> HashMap<String, String> {
+fn load_locale(dir: &std::path::Path) -> HashMap<String, String> {
     let mut out = HashMap::new();
     let Ok(entries) = std::fs::read_dir(dir) else {
         return out;

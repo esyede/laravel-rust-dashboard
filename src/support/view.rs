@@ -1,8 +1,10 @@
 //! Template helpers registered on MiniJinja: `t`, `tc`, `asset`.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 
+use laravel::context::Context;
 use laravel::view::minijinja::value::{Kwargs, Value};
 use laravel::view::minijinja::{Environment, Error, State};
 use sha2::{Digest, Sha256};
@@ -58,18 +60,33 @@ pub fn file_size(bytes: u64) -> String {
     }
 }
 
-/// `/ui/app.css?v=<content hash>` so a changed file gets a new URL.
+/// The app's root, holding `public/`, `lang/` and `resources/`: the
+/// framework's base path (`APP_BASE_PATH`, by default the directory the
+/// binary starts from).
+pub fn base_path() -> PathBuf {
+    if Context::current().is_some() {
+        return laravel::config().app.base_path.clone();
+    }
+    std::env::var_os("APP_BASE_PATH").map_or_else(|| PathBuf::from("."), PathBuf::from)
+}
+
+/// `/ui/app.css?v=<content hash>` so a changed file gets a new URL. Hashes
+/// are kept for the life of the process, except in local, where an edit
+/// to `public/ui` must show on the next page load.
 pub fn asset_url(path: &str) -> String {
     static VERSIONS: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
     let versions = VERSIONS.get_or_init(Default::default);
-    if let Some(v) = versions.lock().unwrap().get(path) {
+    let local = Context::current().is_some() && laravel::config().app.env.is_local();
+    if !local && let Some(v) = versions.lock().unwrap().get(path) {
         return format!("{path}?v={v}");
     }
-    let base = std::env::var("APP_BASE_PATH").unwrap_or_else(|_| env!("CARGO_MANIFEST_DIR").to_string());
-    let Ok(bytes) = std::fs::read(format!("{base}/public{path}")) else {
+    let file = base_path().join("public").join(path.trim_start_matches('/'));
+    let Ok(bytes) = std::fs::read(file) else {
         return path.to_string();
     };
     let version = hex::encode(Sha256::digest(&bytes))[..12].to_string();
-    versions.lock().unwrap().insert(path.to_string(), version.clone());
+    if !local {
+        versions.lock().unwrap().insert(path.to_string(), version.clone());
+    }
     format!("{path}?v={version}")
 }

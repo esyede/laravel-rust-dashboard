@@ -26,11 +26,13 @@ laravel app:rotate-key                                 # after changing APP_KEY
   `storage/logs`); `LOG_FORMAT=json` for a log collector. One line per
   request (method, path, status, duration, request id) shows in local;
   elsewhere add it with `LOG_LEVEL=info,laravel::request=debug`.
-- Stopping: on SIGTERM the server stops taking new connections at once and
-  lets running requests finish for up to `SERVER_SHUTDOWN_TIMEOUT` (20 s).
-  Behind a load balancer, give it time to stop routing to the instance
-  first: a pre-stop delay (Kubernetes `preStop: sleep 5`) or the balancer's
-  deregistration delay.
+- Stopping: on SIGTERM the server keeps serving for `SHUTDOWN_DRAIN_SECONDS`
+  (0) while `/ready` answers 503, then stops taking new connections and lets
+  running requests finish for up to `SERVER_SHUTDOWN_TIMEOUT` (20 s). Give
+  the process manager a longer kill timeout than both together.
+- Building, shipping (`public/`, `lang/` and `resources/views` beside the
+  binary), the container image and older environment names:
+  [Deployment](deployment.md). Backups: [Backups and Restore](backups.md).
 
 ---
 
