@@ -7,7 +7,7 @@ use crate::services::settings::Settings;
 /// Never blocked, so admins can still work and turn maintenance off.
 const EXEMPT_PREFIXES: &[&str] = &[
     "/admin",
-    "/api/",
+    "/api/v1",
     "/impersonation/exit",
     "/locale/",
     "/ui/",
@@ -19,10 +19,9 @@ const EXEMPT_PREFIXES: &[&str] = &[
 #[middleware]
 pub async fn maintenance_mode(request: Request, next: Next) -> laravel::Result<Response> {
     let path = request.path();
-    let exempt = path == "/up"
-        || path == "/ready"
+    let exempt = matches!(path, "/up" | "/ready" | "/dev/reload")
         || EXEMPT_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
-        || (path.starts_with("/login/2fa") && admin_second_factor(&request));
+        || (path == "/login/2fa" && admin_second_factor(&request));
     if !exempt && Settings::load().await?.bool("app.maintenance") {
         laravel::abort!(503);
     }

@@ -284,3 +284,62 @@ async fn a_trusted_proxy_names_the_client_in_its_header(app: Application) -> lar
     }
     Ok(())
 }
+
+#[laravel::test]
+async fn probes_and_cookieless_legal_reads_start_no_session(app: Application) {
+    let cookie = laravel::config().session.cookie.clone();
+    app.get("/ready").await.assert_ok().assert_cookie_missing(&cookie);
+    app.get("/terms")
+        .await
+        .assert_ok()
+        .assert_see("Terms of Service")
+        .assert_cookie_missing(&cookie);
+    app.get("/login").await.assert_cookie_present(&cookie);
+}
+
+#[laravel::test]
+async fn invalid_utf8_in_input_is_refused(app: Application) {
+    app.get("/login?q=%FF").await.assert_status(400);
+    app.post("/login/magic-link")
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .body("email=a%FF%40example.com")
+        .await
+        .assert_status(400);
+    // The replacement character itself is ordinary text.
+    app.get("/login?q=%EF%BF%BD").await.assert_ok();
+}
+
+fn app_trusting_any_proxy() -> Application {
+    app::testing::configure()
+        .with_env("HTTP_PROXY_HEADER", "CF-Connecting-IP")
+        .with_env("HTTP_TRUSTED_PROXIES", "*")
+        .create()
+}
+
+#[laravel::test(app = app_trusting_any_proxy)]
+async fn a_wildcard_trusts_no_proxy(app: Application) -> laravel::Result<()> {
+    use laravel::model::create;
+    create!(app::models::User {
+        name: "Taylor",
+        email: "wild@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    let link = app::services::auth::request_magic_link("wild@example.com").await?;
+    app.post(format!("/login/magic/{link}"))
+        .with_ip([198, 51, 100, 7])
+        .header("CF-Connecting-IP", "203.0.113.9")
+        .await;
+    app.assert_database_has("activity_logs", json!({ "action": "auth.login", "ip": "198.51.100.7" }))
+        .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_api_answers_no_cross_origin_request(app: Application) {
+    app.get("/api/v1/team")
+        .header("Origin", "https://elsewhere.example")
+        .await
+        .assert_header_missing("access-control-allow-origin");
+}

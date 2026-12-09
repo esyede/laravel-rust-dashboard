@@ -76,7 +76,8 @@ APP_KEY=base64:…                      # keep it stable and backed up: 2FA secr
 DATABASE_URL=postgres://app:secret@db.internal/app
 MAIL_MAILER=smtp                      # SMTP itself is set in Admin › Settings › System › Mail
 QUEUE_CONNECTION=database
-HTTP_TRUSTED_PROXIES=10.0.0.0/8       # behind a load balancer: the client IP comes from X-Forwarded-For
+HTTP_TRUSTED_PROXIES=10.0.0.0/8       # behind a load balancer: its addresses or networks
+HTTP_PROXY_HEADER=X-Forwarded-For     # and the header it names the client in
 ```
 
 Generate a key with `./saas-starter key:generate --show`. SMTP, payment
@@ -101,16 +102,23 @@ never overlap.
 - `GET /ready` is readiness: `503` while the database does not answer, and
   from the moment a shutdown signal arrives.
 
-On SIGTERM the server keeps serving for `SHUTDOWN_DRAIN_SECONDS` (default
-`0`) while `/ready` fails, so the load balancer stops routing to the
-instance; it then stops accepting connections and lets requests in flight
-finish for up to `SERVER_SHUTDOWN_TIMEOUT` seconds (default `20`). Give the
-process manager a kill timeout above the sum of both: `docker run
---stop-timeout 30`, systemd `TimeoutStopSec=30`, or Kubernetes
-`terminationGracePeriodSeconds: 30`. The image has no shell or `sleep`
-for a Kubernetes `preStop` hook: set `SHUTDOWN_DRAIN_SECONDS=5` instead
-(or use the balancer's deregistration delay), which gives endpoints time to
-drop the pod before it stops accepting connections.
+On SIGTERM the server stops accepting connections at once, answers `/ready`
+with `503` on connections that stay open, and lets requests in flight finish
+for up to `SERVER_SHUTDOWN_TIMEOUT` seconds (default `20`). So take the
+instance out of the load balancer before the signal: a deregistration delay
+on the balancer, or in Kubernetes a `preStop` hook with the built-in sleep
+action (no shell needed in the image):
+
+```yaml
+lifecycle:
+  preStop:
+    sleep:
+      seconds: 5
+```
+
+Give the process manager a kill timeout above the drain plus the shutdown
+timeout: `docker run --stop-timeout 30`, systemd `TimeoutStopSec=30`, or
+Kubernetes `terminationGracePeriodSeconds: 30`.
 
 Point the load balancer at `/ready` and restarts at `/up`.
 

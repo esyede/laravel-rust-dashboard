@@ -5,7 +5,9 @@ use laravel::time::ToSpan;
 #[config::section]
 fn cors() -> Cors {
     Cors {
-        paths: vec!["api/*".to_owned()],
+        // The API is for servers holding a token, not for browsers on
+        // other sites, so no path answers cross-origin requests.
+        paths: Vec::new(),
         methods: Allowed::Any,
         origins: Allowed::Any,
         origin_patterns: Vec::new(),

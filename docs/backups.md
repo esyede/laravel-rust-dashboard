@@ -46,7 +46,7 @@ AWS_SECRET_ACCESS_KEY=
 AWS_DEFAULT_REGION=us-east-1
 AWS_BUCKET=
 AWS_ENDPOINT=                       # R2: https://<account-id>.r2.cloudflarestorage.com, MinIO: http://minio:9000
-AWS_USE_PATH_STYLE_ENDPOINT=false   # true for MinIO
+AWS_USE_PATH_STYLE_ENDPOINT=true    # path-style URLs (MinIO needs them)
 ```
 
 A bucket of its own keeps the backups apart from the uploads. Keep it

@@ -1,12 +1,12 @@
 //! The admin panel's own guard: the admin lives under the session key
 //! `admin_id`, beside (never instead of) a signed-in member.
 
-use laravel::auth::RequestGuard;
+use laravel::auth::{Auth, RequestGuard};
 use laravel::container::singleton;
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
-use crate::models::Admin;
+use crate::models::{Admin, User};
 use crate::services::admin_auth::SESSION_KEY;
 
 /// The admin `authenticate_admin` found, so the guard need not look again.
@@ -65,13 +65,17 @@ pub async fn require_admin(mut request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
-/// The admin login pages are for guests of the panel only.
+/// Both login pages are for guests only: a signed-in member goes to the
+/// member dashboard, a signed-in admin to the panel, whichever page it is.
 #[middleware]
-pub async fn redirect_if_admin(request: Request, next: Next) -> Response {
-    if current_admin(&request).await.is_some() {
-        return Redirect::to("/admin/dashboard").into_response();
+pub async fn redirect_if_signed_in(members: Auth<User>, request: Request, next: Next) -> laravel::Result<Response> {
+    if members.user().await?.is_some() {
+        return Ok(Redirect::to("/dashboard").into_response());
     }
-    next.run(request).await
+    if current_admin(&request).await.is_some() {
+        return Ok(Redirect::to("/admin/dashboard").into_response());
+    }
+    Ok(next.run(request).await)
 }
 
 /// Paths an admin without 2FA can still reach while it is mandatory.

@@ -28,24 +28,46 @@ pub async fn client_ip(mut request: Request, next: Next) -> Response {
     next.run(request).await
 }
 
-/// Whether `ip` is one of the comma-separated addresses or networks (`*` is
-/// any proxy).
-pub fn trusted(list: &str, ip: IpAddr) -> bool {
+/// The valid addresses and networks of a comma-separated list; anything
+/// else (a typo, a `*`) is skipped, so it never trusts every caller.
+pub fn trusted_proxies(list: &str) -> Vec<String> {
     list.split(',')
         .map(str::trim)
-        .filter(|entry| !entry.is_empty())
-        .any(|entry| {
-            entry == "*"
-                || entry
-                    .parse::<IpAddr>()
-                    .is_ok_and(|address| address.to_canonical() == ip)
-                || entry.parse::<ipnet::IpNet>().is_ok_and(|network| network.contains(&ip))
-        })
+        .filter(|entry| entry.parse::<IpAddr>().is_ok() || entry.parse::<ipnet::IpNet>().is_ok())
+        .map(str::to_string)
+        .collect()
+}
+
+/// Whether `ip` is one of the list's addresses or networks.
+pub fn trusted(list: &str, ip: IpAddr) -> bool {
+    trusted_proxies(list).iter().any(|entry| {
+        entry
+            .parse::<IpAddr>()
+            .is_ok_and(|address| address.to_canonical() == ip)
+            || entry.parse::<ipnet::IpNet>().is_ok_and(|network| network.contains(&ip))
+    })
 }
 
 /// Whether the header is the list kind the framework already reads.
 pub fn is_forwarded_for(header: &str) -> bool {
-    header.trim().is_empty() || header.trim().eq_ignore_ascii_case("x-forwarded-for")
+    header.trim().eq_ignore_ascii_case("x-forwarded-for")
+}
+
+/// Notes once that requests come through a proxy while none is configured:
+/// every visitor then shares the proxy's address, and so its rate limits.
+#[middleware]
+pub async fn warn_unread_forwarded_for(request: Request, next: Next) -> Response {
+    static WARNED: std::sync::Once = std::sync::Once::new();
+    if request.header("x-forwarded-for").is_some() {
+        let peer = request.ip();
+        WARNED.call_once(|| {
+            tracing::warn!(
+                "client ip: requests carry X-Forwarded-For but HTTP_PROXY_HEADER/HTTP_TRUSTED_PROXIES are unset: \
+                 every visitor counts as the proxy's address ({peer}) for rate limits and the activity log"
+            );
+        });
+    }
+    next.run(request).await
 }
 
 #[cfg(test)]
@@ -53,11 +75,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn proxies_are_matched_by_address_network_or_any() {
+    fn proxies_are_matched_by_address_or_network_never_a_wildcard() {
         let ip: IpAddr = "10.1.2.3".parse().unwrap();
         assert!(trusted("10.0.0.0/8", ip));
         assert!(trusted("127.0.0.1, 10.1.2.3", ip));
-        assert!(trusted("*", ip));
+        assert!(!trusted("*", ip));
+        assert_eq!(trusted_proxies("*, 10.0.0.1, nope"), vec!["10.0.0.1".to_string()]);
         assert!(!trusted("192.168.0.0/16", ip));
         assert!(!trusted("", ip));
     }

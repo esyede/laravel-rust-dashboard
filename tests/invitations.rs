@@ -413,3 +413,30 @@ async fn a_plan_without_invitations_closes_the_invitation_routes(app: Applicatio
         .assert_forbidden();
     Ok(())
 }
+
+#[laravel::test]
+async fn an_invitee_answers_before_onboarding(app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let invitee = create!(User {
+        name: "",
+        email: "fresh@example.com",
+        locale: "en"
+    })
+    .await?;
+    invitations::invite(&owner, "owner", &team, "fresh@example.com", "editor")
+        .await?
+        .expect("invite");
+    let invitation = TeamInvitation::first_where(TeamInvitation::email.eq("fresh@example.com"))
+        .await?
+        .expect("row");
+    let path = format!("/invitations/received/{}", invitation.id);
+
+    app.get(&path).acting_as(&invitee).await.assert_ok();
+    app.post(format!("{path}/accept")).acting_as(&invitee).await;
+    app.assert_database_has(
+        "team_user",
+        json!({ "team_id": team.id, "user_id": invitee.id, "role": "editor" }),
+    )
+    .await;
+    Ok(())
+}

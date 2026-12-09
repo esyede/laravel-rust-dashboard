@@ -16,7 +16,9 @@
 
 Template and asset changes show on the next page load in local
 (`APP_ENV=local`, `APP_DEBUG=true`); translations are read once per process,
-and Rust changes restart `laravel dev`.
+and Rust changes restart `laravel dev`. Under `laravel dev` the server runs
+with `DEV_LIVE_RELOAD=true`, so open pages reload by themselves once it is
+back (an event stream on `/dev/reload`, only with `APP_ENV=local`).
 Asset URLs carry a content hash (`asset('/ui/app.css')` renders
 `/ui/app.css?v=…`), so browsers keep them for a year and still see every
 change.

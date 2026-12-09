@@ -37,6 +37,12 @@ pub async fn share_page(request: Request, next: Next) -> Response {
     laravel::view::share("locale_locked", settings.bool("app.lock_locale"));
     laravel::view::share("path", &path);
     laravel::view::share("features", &features);
+    // Pages read without a session (the legal pages) have no token.
+    laravel::view::share(
+        "csrf",
+        request.session().map(|session| session.token()).unwrap_or_default(),
+    );
+    laravel::view::share("live_reload", crate::http::handlers::live_reload::enabled());
 
     if in_panel && let Some(admin) = current_admin(&request).await {
         let display_name = if admin.name.is_empty() {

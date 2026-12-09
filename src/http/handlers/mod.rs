@@ -24,6 +24,7 @@ pub mod invoice_payments;
 pub mod invoices;
 pub mod kyc;
 pub mod legal;
+pub mod live_reload;
 pub mod locale;
 pub mod member_options;
 pub mod members;

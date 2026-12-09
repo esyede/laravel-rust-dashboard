@@ -6,9 +6,8 @@ use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 
 use crate::models::User;
-use crate::services::settings::Settings;
 use crate::services::two_factor::{self, Account};
-use crate::services::{activity, auth, login_guard, mail};
+use crate::services::{activity, auth, mail};
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -27,14 +26,6 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     let email = auth::normalize_email(&form.email);
-    // Every request mails the target address: the login link's limits.
-    let settings = Settings::load().await?;
-    if login_guard::throttle(&email, &request.ip().to_string(), &settings)
-        .await?
-        .is_err()
-    {
-        laravel::abort!(429);
-    }
     // Whoever controls the address controls the account (magic-link
     // sign-in), so a 2FA account confirms the move with a current code.
     if user.totp_confirmed_at.is_some() {

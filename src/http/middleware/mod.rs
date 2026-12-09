@@ -12,9 +12,11 @@ mod onboarding;
 mod page_context;
 mod proxy_header;
 mod redirects;
+mod session;
 mod throttles;
+mod turnstile;
 
-pub use admin::{AdminSession, current_admin, redirect_if_admin, require_admin, require_admin_two_factor};
+pub use admin::{AdminSession, current_admin, redirect_if_signed_in, require_admin, require_admin_two_factor};
 pub use api_token::{ApiCaller, api_error, authenticate_token, throttle_api};
 pub use assets::static_cache;
 pub use devices::check_device;
@@ -26,6 +28,11 @@ pub use input::valid_input;
 pub use maintenance::maintenance_mode;
 pub use onboarding::needs_onboarding;
 pub use page_context::{resolve_locale, session_locale, share_page};
-pub use proxy_header::{client_ip, is_forwarded_for};
+pub use proxy_header::{client_ip, is_forwarded_for, trusted_proxies, warn_unread_forwarded_for};
 pub use redirects::no_foreign_back;
-pub use throttles::{throttle_device_revoke, throttle_two_factor, throttle_two_factor_login};
+pub use session::{prevent_request_forgery, web_session};
+pub use throttles::{
+    throttle_admin_magic_link, throttle_device_revoke, throttle_magic_link, throttle_two_factor,
+    throttle_two_factor_login,
+};
+pub use turnstile::verify_turnstile;

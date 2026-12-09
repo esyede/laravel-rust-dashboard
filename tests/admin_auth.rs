@@ -232,3 +232,25 @@ async fn the_admin_login_has_its_own_limits(app: Application) -> laravel::Result
         .assert_status(429);
     Ok(())
 }
+
+#[laravel::test]
+async fn each_login_page_sends_whoever_is_signed_in_home(app: Application) -> laravel::Result<()> {
+    let member = create!(User {
+        name: "Member",
+        email: "home@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    let root = admin("home-root@example.com").await?;
+
+    app.get("/admin/login")
+        .acting_as(&member)
+        .await
+        .assert_redirect_to("/dashboard");
+    app.get("/login")
+        .with_session(json!({ "admin_id": root.id }))
+        .await
+        .assert_redirect_to("/admin/dashboard");
+    Ok(())
+}

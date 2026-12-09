@@ -9,7 +9,7 @@ use crate::http::handlers::two_factor_challenges;
 use crate::http::middleware::resolve_locale;
 use crate::models::{Admin, User};
 use crate::services::admin_auth::{self, IMPERSONATOR_KEY, SESSION_KEY};
-use crate::services::{activity, login_guard, mail};
+use crate::services::{activity, mail};
 use crate::support::lang;
 
 #[laravel::input]
@@ -35,8 +35,7 @@ pub async fn show(session: Session) -> View {
 
 /// Answers the same whether or not the address is an admin.
 pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> laravel::Result<Redirect> {
-    let (form, request) = input.into_parts();
-    login_guard::throttle_admin(&form.email, &request.ip().to_string()).await??;
+    let (form, _) = input.into_parts();
     if let Some((admin, raw)) = admin_auth::request_magic_link(&form.email).await? {
         let link = laravel::url::to(&format!("/admin/login/magic/{raw}"));
         let locale = if admin.locale.is_empty() { "en" } else { &admin.locale };

@@ -11,15 +11,18 @@ use crate::http::handlers::admin::{
 };
 use crate::http::handlers::two_factor_settings;
 use crate::http::middleware::{
-    AdminSession, feature, redirect_if_admin, require_admin, require_admin_two_factor, throttle_two_factor,
+    AdminSession, feature, redirect_if_signed_in, require_admin, require_admin_two_factor, throttle_admin_magic_link,
+    throttle_two_factor,
 };
 
 /// The platform panel. Its guard is the session's `admin_id`, independent
 /// of the member's.
 pub fn routes(route: &mut Router) {
-    route.middleware(redirect_if_admin).group(|route| {
+    route.middleware(redirect_if_signed_in).group(|route| {
         route.get("/admin/login", auth::show);
-        route.post("/admin/login/magic-link", auth::send);
+        route
+            .post("/admin/login/magic-link", auth::send)
+            .middleware(throttle_admin_magic_link);
     });
     route.get("/admin/login/magic/{token}", auth::confirm);
     route.post("/admin/login/magic/{token}", auth::consume);
@@ -124,11 +127,11 @@ pub fn routes(route: &mut Router) {
                     "/admin/settings/two-factor/passkeys",
                     two_factor_settings::admin_passkey_store,
                 );
-                route.post(
-                    "/admin/settings/two-factor/passkeys/{id}/delete",
-                    two_factor_settings::admin_passkey_destroy,
-                );
             });
+            route.post(
+                "/admin/settings/two-factor/passkeys/{id}/delete",
+                two_factor_settings::admin_passkey_destroy,
+            );
             route.get("/admin/features", features::index);
             route.patch("/admin/features/{feature}", features::update);
             route.post("/admin/features/backup/test/{disk}", backup_disk_tests::store);

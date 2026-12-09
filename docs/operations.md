@@ -10,10 +10,12 @@ laravel app:rotate-key                                 # after changing APP_KEY
 
 - `APP_KEY` encrypts 2FA secrets, KYC files and stored secrets, and is not in
   backups: keep it apart, and restore with the same key.
-- Behind a load balancer, list it in `HTTP_TRUSTED_PROXIES`; the client IP
-  then comes from `X-Forwarded-For`, or from the single-value header named
-  in `HTTP_PROXY_HEADER` (`X-Real-IP`, `CF-Connecting-IP`), read only on
-  connections from those proxies. More than one
+- Behind a load balancer, list its addresses or networks in
+  `HTTP_TRUSTED_PROXIES` and name its header in `HTTP_PROXY_HEADER`
+  (`X-Forwarded-For`, or a single-value one such as `X-Real-IP` or
+  `CF-Connecting-IP`), read only on connections from those proxies. Without
+  both, the socket address is the client (and a warning is logged once when
+  requests carry `X-Forwarded-For`). `*` is not accepted. More than one
   instance needs a shared cache (`CACHE_STORE=redis` or `database`).
 - Probes: `GET /up` (liveness) and `GET /ready` (the database answers).
 - `serve` checks its configuration first. It refuses to start, with exit
@@ -26,10 +28,12 @@ laravel app:rotate-key                                 # after changing APP_KEY
   `storage/logs`); `LOG_FORMAT=json` for a log collector. One line per
   request (method, path, status, duration, request id) shows in local;
   elsewhere add it with `LOG_LEVEL=info,laravel::request=debug`.
-- Stopping: on SIGTERM the server keeps serving for `SHUTDOWN_DRAIN_SECONDS`
-  (0) while `/ready` answers 503, then stops taking new connections and lets
-  running requests finish for up to `SERVER_SHUTDOWN_TIMEOUT` (20 s). Give
-  the process manager a longer kill timeout than both together.
+- Stopping: on SIGTERM the server stops taking new connections at once,
+  answers `/ready` with 503 on connections still open, and lets running
+  requests finish for up to `SERVER_SHUTDOWN_TIMEOUT` (20 s). Take the
+  instance out of the load balancer first (a deregistration delay, or a
+  Kubernetes `preStop` sleep), and give the process manager a longer kill
+  timeout.
 - Building, shipping (`public/`, `lang/` and `resources/views` beside the
   binary), the container image and older environment names:
   [Deployment](deployment.md). Backups: [Backups and Restore](backups.md).

@@ -28,16 +28,16 @@ pub struct Site {
     #[env("SETTINGS_CACHE_TTL", default = 30)]
     pub settings_cache_ttl: u64,
 
-    /// Load balancers whose `X-Forwarded-For` names the client: comma
-    /// separated IPs or networks, `*` for whichever proxy calls. Empty
-    /// trusts none, so the socket address is the client.
+    /// Load balancers whose header names the client: comma separated IPs
+    /// or networks (anything else is skipped). Empty trusts none, so the
+    /// socket address is the client.
     #[env("HTTP_TRUSTED_PROXIES", default = "")]
     pub trusted_proxies: String,
 
-    /// The header a trusted proxy names the client in. Empty or
-    /// `X-Forwarded-For`: the list header, read right to left. A
-    /// single-value header (`X-Real-IP`, `CF-Connecting-IP`) must hold one
-    /// valid address.
+    /// The header a trusted proxy names the client in. Empty reads none,
+    /// so the socket address is the client. `X-Forwarded-For` is read
+    /// right to left; a single-value header (`X-Real-IP`,
+    /// `CF-Connecting-IP`) must hold one valid address.
     #[env("HTTP_PROXY_HEADER", default = "")]
     pub proxy_header: String,
 

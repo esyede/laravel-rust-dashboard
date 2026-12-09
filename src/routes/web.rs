@@ -1,38 +1,40 @@
-use laravel::auth::{Authenticate, RedirectIfAuthenticated};
-use laravel::http::middleware::PreventRequestForgery;
+use laravel::auth::Authenticate;
 use laravel::prelude::*;
 
 use crate::http::middleware::{
-    check_device, feature, needs_onboarding, not_impersonating, throttle_device_revoke, throttle_two_factor,
-    throttle_two_factor_login,
+    check_device, feature, needs_onboarding, not_impersonating, prevent_request_forgery, redirect_if_signed_in,
+    throttle_device_revoke, throttle_magic_link, throttle_two_factor, throttle_two_factor_login, verify_turnstile,
 };
 
 use crate::http::handlers::{
     api_tokens, auth, billing, billing_checkouts, billing_renewals, billing_trials, content_images, dashboard,
     data_exports, device_revocations, device_sign_outs, devices, email_changes, impersonations, invitation_acceptances,
     invitation_declines, invitation_links, invitation_resends, invitations, invoice_cancellations, invoice_payments,
-    invoices, kyc, legal, locale, member_options, members, news, notification_bulk_reads, notification_reads,
-    notifications, onboarding, passkey_challenges, profile, readiness, received_invitations, team_activities, teams,
-    two_factor_challenges, two_factor_settings,
+    invoices, kyc, legal, live_reload, locale, member_options, members, news, notification_bulk_reads,
+    notification_reads, notifications, onboarding, passkey_challenges, profile, readiness, received_invitations,
+    team_activities, teams, two_factor_challenges, two_factor_settings,
 };
 
 pub fn routes(route: &mut Router) {
     route.redirect("/", "/dashboard");
     route.get("/ready", readiness::show);
+    route.get("/dev/reload", live_reload::show);
     route.get("/locale/{locale}", locale::update);
     route.get("/terms", legal::terms);
     route.get("/privacy", legal::privacy);
 
-    route.middleware(RedirectIfAuthenticated).group(|route| {
+    route.middleware(redirect_if_signed_in).group(|route| {
         route.get("/login", auth::show);
-        route.post("/login/magic-link", auth::send);
+        route
+            .post("/login/magic-link", auth::send)
+            .middleware((verify_turnstile, throttle_magic_link));
     });
     route.get("/login/magic/{token}", auth::confirm);
     route.post("/login/magic/{token}", auth::consume);
     route.get("/login/2fa", two_factor_challenges::show);
+    route.post("/login/2fa/passkey/options", passkey_challenges::options);
     route.middleware(throttle_two_factor_login).group(|route| {
         route.post("/login/2fa", two_factor_challenges::store);
-        route.post("/login/2fa/passkey/options", passkey_challenges::options);
         route.post("/login/2fa/passkey", passkey_challenges::store);
     });
     route
@@ -49,6 +51,22 @@ pub fn routes(route: &mut Router) {
         route.get("/invitations/{token}", invitation_links::show);
         route.post("/invitations/{token}/decline", invitation_declines::store);
     });
+    // An invitee answers before onboarding: joining a team is what decides
+    // whether onboarding creates one.
+    route
+        .middleware((Authenticate, check_device, feature("invitations")))
+        .group(|route| {
+            route.post("/invitations/{token}/accept", invitation_acceptances::store);
+            route.get("/invitations/received/{invitation}", received_invitations::show);
+            route.post(
+                "/invitations/received/{invitation}/accept",
+                received_invitations::accept,
+            );
+            route.post(
+                "/invitations/received/{invitation}/decline",
+                received_invitations::decline,
+            );
+        });
 
     route
         .middleware((Authenticate, check_device, needs_onboarding))
@@ -82,24 +100,16 @@ pub fn routes(route: &mut Router) {
                     "/teams/{team}/invitations/{invitation}/resend",
                     invitation_resends::store,
                 );
-                route.post("/invitations/{token}/accept", invitation_acceptances::store);
-                route.get("/invitations/received/{invitation}", received_invitations::show);
-                route.post(
-                    "/invitations/received/{invitation}/accept",
-                    received_invitations::accept,
-                );
-                route.post(
-                    "/invitations/received/{invitation}/decline",
-                    received_invitations::decline,
-                );
             });
             route.get("/settings/profile", profile::edit);
             route.patch("/settings/profile", profile::update);
             route.post("/settings/email", email_changes::store).middleware((
                 feature("email_change"),
-                not_impersonating("/settings/profile", "auth.email_change.impersonating"),
-                // The 2FA code it may ask for is capped per session too.
+                // Every request mails the target address: the login link's
+                // limits. The 2FA code it may ask for is capped per session too.
+                throttle_magic_link,
                 throttle_two_factor,
+                not_impersonating("/settings/profile", "auth.email_change.impersonating"),
             ));
             route
                 .delete("/settings/profile", profile::destroy)
@@ -157,11 +167,16 @@ pub fn routes(route: &mut Router) {
                         "/settings/two-factor/passkeys",
                         two_factor_settings::member_passkey_store,
                     );
-                    route.post(
-                        "/settings/two-factor/passkeys/{id}/delete",
-                        two_factor_settings::member_passkey_destroy,
-                    );
                 });
+            route
+                .post(
+                    "/settings/two-factor/passkeys/{id}/delete",
+                    two_factor_settings::member_passkey_destroy,
+                )
+                .middleware(not_impersonating(
+                    "/settings/two-factor",
+                    "settings.two_factor.impersonating",
+                ));
             route.middleware(feature("notifications")).group(|route| {
                 route.get("/notifications", notifications::index);
                 route.post("/notifications/read-all", notification_bulk_reads::store);
@@ -173,5 +188,5 @@ pub fn routes(route: &mut Router) {
 
     route
         .fallback(async || laravel::abort(404))
-        .without_middleware::<PreventRequestForgery>();
+        .without_middleware::<prevent_request_forgery>();
 }

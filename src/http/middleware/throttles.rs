@@ -5,8 +5,12 @@ use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 
+use serde_json::Value;
+
 use crate::http::handlers::two_factor_challenges;
-use crate::services::auth::hash_token;
+use crate::services::auth::{hash_token, normalize_email};
+use crate::services::login_guard;
+use crate::services::settings::Settings;
 
 async fn spend(buckets: &[(String, Limit)]) -> laravel::Result<()> {
     for (key, limit) in buckets {
@@ -17,6 +21,36 @@ async fn spend(buckets: &[(String, Limit)]) -> laravel::Result<()> {
 
 fn ten_minutes(max: u32) -> Limit {
     Limit::per(max, 10.minutes())
+}
+
+/// The posted `email`, as the account lookup reads it, so " A@b.com" and
+/// "a@b.com" share one bucket. Read before validation: a post that fails it
+/// spends the buckets too.
+async fn posted_email(request: &mut Request) -> laravel::Result<String> {
+    request.load_input().await?;
+    let input = request.parse::<Value>().unwrap_or_default();
+    Ok(normalize_email(
+        input.get("email").and_then(Value::as_str).unwrap_or_default(),
+    ))
+}
+
+/// Anything that mails a sign-in or confirmation link: the member login
+/// and the email change. The sizes come from the login-protection settings.
+#[middleware]
+pub async fn throttle_magic_link(mut request: Request, next: Next) -> laravel::Result<Response> {
+    let email = posted_email(&mut request).await?;
+    let settings = Settings::load().await?;
+    login_guard::throttle(&email, &request.ip().to_string(), &settings).await??;
+    Ok(next.run(request).await)
+}
+
+/// The admin login has buckets of its own, so traffic on the open member
+/// login never blocks an admin.
+#[middleware]
+pub async fn throttle_admin_magic_link(mut request: Request, next: Next) -> laravel::Result<Response> {
+    let email = posted_email(&mut request).await?;
+    login_guard::throttle_admin(&email, &request.ip().to_string()).await??;
+    Ok(next.run(request).await)
 }
 
 /// 2FA enable/disable/recovery codes: codes are six digits, so guesses are

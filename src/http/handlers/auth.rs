@@ -23,8 +23,6 @@ pub struct MagicLinkRequest {
     email: String,
     /// The honeypot: a blank field arrives as null, so it is optional.
     contact_fax: Option<String>,
-    #[serde(default, rename = "cf-turnstile-response")]
-    turnstile: Option<String>,
 }
 
 #[laravel::auth::page(login)]
@@ -60,11 +58,6 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
         Redirect::to("/login").into_response()
     };
 
-    // Before the rate limit, so a failed challenge never uses up the
-    // buckets of the address it names.
-    if let Err(key) = turnstile::verify(&settings, form.turnstile.as_deref(), &request.ip().to_string()).await {
-        return Ok(refuse(key));
-    }
     if form.contact_fax.as_deref().is_some_and(|value| !value.is_empty()) {
         tracing::info!(ip = %request.ip(), "login: honeypot filled, no mail sent");
         return Ok(sent());
@@ -72,7 +65,6 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
     if login_guard::posted_too_fast(&session, &settings) {
         return Ok(refuse("auth.login.too_fast"));
     }
-    login_guard::throttle(&form.email, &request.ip().to_string(), &settings).await??;
     if !email_domain::accepts_mail(&form.email, &settings).await {
         let mut errors = InvalidInput::new();
         errors.add("email", "auth.login.domain_rejected");

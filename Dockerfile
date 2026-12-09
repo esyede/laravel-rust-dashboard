@@ -40,7 +40,7 @@ VOLUME ["/app/storage"]
 # there is no .env in the image. The same image runs the queue worker
 # (`queue:work`) and the scheduler (`schedule:run`, or `schedule:work`).
 # The server waits up to SERVER_SHUTDOWN_TIMEOUT (20s) for requests in
-# flight after SIGTERM: give the container longer than that plus
-# SHUTDOWN_DRAIN_SECONDS to stop (docker run --stop-timeout 30).
+# flight after SIGTERM: give the container longer than that to stop
+# (docker run --stop-timeout 30).
 # Probes: GET /up (alive) and /ready (take traffic).
 ENTRYPOINT ["/app/saas-starter"]

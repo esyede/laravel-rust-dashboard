@@ -166,3 +166,19 @@ async fn login_mail_waits_in_the_jobs_table_for_a_worker(app: Application) -> la
     assert_eq!(waiting, 1, "the mail is queued, not sent inline");
     Ok(())
 }
+
+#[laravel::test]
+async fn posts_refused_before_any_mail_still_spend_the_address_buckets(app: Application) {
+    let _mail = mail::fake();
+    for _ in 0..5 {
+        app.post("/login/magic-link")
+            .form([("email", " Trap@Example.com"), ("contact_fax", "spam")])
+            .await
+            .assert_redirect_to("/login");
+    }
+
+    app.post("/login/magic-link")
+        .form([("email", "trap@example.com")])
+        .await
+        .assert_status(429);
+}
