@@ -269,3 +269,20 @@ async fn settings_are_read_through_the_cache_until_they_change(_app: Application
     assert_eq!(Settings::load().await?.string("app.name"), "Acme");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_cleared_setting_stays_empty_without_an_environment_value(app: Application) -> laravel::Result<()> {
+    assert_eq!(Settings::load().await?.string("mail.host"), "127.0.0.1");
+    app::services::settings::update(&[
+        ("mail.host".into(), "".into()),
+        ("tripay.mode".into(), "production".into()),
+    ])
+    .await?
+    .ok();
+    let settings = Settings::load().await?;
+    assert_eq!(settings.string("mail.host"), "");
+    assert!(!settings.stored("mail.host"));
+    app.assert_database_has("settings", json!({ "key": "tripay.mode", "group": "gateway:tripay" }))
+        .await;
+    Ok(())
+}

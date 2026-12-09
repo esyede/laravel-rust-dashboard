@@ -120,14 +120,14 @@ pub const RETENTION: &[Field] = &[
 pub const TRIPAY: &[Field] = &[
     field(
         "tripay.mode",
-        "billing",
+        "gateway:tripay",
         Kind::Select(&["sandbox", "production"]),
         "sandbox",
     )
     .env("TRIPAY_MODE"),
-    field("tripay.merchant_code", "billing", Kind::Text, "").env("TRIPAY_MERCHANT_CODE"),
-    field("tripay.api_key", "billing", Kind::Secret, "").env("TRIPAY_API_KEY"),
-    field("tripay.private_key", "billing", Kind::Secret, "").env("TRIPAY_PRIVATE_KEY"),
+    field("tripay.merchant_code", "gateway:tripay", Kind::Text, "").env("TRIPAY_MERCHANT_CODE"),
+    field("tripay.api_key", "gateway:tripay", Kind::Secret, "").env("TRIPAY_API_KEY"),
+    field("tripay.private_key", "gateway:tripay", Kind::Secret, "").env("TRIPAY_PRIVATE_KEY"),
 ];
 
 /// An optional module an admin can switch off.
@@ -254,11 +254,11 @@ pub const FEATURES: &[Feature] = &[
             .env("BACKUP_DISK"),
             int("backup.keep", "backup", "7", 1, 365),
             field("backup.s3_key", "backup", Kind::Text, "").env("AWS_ACCESS_KEY_ID"),
-            field("backup.s3_secret", "backup", Kind::Secret, "").env("AWS_ACCESS_KEY_SECRET"),
-            field("backup.s3_region", "backup", Kind::Text, "").env("AWS_REGION"),
+            field("backup.s3_secret", "backup", Kind::Secret, "").env("AWS_SECRET_ACCESS_KEY"),
+            field("backup.s3_region", "backup", Kind::Text, "").env("AWS_DEFAULT_REGION"),
             field("backup.s3_bucket", "backup", Kind::Text, "").env("AWS_BUCKET"),
             field("backup.s3_endpoint", "backup", Kind::Text, "").env("AWS_ENDPOINT"),
-            field("backup.s3_path_style", "backup", Kind::Bool, "true").env("AWS_USE_PATH_STYLE"),
+            field("backup.s3_path_style", "backup", Kind::Bool, "true").env("AWS_USE_PATH_STYLE_ENDPOINT"),
             field("gdrive.oauth_client_id", "backup", Kind::Text, "").env("GDRIVE_CLIENT_ID"),
             field("gdrive.oauth_client_secret", "backup", Kind::Secret, "").env("GDRIVE_CLIENT_SECRET"),
             field("gdrive.refresh_token", "backup", Kind::Secret, "").hidden(),
@@ -319,8 +319,7 @@ async fn read_rows() -> laravel::Result<HashMap<String, String>> {
     Ok(Setting::all()
         .await?
         .into_iter()
-        .filter_map(|row| Some((row.key, decode(row.value?))))
-        .filter(|(_, value)| !value.is_empty())
+        .map(|row| (row.key, row.value.map(decode).unwrap_or_default()))
         .collect())
 }
 
@@ -358,16 +357,21 @@ impl Settings {
     }
 
     /// The effective value: the panel's (secrets decrypted), else the
-    /// field's environment variable, else the default.
+    /// field's environment variable, else the default. A value cleared in
+    /// the panel stays empty unless the environment sets one.
     pub fn string(&self, key: &str) -> String {
         let field = spec(key);
+        if !self.stored(key)
+            && let Some(value) = field.and_then(|field| field.env).and_then(env_value)
+        {
+            return value;
+        }
         let Some(stored) = self.stored.get(key) else {
-            return field
-                .and_then(|field| field.env)
-                .and_then(env_value)
-                .or_else(|| default(key))
-                .unwrap_or_default();
+            return default(key).unwrap_or_default();
         };
+        if stored.is_empty() {
+            return String::new();
+        }
         if field.is_some_and(|field| field.kind == Kind::Secret) {
             return crypt::decrypt_string(stored).unwrap_or_else(|_| {
                 tracing::error!("setting {key} cannot be decrypted (APP_KEY changed?); enter it again");
@@ -387,9 +391,9 @@ impl Settings {
         self.string(key) == "true"
     }
 
-    /// Whether the panel holds a value for `key`.
+    /// Whether the panel holds a (non-empty) value for `key`.
     pub fn stored(&self, key: &str) -> bool {
-        self.stored.contains_key(key)
+        self.stored.get(key).is_some_and(|value| !value.is_empty())
     }
 
     /// The environment variable the value of `key` comes from, if it does.

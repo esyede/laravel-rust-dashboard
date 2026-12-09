@@ -2,4 +2,4 @@ mod dev;
 mod smtp;
 
 pub use dev::DevMailTransport;
-pub use smtp::SmtpTransport;
+pub use smtp::{ReportRejection, SmtpTransport};

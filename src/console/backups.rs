@@ -1,6 +1,9 @@
-use laravel::console::{Console, command};
+use std::path::PathBuf;
 
-use crate::services::backup::{self, Error};
+use laravel::console::{Console, command};
+use laravel::time::Timestamp;
+
+use crate::services::backup::{self, Error, WorkDir};
 use crate::services::backup_disks;
 use crate::services::settings::Settings;
 
@@ -61,16 +64,18 @@ pub async fn app_restore(
         ));
         return Ok(1);
     }
-    let data = match tokio::fs::read(&source).await {
-        Ok(data) => data,
-        Err(_) => match backup::fetch(&source).await? {
-            Ok(data) => data,
+    let work = WorkDir::new("restore")?;
+    let path = if tokio::fs::metadata(&source).await.is_ok() {
+        PathBuf::from(&source)
+    } else {
+        match backup::fetch(&source, work.path()).await? {
+            Ok(path) => path,
             Err(_) => {
                 let disk = backup_disks::name(&Settings::load().await?);
                 console.error(format!("{source} is not a file nor a backup on disk {disk:?}"));
                 return Ok(1);
             }
-        },
+        }
     };
     let database = laravel::config().database.default.clone();
     let question =
@@ -89,7 +94,7 @@ pub async fn app_restore(
         console.error("migrate failed");
         return Ok(1);
     }
-    let restored = match backup::restore(data).await? {
+    let restored = match backup::restore(&path).await? {
         Ok(restored) => restored,
         Err(_) => {
             console.warn("A backup or restore is running; try again when it ends.");
@@ -101,7 +106,7 @@ pub async fn app_restore(
     }
     console.info(format!(
         "Restored the backup of {} ({}): {} rows in {} tables, {} uploads.",
-        restored.created_at,
+        backup_time(&restored.created_at),
         restored.database,
         restored.tables.values().sum::<i64>(),
         restored.tables.len(),
@@ -109,4 +114,27 @@ pub async fn app_restore(
     ));
     console.warn("Restart the app so every server drops what it cached.");
     Ok(0)
+}
+
+/// A manifest's `created_at` as `2026-12-08 01:30:00 UTC`.
+fn backup_time(created_at: &str) -> String {
+    created_at
+        .parse::<Timestamp>()
+        .and_then(|at| at.in_tz("UTC"))
+        .map_or_else(
+            |_| created_at.to_string(),
+            |at| at.strftime("%Y-%m-%d %H:%M:%S %Z").to_string(),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::backup_time;
+
+    #[test]
+    fn backup_times_name_their_zone() {
+        assert_eq!(backup_time("2026-12-08T01:30:00Z"), "2026-12-08 01:30:00 UTC");
+        assert_eq!(backup_time("2026-12-08T08:30:00+07:00"), "2026-12-08 01:30:00 UTC");
+        assert_eq!(backup_time("yesterday"), "yesterday");
+    }
 }

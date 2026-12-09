@@ -60,14 +60,15 @@ async fn the_list_searches_and_filters(app: Application) -> laravel::Result<()> 
 #[laravel::test]
 async fn the_export_is_the_filtered_set_as_csv(app: Application) -> laravel::Result<()> {
     let admin = root().await?;
-    member("=Danger, Inc", "csv@example.com").await?;
+    let mut owner = member("=Danger, Inc", "csv@example.com").await?;
+    team::create_team(&mut owner, "Acme").await?.expect("team");
     member("Other", "other@example.com").await?;
 
     let response = app.get("/admin/users/export?q=csv").acting_as(&admin).await;
     response.assert_ok().assert_header("content-type", "text/csv");
     let body = response.text();
     assert!(body.starts_with("id,name,email,status,teams,last_login_at (UTC),created_at (UTC)\n"));
-    assert!(body.contains(",\"'=Danger, Inc\",csv@example.com,active,0,,"));
+    assert!(body.contains(",\"'=Danger, Inc\",csv@example.com,active,1,,"));
     assert!(!body.contains("other@example.com"));
     Ok(())
 }

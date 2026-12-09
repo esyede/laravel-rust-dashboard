@@ -120,6 +120,13 @@ pub async fn send_now(key: &str, locale: &str, to: &str, data: &[(&str, String)]
     // Locked to one language: every mail in it, whatever the recipient chose.
     let locale = settings.locked_locale().unwrap_or_else(|| locale.to_string());
     let (subject, html) = render(key, &locale, &settings.string("app.name"), data)?;
-    mail::to(to).send(Message::new().subject(subject).html(html)).await?;
+    mail::to(to)
+        .send(
+            Message::new()
+                .subject(subject)
+                .html(html)
+                .with(crate::mail::ReportRejection),
+        )
+        .await?;
     Ok(())
 }

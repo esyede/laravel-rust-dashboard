@@ -37,6 +37,11 @@ async fn suppressed_addresses_are_listed_searched_and_removed(app: Application) 
         .await
         .assert_see("gone@example.com")
         .assert_dont_see("full@example.com");
+    app.get("/admin/mail-suppressions?q=MAILBOX+Full")
+        .acting_as(&admin)
+        .await
+        .assert_see("full@example.com")
+        .assert_dont_see("gone@example.com");
 
     let gone = MailSuppression::first_where(MailSuppression::email.eq("gone@example.com"))
         .await?

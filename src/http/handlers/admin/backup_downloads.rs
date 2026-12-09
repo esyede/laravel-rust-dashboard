@@ -14,16 +14,16 @@ pub async fn show(
     Params(name): Params<String>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let zip = match Box::pin(backup::export(&name)).await {
-        Ok(Ok(zip)) => zip,
-        Ok(Err(_)) => laravel::abort!(404),
+    match backup::has(&name).await {
+        Ok(true) => {}
+        Ok(false) => laravel::abort!(404),
         Err(error) => {
             tracing::error!("download backup: {error}");
             laravel::abort!(404);
         }
-    };
+    }
     backups::log(&request, &admin, "admin.backup_downloaded", Some(&name)).await?;
-    let mut response = Download::new(name, zip).into_response();
+    let mut response = Download::try_stream(name.clone(), backup::export_stream(name)).into_response();
     response
         .headers_mut()
         .insert("cache-control", laravel::http::HeaderValue::from_static("no-store"));

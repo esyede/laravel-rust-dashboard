@@ -4,14 +4,15 @@
 //! puts them back into the zip.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::{Cursor, Read, Write};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use laravel::cache;
 use laravel::prelude::*;
-use laravel::storage;
+use laravel::storage::{self, Bytes};
+use laravel::stream::{Stream, TryStreamExt};
 use rand::RngCore;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -137,15 +138,19 @@ fn sha256(data: &[u8]) -> String {
 }
 
 /// A private work folder, removed when dropped.
-struct WorkDir(PathBuf);
+pub struct WorkDir(PathBuf);
 
 impl WorkDir {
-    fn new(prefix: &str) -> laravel::Result<Self> {
+    pub fn new(prefix: &str) -> laravel::Result<Self> {
         let mut random = [0u8; 8];
         rand::thread_rng().fill_bytes(&mut random);
         let path = std::env::temp_dir().join(format!("{prefix}-{}", hex::encode(random)));
         std::fs::create_dir_all(&path)?;
         Ok(Self(path))
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
     }
 }
 
@@ -155,8 +160,15 @@ impl Drop for WorkDir {
     }
 }
 
+/// Held in the database whatever CACHE_STORE says: every server and the
+/// CLI must see it, or one's cleanup could delete the files of another's
+/// run still uploading.
+fn locks() -> laravel::Result<cache::Repository> {
+    cache::store("database")
+}
+
 fn lock() -> laravel::Result<cache::Lock> {
-    cache::lock(LOCK, 2.hours())
+    Ok(locks()?.lock(LOCK, 2.hours()))
 }
 
 /// Runs a backup now; `Err(Running)` while another runs.
@@ -181,7 +193,7 @@ pub async fn start() -> laravel::Result<Result<(), Error>> {
         if let Err(error) = run_locked().await {
             tracing::error!("backup: {error}");
         }
-        if let Err(error) = async { cache::restore_lock(LOCK, &owner)?.release().await }.await {
+        if let Err(error) = async { locks()?.restore_lock(LOCK, &owner).release().await }.await {
             tracing::error!("backup lock: {error}");
         }
     };
@@ -197,12 +209,7 @@ pub async fn start() -> laravel::Result<Result<(), Error>> {
 }
 
 pub async fn running() -> laravel::Result<bool> {
-    let lock = cache::lock(LOCK, 1.seconds())?;
-    if lock.acquire().await? {
-        lock.release().await?;
-        return Ok(false);
-    }
-    Ok(true)
+    lock()?.is_locked().await
 }
 
 pub async fn last() -> laravel::Result<Option<Last>> {
@@ -453,13 +460,20 @@ async fn collect(disk: &BackupDisk) {
     }
 }
 
-/// The archive's bytes as stored (database and manifest only).
-pub async fn fetch(name: &str) -> laravel::Result<Result<Vec<u8>, Error>> {
+/// Copies the archive as stored (database and manifest only) into `dir`.
+pub async fn fetch(name: &str, dir: &Path) -> laravel::Result<Result<PathBuf, Error>> {
     if !ARCHIVE_NAME.is_match(name) {
         return Ok(Err(Error::NotFound));
     }
-    let disk = backup_disks::open().await?;
-    Ok(disk.get(&format!("{FOLDER}/{name}")).await?.ok_or(Error::NotFound))
+    let path = dir.join(name);
+    if !backup_disks::open()
+        .await?
+        .download(&format!("{FOLDER}/{name}"), &path)
+        .await?
+    {
+        return Ok(Err(Error::NotFound));
+    }
+    Ok(Ok(path))
 }
 
 pub async fn has(name: &str) -> laravel::Result<bool> {
@@ -488,31 +502,53 @@ fn read_manifest<R: Read + std::io::Seek>(archive: &mut zip::ZipArchive<R>) -> l
     Ok(manifest)
 }
 
-/// The archive with its uploads put back in: a backup that restores
-/// anywhere.
-pub async fn export(name: &str) -> laravel::Result<Result<Vec<u8>, Error>> {
-    let stored = match fetch(name).await? {
+/// Writes the archive with its uploads put back in to `out`: a backup that
+/// restores anywhere.
+pub async fn export(name: &str, out: &Path) -> laravel::Result<Result<(), Error>> {
+    let work = WorkDir::new("backup-export")?;
+    let stored = match fetch(name, work.path()).await? {
         Ok(stored) => stored,
         Err(error) => return Ok(Err(error)),
     };
-    let mut source = zip::ZipArchive::new(Cursor::new(stored)).map_err(zip_error)?;
+    let mut source = zip::ZipArchive::new(std::fs::File::open(&stored)?).map_err(zip_error)?;
     let manifest = read_manifest(&mut source)?;
-    let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let mut archive = zip::ZipWriter::new(std::io::BufWriter::new(std::fs::File::create(out)?));
     for i in 0..source.len() {
         let entry = source.by_index_raw(i).map_err(zip_error)?;
-        out.raw_copy_file(entry).map_err(zip_error)?;
+        archive.raw_copy_file(entry).map_err(zip_error)?;
     }
     let disk = backup_disks::open().await?;
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+    let blob = work.path().join("blob");
     for (key, hash) in &manifest.files {
-        let data = disk
-            .get(&blob_key(hash))
-            .await?
-            .ok_or_else(|| laravel::Error::msg(format!("export {key}: the stored copy is missing")))?;
-        out.start_file(format!("{UPLOADS}{key}"), options).map_err(zip_error)?;
-        out.write_all(&data)?;
+        if !disk.download(&blob_key(hash), &blob).await? {
+            return Err(laravel::Error::msg(format!("export {key}: the stored copy is missing")));
+        }
+        archive
+            .start_file(format!("{UPLOADS}{key}"), options)
+            .map_err(zip_error)?;
+        std::io::copy(&mut std::fs::File::open(&blob)?, &mut archive)?;
     }
-    Ok(Ok(out.finish().map_err(zip_error)?.into_inner()))
+    archive.finish().map_err(zip_error)?.flush()?;
+    Ok(Ok(()))
+}
+
+/// The exported archive, built in a work folder and sent in chunks. It
+/// runs once the response has started, where the request timeout no longer
+/// applies.
+pub fn export_stream(name: String) -> impl Stream<Item = laravel::Result<Bytes>> + Send + 'static {
+    laravel::stream::try_stream! {
+        let work = WorkDir::new("backup-download")?;
+        let path = work.path().join(&name);
+        if let Err(error) = Box::pin(export(&name, &path)).await? {
+            Err::<(), _>(laravel::Error::msg(format!("export {name}: {error}")))?;
+        }
+        let mut chunks = std::pin::pin!(backup_disks::file_chunks(path));
+        while let Some(chunk) = chunks.try_next().await? {
+            yield chunk;
+        }
+        drop(work);
+    }
 }
 
 pub async fn delete(name: &str) -> laravel::Result<Result<(), Error>> {
@@ -542,19 +578,19 @@ pub struct Restored {
     pub uploads: usize,
 }
 
-/// Replaces the database and the uploads with the archive's.
-pub async fn restore(data: Vec<u8>) -> laravel::Result<Result<Restored, Error>> {
+/// Replaces the database and the uploads with the archive at `path`.
+pub async fn restore(path: &Path) -> laravel::Result<Result<Restored, Error>> {
     let lock = lock()?;
     if !lock.acquire().await? {
         return Ok(Err(Error::Running));
     }
-    let outcome = Box::pin(restore_locked(data)).await;
+    let outcome = Box::pin(restore_locked(path)).await;
     lock.release().await?;
     outcome.map(Ok)
 }
 
-async fn restore_locked(data: Vec<u8>) -> laravel::Result<Restored> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(data)).map_err(zip_error)?;
+async fn restore_locked(path: &Path) -> laravel::Result<Restored> {
+    let mut archive = zip::ZipArchive::new(std::fs::File::open(path)?).map_err(zip_error)?;
     let manifest = read_manifest(&mut archive)?;
     let carries_uploads = archive
         .file_names()

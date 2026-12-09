@@ -10,11 +10,13 @@ use std::time::{Duration, Instant};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::http::client;
+use laravel::stream::TryStreamExt;
 use rand::RngCore;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
+use tokio::io::AsyncWriteExt;
 
 use crate::services::settings::{self, CLEAR_SECRET, Settings};
 
@@ -490,6 +492,36 @@ impl Drive {
             .send(|| client::get(format!("{API_URL}/files/{}?alt=media&supportsAllDrives=true", entry.id)))
             .await?;
         Ok(Some(response.bytes().to_vec()))
+    }
+
+    /// Writes the file at `key` into `out` as it arrives; false when it is
+    /// missing.
+    pub async fn download(&self, key: &str, out: &mut tokio::fs::File) -> DriveResult<bool> {
+        let Some(entry) = self.resolve(key).await? else {
+            return Ok(false);
+        };
+        let url = format!("{API_URL}/files/{}?alt=media&supportsAllDrives=true", entry.id);
+        for fresh in [false, true] {
+            let token = self.access_token(fresh).await?;
+            let response = client::get(url.clone())
+                .token(&token)
+                .stream()
+                .await
+                .map_err(|error| error.to_string())?;
+            let status = response.status().as_u16();
+            if status == 401 && !fresh {
+                continue;
+            }
+            if status >= 400 {
+                return Err(format!("download {key}: {}", response.status()));
+            }
+            let mut chunks = response.chunks();
+            while let Some(chunk) = chunks.try_next().await.map_err(|error| error.to_string())? {
+                out.write_all(&chunk).await.map_err(|error| error.to_string())?;
+            }
+            return Ok(true);
+        }
+        unreachable!()
     }
 
     pub async fn exists(&self, key: &str) -> DriveResult<bool> {

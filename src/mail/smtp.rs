@@ -2,20 +2,35 @@
 //! at each send, so a change saved there applies to the next mail in the
 //! web process and the queue worker alike. Port 465 speaks TLS from the
 //! start; others upgrade with STARTTLS when offered. A final refusal of an
-//! address suppresses it.
+//! address suppresses it, and the mail is not tried again.
 
 use std::time::Duration;
 
-use laravel::mail::{Email, SentMessage, Transport};
+use laravel::mail::{Email, SentMessage, Transport, TransportOption};
+use laravel::task;
 use lettre::message::{Mailbox, header::ContentType};
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+use serde::{Deserialize, Serialize};
 
 use crate::services::mail_suppressions;
 use crate::services::settings::Settings;
 
+/// lettre's own timeout bounds only the connection; the whole exchange
+/// gets `SEND_TIMEOUT`, so a server that stalls cannot hold a worker.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const SEND_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The sender waits for the outcome (the panel's test mail): a refused
+/// address is reported as an error. Without it the delivery ends quietly,
+/// since sending again cannot help.
+#[derive(Serialize, Deserialize)]
+pub struct ReportRejection;
+
+impl TransportOption for ReportRejection {
+    const NAME: &'static str = "smtp.report_rejection";
+}
 
 pub struct SmtpTransport;
 
@@ -38,7 +53,7 @@ impl Transport for SmtpTransport {
             AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host).tls(Tls::Opportunistic(tls))
         }
         .port(port)
-        .timeout(Some(SEND_TIMEOUT))
+        .timeout(Some(CONNECT_TIMEOUT))
         .hello_name(lettre::transport::smtp::extension::ClientId::Domain("localhost".into()));
         let username = settings.string("mail.username");
         if !username.is_empty() {
@@ -48,18 +63,7 @@ impl Transport for SmtpTransport {
         }
         let transport = transport.build();
 
-        // A retry after a final refusal finds the address suppressed and
-        // stops there instead of bouncing again.
-        let mut recipients = Vec::new();
-        for to in email.to() {
-            if !mail_suppressions::suppressed(to.email()).await? {
-                recipients.push(to.email());
-            }
-        }
-        if recipients.is_empty() {
-            tracing::info!("mail not sent: every recipient is suppressed");
-            return Ok(SentMessage::default());
-        }
+        let recipients: Vec<&str> = email.to().iter().map(|to| to.email()).collect();
         let mut message = Message::builder().from(from).subject(email.subject());
         for to in &recipients {
             message = message.to(to
@@ -71,21 +75,26 @@ impl Transport for SmtpTransport {
             .body(email.html().unwrap_or_default().to_string())
             .map_err(|error| laravel::Error::msg(format!("mail: {error}")))?;
 
-        match transport.send(message).await {
+        let sent = task::timeout(SEND_TIMEOUT, transport.send(message))
+            .await
+            .map_err(|_| laravel::Error::msg(format!("smtp: no answer from {host}:{port} within 60 seconds")))?;
+        match sent {
             Ok(response) => Ok(SentMessage::new(response.message().collect::<Vec<_>>().join(" "))),
             Err(error) => {
-                if let Some(reason) = rejection(&error) {
-                    for to in &recipients {
-                        if let Err(error) = mail_suppressions::add(to, &reason).await {
-                            tracing::error!("mail suppression: {error}");
-                        }
+                let Some(reason) = rejection(&error) else {
+                    return Err(smtp_error(error));
+                };
+                for to in &recipients {
+                    if let Err(error) = mail_suppressions::add(to, &reason).await {
+                        tracing::error!("mail suppression: {error}");
                     }
-                    return Err(laravel::Error::msg(format!(
-                        "smtp: {} rejected: {reason}",
-                        recipients.join(", ")
-                    )));
                 }
-                Err(smtp_error(error))
+                let refused = format!("smtp: {} rejected: {reason}", recipients.join(", "));
+                if email.option::<ReportRejection>()?.is_some() {
+                    return Err(laravel::Error::msg(refused));
+                }
+                tracing::warn!("{refused}; the address is suppressed");
+                Ok(SentMessage::default())
             }
         }
     }

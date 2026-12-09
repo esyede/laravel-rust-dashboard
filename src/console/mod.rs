@@ -14,19 +14,26 @@ use crate::config::site::Site;
 #[schedule::tasks]
 fn schedule(schedule: &mut Schedule, config: &Config) {
     // Each article is leased, so overlapping runs never notify twice.
-    schedule.command("news:notify").every_minute().without_overlapping();
+    schedule
+        .command("news:notify")
+        .every_minute()
+        .without_overlapping()
+        .on_one_runner();
     // Renewal invoices, reminders and expiries; each claims its rows.
     schedule
         .command("billing:run")
         .every_five_minutes()
-        .without_overlapping();
+        .without_overlapping()
+        .on_one_runner();
     let site = config.section::<Site>();
     schedule
         .command("app:prune")
         .cron(&site.prune_schedule)
-        .without_overlapping();
+        .without_overlapping()
+        .on_one_runner();
     schedule
         .command("app:backup")
         .cron(&site.backup_schedule)
-        .without_overlapping();
+        .without_overlapping()
+        .on_one_runner();
 }

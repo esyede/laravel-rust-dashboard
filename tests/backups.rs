@@ -1,5 +1,5 @@
 use app::models::{Admin, Banner, User};
-use app::services::{backup, settings};
+use app::services::{backup, instances, settings};
 use laravel::model::create;
 use laravel::storage;
 use laravel::testing::prelude::*;
@@ -49,11 +49,13 @@ async fn a_backup_restores_the_database_and_uploads(_app: Application) -> larave
     assert_eq!(archives.len(), 1);
     assert!(storage::exists(&format!("backups/{}", result.name)).await?);
 
-    let zip = backup::export(&result.name).await?.expect("exported");
+    let work = backup::WorkDir::new("test-export")?;
+    let zip = work.path().join(&result.name);
+    backup::export(&result.name, &zip).await?.expect("exported");
     User::query().filter(User::id.eq(user.id)).delete().await?;
     storage::delete("banners/aa.img").await?;
 
-    let restored = backup::restore(zip).await?.expect("restored");
+    let restored = backup::restore(&zip).await?.expect("restored");
     assert_eq!(restored.uploads, 1);
     assert_eq!(restored.tables.get("users"), Some(&1));
     let back = User::find(user.id).await?.expect("user is back");
@@ -92,11 +94,13 @@ async fn admins_run_download_and_delete_backups(app: Application) -> laravel::Re
     app.assert_database_has("activity_logs", serde_json::json!({ "action": "admin.backup_started" }))
         .await;
 
-    app.get(format!("/admin/backups/{name}/download"))
+    let download = app
+        .get(format!("/admin/backups/{name}/download"))
         .acting_as(&admin)
-        .await
-        .assert_ok()
-        .assert_download(&name);
+        .await;
+    download.assert_ok().assert_download(&name).assert_nothing_reported();
+    let zip = download.text();
+    assert!(zip.starts_with("PK") && zip.contains("manifest.json"));
     app.get("/admin/backups/backup-20200101-000000.zip/download")
         .acting_as(&admin)
         .await
@@ -112,6 +116,30 @@ async fn admins_run_download_and_delete_backups(app: Application) -> laravel::Re
         .acting_as(&admin)
         .await
         .assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_backup_lock_is_held_in_the_database(_app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    enable().await?;
+    let held = laravel::cache::store("database")?.lock("backup:running", 1.minutes());
+    assert!(held.acquire().await?);
+    assert!(backup::running().await?);
+    assert!(matches!(backup::run().await?, Err(backup::Error::Running)));
+    held.release().await?;
+    assert!(!backup::running().await?);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_server_announces_itself_until_it_stops(app: Application) -> laravel::Result<()> {
+    assert!(instances::running().await?.is_empty());
+    app.tick("instances:beat").await?;
+    app.tick("instances:beat").await?;
+    assert_eq!(instances::running().await?.len(), 1);
+    app.tick("instances:withdraw").await?;
+    assert!(instances::running().await?.is_empty());
     Ok(())
 }
 

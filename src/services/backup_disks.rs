@@ -2,11 +2,13 @@
 //! panel, or the connected Google Drive.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use laravel::config::filesystems::S3Disk;
 use laravel::storage;
-use laravel::stream::TryStreamExt;
+use laravel::storage::Bytes;
+use laravel::stream::{Stream, TryStreamExt};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::services::gdrive::Drive;
 use crate::services::settings::{self, Settings};
@@ -30,9 +32,32 @@ impl BackupDisk {
 
     pub async fn put_file(&self, key: &str, path: &Path) -> laravel::Result<()> {
         match self {
-            BackupDisk::Storage(disk) => disk.put(key, tokio::fs::read(path).await?).await,
+            BackupDisk::Storage(disk) => disk.write_stream(key, file_chunks(path.to_path_buf())).await,
             BackupDisk::Drive(drive) => drive.put_file(key, path).await.map_err(drive_error),
         }
+    }
+
+    /// Copies the file at `key` into `path`; false when it is missing.
+    pub async fn download(&self, key: &str, path: &Path) -> laravel::Result<bool> {
+        let mut file = tokio::fs::File::create(path).await?;
+        match self {
+            BackupDisk::Storage(disk) => {
+                if disk.missing(key).await? {
+                    return Ok(false);
+                }
+                let mut stream = disk.read_stream(key).await?.stream;
+                while let Some(chunk) = stream.try_next().await? {
+                    file.write_all(&chunk).await?;
+                }
+            }
+            BackupDisk::Drive(drive) => {
+                if !drive.download(key, &mut file).await.map_err(drive_error)? {
+                    return Ok(false);
+                }
+            }
+        }
+        file.flush().await?;
+        Ok(true)
     }
 
     /// The file at `key`, `None` when it is missing.
@@ -80,6 +105,21 @@ impl BackupDisk {
                 Ok(out)
             }
             BackupDisk::Drive(drive) => drive.files(dir).await.map_err(drive_error),
+        }
+    }
+}
+
+/// A local file read in chunks, never whole.
+pub fn file_chunks(path: PathBuf) -> impl Stream<Item = laravel::Result<Bytes>> + Send + 'static {
+    laravel::stream::try_stream! {
+        let mut file = tokio::fs::File::open(&path).await?;
+        let mut buffer = vec![0u8; 256 * 1024];
+        loop {
+            let read = file.read(&mut buffer).await?;
+            if read == 0 {
+                break;
+            }
+            yield Bytes::copy_from_slice(&buffer[..read]);
         }
     }
 }

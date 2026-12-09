@@ -37,6 +37,7 @@ pub fn configure() -> ApplicationBuilder {
                 .extend("smtp", async |_app, _mailer| Ok(crate::mail::SmtpTransport));
         })
         .booted(async |_| crate::support::preflight::guard_server().await)
+        .with_ticks(crate::services::instances::ticks)
         .with_views(|views, _| {
             views.minijinja(crate::support::view::register);
         })

@@ -93,14 +93,21 @@ pub struct SettingEnv {
     pub backup_disk: Option<String>,
     #[env("AWS_ACCESS_KEY_ID")]
     pub aws_access_key_id: Option<String>,
-    #[env("AWS_ACCESS_KEY_SECRET")]
-    pub aws_access_key_secret: Option<String>,
-    #[env("AWS_REGION")]
-    pub aws_region: Option<String>,
+    #[env("AWS_SECRET_ACCESS_KEY")]
+    pub aws_secret_access_key: Option<String>,
+    #[env("AWS_DEFAULT_REGION")]
+    pub aws_default_region: Option<String>,
     #[env("AWS_BUCKET")]
     pub aws_bucket: Option<String>,
     #[env("AWS_ENDPOINT")]
     pub aws_endpoint: Option<String>,
+    #[env("AWS_USE_PATH_STYLE_ENDPOINT")]
+    pub aws_use_path_style_endpoint: Option<String>,
+    /// Older spellings of the three above, read when those are not set.
+    #[env("AWS_ACCESS_KEY_SECRET")]
+    pub aws_access_key_secret: Option<String>,
+    #[env("AWS_REGION")]
+    pub aws_region: Option<String>,
     #[env("AWS_USE_PATH_STYLE")]
     pub aws_use_path_style: Option<String>,
     #[env("GDRIVE_CLIENT_ID")]
@@ -131,15 +138,24 @@ impl SettingEnv {
             "TRIPAY_PRIVATE_KEY" => &self.tripay_private_key,
             "BACKUP_DISK" => &self.backup_disk,
             "AWS_ACCESS_KEY_ID" => &self.aws_access_key_id,
-            "AWS_ACCESS_KEY_SECRET" => &self.aws_access_key_secret,
-            "AWS_REGION" => &self.aws_region,
+            "AWS_SECRET_ACCESS_KEY" => return or_older(&self.aws_secret_access_key, &self.aws_access_key_secret),
+            "AWS_DEFAULT_REGION" => return or_older(&self.aws_default_region, &self.aws_region),
             "AWS_BUCKET" => &self.aws_bucket,
             "AWS_ENDPOINT" => &self.aws_endpoint,
-            "AWS_USE_PATH_STYLE" => &self.aws_use_path_style,
+            "AWS_USE_PATH_STYLE_ENDPOINT" => {
+                return or_older(&self.aws_use_path_style_endpoint, &self.aws_use_path_style);
+            }
             "GDRIVE_CLIENT_ID" => &self.gdrive_client_id,
             "GDRIVE_CLIENT_SECRET" => &self.gdrive_client_secret,
             _ => return None,
         };
         value.as_deref()
     }
+}
+
+fn or_older<'a>(current: &'a Option<String>, older: &'a Option<String>) -> Option<&'a str> {
+    current
+        .as_deref()
+        .filter(|value| !value.trim().is_empty())
+        .or(older.as_deref())
 }

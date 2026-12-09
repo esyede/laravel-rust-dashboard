@@ -1,19 +1,18 @@
-//! A serving process announces itself: a row in `app_instances`, refreshed
-//! every 30 seconds. `app:restore` refuses to run beside a live app; a
-//! process that died stops counting once its row expires.
+//! A running server or queue worker announces itself: a row in
+//! `app_instances`, written when it starts, refreshed every 30 seconds and
+//! deleted when it stops gracefully. `app:restore` refuses to run beside a
+//! live app; a process that died stops counting once its row expires.
 
-use std::sync::OnceLock;
-use std::time::Duration;
+use std::sync::LazyLock;
 
+use laravel::config::Config;
 use laravel::db::{self, col, values};
-use laravel::time::Timestamp;
+use laravel::task::Ticks;
+use laravel::time::{Timestamp, ToSpan};
 
-const BEAT: Duration = Duration::from_secs(30);
 const TTL_SECONDS: i64 = 90;
 
-static STARTED: OnceLock<()> = OnceLock::new();
-
-fn name() -> String {
+static NAME: LazyLock<String> = LazyLock::new(|| {
     let host = std::env::var("HOSTNAME")
         .ok()
         .filter(|host| !host.is_empty())
@@ -25,9 +24,25 @@ fn name() -> String {
         })
         .unwrap_or_else(|| "host".into());
     format!("{host}:{}", std::process::id())
+});
+
+pub fn ticks(ticks: &mut Ticks, _config: &Config) {
+    ticks
+        .every(30.seconds(), beat)
+        .name("instances:beat")
+        .immediately()
+        .when(|host| host.is_server() || host.is_worker());
+    // Never due while the process runs (the beat keeps the row): it only
+    // runs once, at shutdown.
+    ticks
+        .every((24 * 365).hours(), withdraw)
+        .name("instances:withdraw")
+        .run_on_shutdown()
+        .when(|host| host.is_server() || host.is_worker());
 }
 
-async fn beat(name: &str) -> laravel::Result<()> {
+async fn beat() -> laravel::Result<()> {
+    let name = NAME.as_str();
     let expires_at = laravel::now().timestamp() + laravel::time::SignedDuration::from_secs(TTL_SECONDS);
     let updated = db::table("app_instances")
         .filter(col("name").eq(name))
@@ -41,21 +56,12 @@ async fn beat(name: &str) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Starts this process's announcement once (the first request does).
-pub fn announce() {
-    if laravel::config().app.env.as_str() == "testing" || STARTED.set(()).is_err() {
-        return;
-    }
-    // task::spawn carries the app context `laravel::now()` and the database need.
-    laravel::task::spawn(async {
-        let name = name();
-        loop {
-            if let Err(error) = beat(&name).await {
-                tracing::warn!("instance heartbeat: {error}");
-            }
-            tokio::time::sleep(BEAT).await;
-        }
-    });
+async fn withdraw() -> laravel::Result<()> {
+    db::table("app_instances")
+        .filter(col("name").eq(NAME.as_str()))
+        .delete()
+        .await?;
+    Ok(())
 }
 
 /// The processes that announced themselves recently.
