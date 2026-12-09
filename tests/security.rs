@@ -365,6 +365,9 @@ async fn an_expired_form_goes_back_with_a_notice(app: Application) {
 
 #[laravel::test]
 async fn unknown_api_addresses_and_methods_answer_in_json(app: Application) {
-    app.get("/api/missing").await.assert_status(404).assert_header("content-type", "application/json");
+    app.get("/api/missing")
+        .await
+        .assert_status(404)
+        .assert_header("content-type", "application/json");
     app.post("/login/missing-page").await.assert_status(404);
 }
