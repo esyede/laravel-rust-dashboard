@@ -258,7 +258,10 @@ async fn admins_without_two_factor_are_held_on_its_page_when_required(app: Appli
         locale: "en"
     })
     .await?;
-    // Required out of the box.
+    // Optional out of the box.
+    app.get("/admin/dashboard").acting_as(&admin).await.assert_ok();
+
+    switch("security.require_admin_2fa", true).await?;
     app.get("/admin/dashboard")
         .acting_as(&admin)
         .await
@@ -268,9 +271,6 @@ async fn admins_without_two_factor_are_held_on_its_page_when_required(app: Appli
         .acting_as(&admin)
         .await
         .assert_ok();
-
-    switch("security.require_admin_2fa", false).await?;
-    app.get("/admin/dashboard").acting_as(&admin).await.assert_ok();
     Ok(())
 }
 

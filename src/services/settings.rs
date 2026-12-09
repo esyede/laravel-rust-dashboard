@@ -90,7 +90,7 @@ pub const SYSTEM: &[Field] = &[
     field("auth.signup_enabled", "access", Kind::Bool, "true"),
     field("app.maintenance", "maintenance", Kind::Bool, "false"),
     field("security.two_factor_enabled", "security", Kind::Bool, "true"),
-    field("security.require_admin_2fa", "security", Kind::Bool, "true"),
+    field("security.require_admin_2fa", "security", Kind::Bool, "false"),
     field("security.passkey_enabled", "security", Kind::Bool, "false"),
     int("login.limit_email_10m", "login_guard", "5", 1, 1000),
     int("login.limit_email_hour", "login_guard", "10", 1, 1000),
