@@ -263,11 +263,11 @@ async fn run_inner() -> laravel::Result<RunResult> {
     disk.put(&index_key(&name), index).await?;
 
     let outcome = async {
-        let sent = store_blobs(&disk, &manifest.files, &mut stored).await?;
+        let sent = Box::pin(store_blobs(&disk, &manifest.files, &mut stored)).await?;
         let path = work.0.join(&name);
-        write_archive(&path, &mut manifest).await?;
+        Box::pin(write_archive(&path, &mut manifest)).await?;
         let size = std::fs::metadata(&path)?.len();
-        disk.put_file(&format!("{FOLDER}/{name}"), &path).await?;
+        Box::pin(disk.put_file(&format!("{FOLDER}/{name}"), &path)).await?;
         Ok::<_, laravel::Error>((sent, size))
     }
     .await;
