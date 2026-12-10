@@ -101,11 +101,18 @@ async fn a_final_refusal_suppresses_the_address_and_ends_the_delivery(_app: Appl
 }
 
 #[laravel::test]
-async fn the_transport_delivers_to_suppressed_addresses(_app: Application) -> laravel::Result<()> {
+async fn mail_queued_before_a_suppression_is_not_delivered(_app: Application) -> laravel::Result<()> {
     let (port, accepted) = server("250 OK").await?;
     point_mail_at(port).await?;
     mail_suppressions::add("taylor@example.com", "550 5.1.1 User unknown").await?;
     mail::mailer("smtp").to("taylor@example.com").send(hello()).await?;
+    assert_eq!(accepted.load(Ordering::SeqCst), 0);
+
+    // The panel's test mail still goes out, to see whether the address works.
+    mail::mailer("smtp")
+        .to("taylor@example.com")
+        .send(hello().with(ReportRejection))
+        .await?;
     assert_eq!(accepted.load(Ordering::SeqCst), 1);
     Ok(())
 }

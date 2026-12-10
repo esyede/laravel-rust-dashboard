@@ -43,6 +43,19 @@ fn is_loopback(host: &str) -> bool {
 
 impl Transport for SmtpTransport {
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
+        // Checked again at delivery: an address can be suppressed after the
+        // mail was queued, and a retry would only bounce again. The panel's
+        // test mail (it reports rejections) goes out anyway.
+        if email.option::<ReportRejection>()?.is_none() {
+            let mut deliverable = false;
+            for to in email.to() {
+                deliverable |= !mail_suppressions::suppressed(to.email()).await?;
+            }
+            if !deliverable {
+                tracing::info!("mail not sent: every recipient is suppressed");
+                return Ok(SentMessage::default());
+            }
+        }
         let settings = Settings::load().await?;
         let host = settings.string("mail.host");
         let port = u16::try_from(settings.int("mail.port")).unwrap_or(25);
