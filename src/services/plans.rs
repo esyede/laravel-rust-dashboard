@@ -156,6 +156,11 @@ pub async fn save_plan(input: &PlanInput, existing: Option<&Plan>) -> laravel::R
     );
     let existing_id = existing.map(|plan| plan.id);
     db::transaction(async |_| {
+        if default {
+            // Two saves marking different plans default run one after the
+            // other, so the second clears the first.
+            db::table("plans").lock_for_update().pluck::<u64>("id").await?;
+        }
         let id = match existing_id {
             Some(id) => {
                 db::table("plans")

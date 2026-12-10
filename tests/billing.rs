@@ -495,3 +495,23 @@ async fn admins_manage_payment_channels(app: Application) -> laravel::Result<()>
         .assert_see("/api/webhooks/tripay");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_late_expiry_does_not_mask_a_payment(app: Application) -> laravel::Result<()> {
+    let (owner, team, pro) = setup().await?;
+    let invoice = billing::checkout(&owner, &team, pro.id, "monthly")
+        .await?
+        .unwrap()
+        .unwrap();
+    let event = |status: &str| {
+        json!({ "reference": "REF-LATE", "merchant_ref": format!("{}-1", invoice.number),
+                "status": status, "total_amount": invoice.amount, "fee_customer": 0 })
+    };
+    callback(&app, event("PAID")).await.assert_ok();
+    callback(&app, event("EXPIRED")).await.assert_ok();
+
+    let stored = Invoice::find(invoice.id).await?.unwrap();
+    assert_eq!(stored.status, billing::PAID);
+    assert_eq!(stored.gateway_status.as_deref(), Some("PAID"));
+    Ok(())
+}

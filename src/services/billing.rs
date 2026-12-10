@@ -534,7 +534,7 @@ pub async fn pay(
     let expires = (payment.expires_at > 0)
         .then(|| Timestamp::from_second(payment.expires_at))
         .transpose()?;
-    db::table("invoices")
+    let recorded = db::table("invoices")
         .filter(col("id").eq(invoice.id) & col("status").eq(UNPAID))
         .update(values! {
             gateway: gateway.name(), gateway_reference: &payment.reference, gateway_merchant_ref: &merchant_ref,
@@ -546,6 +546,12 @@ pub async fn pay(
             transaction_expires_at: expires, updated_at: now(),
         })
         .await?;
+    if recorded == 0 {
+        // Paid or canceled while the gateway answered: its transaction stays
+        // open there, and a payment on it still finds the invoice by number.
+        tracing::warn!(invoice = %invoice.number, reference = %payment.reference, "payment opened for an invoice no longer unpaid");
+        return Ok(Err(Error::Invoice));
+    }
     Ok(Ok(()))
 }
 
@@ -589,8 +595,14 @@ pub async fn handle_callback(
         payment_gateways::EXPIRED | payment_gateways::FAILED | payment_gateways::REFUND
             if invoice.gateway_reference.as_deref() == Some(event.reference.as_str()) =>
         {
+            // A paid invoice keeps its PAID unless the gateway refunds it:
+            // an expiry or failure arriving late must not mask the payment.
+            let mut rows = col("id").eq(invoice.id);
+            if event.status != payment_gateways::REFUND {
+                rows &= col("status").ne(PAID);
+            }
             db::table("invoices")
-                .filter(col("id").eq(invoice.id))
+                .filter(rows)
                 .update(values! { gateway_status: &event.status, updated_at: now() })
                 .await?;
             if event.status == payment_gateways::REFUND {
@@ -658,21 +670,21 @@ async fn mark_paid(invoice: Invoice, gateway: &str, event: &PaymentEvent) -> lar
                 .await?;
         if !superseded {
             apply(&invoice, grace).await?;
+            cancel_open_invoices(team_id, id).await?;
         }
+        // In the transaction: the mail is queued with the payment, or the
+        // gateway's retry of the callback sends it.
+        notify_paid(&invoice).await?;
         Ok(Some((invoice, !superseded)))
     })
     .await?;
     match paid {
-        Some((paid, true)) => {
-            cancel_open_invoices(paid.team_id, paid.id).await?;
-            notify_paid(&paid).await?;
-        }
+        Some((_, true)) => {}
         Some((paid, false)) => {
             tracing::warn!(
                 gateway, reference = %event.reference, invoice = %paid.number,
                 "a closed invoice was paid after a newer one; refund it"
             );
-            notify_paid(&paid).await?;
         }
         None if invoice.gateway_reference.as_deref() != Some(event.reference.as_str()) => {
             tracing::error!(
@@ -800,26 +812,39 @@ async fn issue(
     due: Timestamp,
     by: Option<u64>,
 ) -> laravel::Result<Invoice> {
-    let mut random = [0u8; 3];
-    rand::thread_rng().fill_bytes(&mut random);
-    let number = format!(
-        "INV-{}-{}",
-        laravel::now().in_tz("UTC")?.strftime("%Y%m%d"),
-        hex::encode(random).to_uppercase()
-    );
-    create!(Invoice {
-        number: number,
-        team_id: team_id,
-        plan_id: plan.id,
-        plan_name: &plan.name,
-        period: period,
-        kind: kind,
-        status: UNPAID,
-        amount: plans::price(plan, period),
-        due_at: Some(due),
-        created_by: by
-    })
-    .await
+    let mut attempts = 0;
+    loop {
+        let mut random = [0u8; 3];
+        rand::thread_rng().fill_bytes(&mut random);
+        let number = format!(
+            "INV-{}-{}",
+            laravel::now().in_tz("UTC")?.strftime("%Y%m%d"),
+            hex::encode(random).to_uppercase()
+        );
+        // In a savepoint: a number drawn twice fails alone, and the caller's
+        // transaction carries on with the next draw.
+        let created = db::transaction(async |_| {
+            create!(Invoice {
+                number: number,
+                team_id: team_id,
+                plan_id: plan.id,
+                plan_name: &plan.name,
+                period: period,
+                kind: kind,
+                status: UNPAID,
+                amount: plans::price(plan, period),
+                due_at: Some(due),
+                created_by: by
+            })
+            .await
+        })
+        .await;
+        attempts += 1;
+        match created {
+            Err(error) if attempts < 5 && db::is_unique_violation(&error) => continue,
+            created => return created,
+        }
+    }
 }
 
 async fn date_for(user: &User, at: Option<Timestamp>) -> laravel::Result<String> {
@@ -1016,7 +1041,13 @@ async fn issue_renewal(sub: &Subscription, grace: i64) -> laravel::Result<bool> 
 }
 
 /// The 7-, 3- and 1-day reminders before a period ends, each sent once.
+/// The stage is claimed in the transaction that queues the mail, so a
+/// failure in between leaves it for the next run.
 async fn remind(sub: Subscription) -> laravel::Result<bool> {
+    db::transaction(async |_| remind_once(sub).await).await
+}
+
+async fn remind_once(sub: Subscription) -> laravel::Result<bool> {
     let Some(ends) = sub.ends_at else { return Ok(false) };
     let seconds = (ends - now()).as_secs();
     let left = ((seconds + 86_399) / 86_400).max(1);
