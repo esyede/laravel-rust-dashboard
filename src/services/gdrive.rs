@@ -189,6 +189,17 @@ pub async fn connect(code: &str, verifier: &str) -> laravel::Result<Result<Strin
             return Ok(Err(ConnectError::Exchange));
         }
     };
+    // Made now, while nothing else writes: Drive allows two folders of one
+    // name, and a backup and a disk test both making it later would split
+    // the archives between them.
+    let drive = Drive {
+        folder_id: folder.clone(),
+        ..drive
+    };
+    if let Err(error) = drive.parent_of("backups/blobs/.keep").await {
+        tracing::error!("gdrive connect: backup folders: {error}");
+        return Ok(Err(ConnectError::Exchange));
+    }
     let saved = settings::update(&[
         ("gdrive.refresh_token".into(), refresh),
         ("gdrive.folder_id".into(), folder),
