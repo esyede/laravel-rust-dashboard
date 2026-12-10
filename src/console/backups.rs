@@ -37,6 +37,21 @@ pub async fn app_backup(
     Ok(0)
 }
 
+/// Servers left running would write into the tables being replaced and
+/// keep serving what they cached from the old data.
+async fn servers_stopped(console: &mut Console) -> laravel::Result<bool> {
+    let running = crate::services::instances::running().await?;
+    if running.is_empty() {
+        return Ok(true);
+    }
+    console.error(format!(
+        "stop the app first: {} server(s) running ({}). A server that died stops counting within 90 seconds; --while-running restores anyway",
+        running.len(),
+        running.join(", ")
+    ));
+    Ok(false)
+}
+
 /// Replace the database and the uploads with a backup (a .zip file, or a
 /// name on the backup disk). Stop the app first; APP_KEY (or a previous key)
 /// must be the key of the server the backup came from.
@@ -57,15 +72,7 @@ pub async fn app_restore(
     allow_unencrypted: bool,
     console: &mut Console,
 ) -> laravel::Result<u8> {
-    // Servers left running would write into the tables being replaced and
-    // keep serving what they cached from the old data.
-    let running = crate::services::instances::running().await?;
-    if !running.is_empty() && !while_running {
-        console.error(format!(
-            "stop the app first: {} server(s) running ({}). A server that died stops counting within 90 seconds; --while-running restores anyway",
-            running.len(),
-            running.join(", ")
-        ));
+    if !while_running && !servers_stopped(console).await? {
         return Ok(1);
     }
     let work = WorkDir::new("restore")?;
@@ -105,6 +112,10 @@ pub async fn app_restore(
         .await?;
     if !migrate.success() {
         console.error("migrate failed");
+        return Ok(1);
+    }
+    // Again: a server may have started during the prompt or the migrations.
+    if !while_running && !servers_stopped(console).await? {
         return Ok(1);
     }
     let restored = match backup::restore(&path, true).await? {
