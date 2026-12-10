@@ -650,8 +650,10 @@ pub async fn notify_due() -> laravel::Result<(u64, u64)> {
                 }
             }
         }
+        // Still published: one moved back to draft is told about again
+        // when it goes out.
         db::table("news")
-            .filter(col("id").eq(row.id))
+            .filter(col("id").eq(row.id) & col("published_at").le(now_second()))
             .update(values! { notified_at: laravel::now().timestamp(), notify_lease_until: None::<Timestamp> })
             .await?;
         articles += 1;
@@ -668,6 +670,7 @@ async fn lease(id: u64) -> laravel::Result<Option<u64>> {
     let taken = db::table("news")
         .filter(
             col("id").eq(id)
+                & col("published_at").le(now_second())
                 & col("notified_at").is_null()
                 & (col("notify_lease_until").is_null() | col("notify_lease_until").lt(now)),
         )
@@ -686,7 +689,7 @@ async fn lease(id: u64) -> laravel::Result<Option<u64>> {
 }
 
 /// Writes the notifications in batches; false when another run took the
-/// article over (the lease expired).
+/// article over (the lease expired) or it is no longer published.
 async fn notify_members(row: &News, mut cursor: u64) -> laravel::Result<(u64, bool)> {
     let data = json!({ "url": format!("/news/{}", row.id) });
     let body = excerpt_of(&plain_text(&row.body, &row.format), 120);
@@ -730,7 +733,9 @@ async fn notify_members(row: &News, mut cursor: u64) -> laravel::Result<(u64, bo
         let from = cursor;
         let moved = db::transaction(async |_| {
             let moved = db::table("news")
-                .filter(col("id").eq(row.id) & col("notify_cursor").eq(from))
+                // An article moved back to draft or to a later time stops
+                // here, and resumes from this cursor when it goes out.
+                .filter(col("id").eq(row.id) & col("notify_cursor").eq(from) & col("published_at").le(now_second()))
                 .update(values! { notify_cursor: next, notify_lease_until: lease_until() })
                 .await?;
             if moved > 0 {
