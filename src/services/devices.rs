@@ -5,6 +5,7 @@
 //! notification with a one-time "this wasn't me" link. Impersonation never
 //! touches devices.
 
+use laravel::cache::{self, LockTimeout};
 use laravel::db::{self, col, values};
 use laravel::model::create;
 use laravel::prelude::*;
@@ -124,11 +125,38 @@ async fn enforce_limit(user: &User, keep: u64) -> laravel::Result<()> {
     Ok(())
 }
 
+/// Registers a session that has no device yet, once: its first requests
+/// may run together, and the session each one saves is its own copy, so
+/// the device id is shared through the cache under a lock on the session.
+async fn register_session(request: &Request, user: &User) -> laravel::Result<()> {
+    let key = format!("device:session:{}", hash_token(&request.session()?.id()));
+    let registered = cache::lock(&format!("{key}:lock"), 10.seconds())?
+        .block(5.seconds())
+        .get(async || {
+            if let Some(id) = cache::get::<u64>(&key).await? {
+                return Ok(id);
+            }
+            let row = register(request, user, false).await?;
+            cache::put(&key, &row.id, 10.minutes()).await?;
+            Ok(row.id)
+        })
+        .await;
+    let id = match registered {
+        Ok(id) => id,
+        // Another request of the session is still at it; the next one
+        // picks its device up.
+        Err(error) if error.is::<LockTimeout>() => return Ok(()),
+        Err(error) => return Err(error),
+    };
+    request.session()?.put(SESSION_KEY, id);
+    Ok(())
+}
+
 /// Runs on every member request: false means the device was signed out. A
 /// session from before devices were tracked is registered quietly.
 pub async fn check(request: &Request, user: &User) -> laravel::Result<bool> {
     let Some(id) = request.session()?.get::<u64>(SESSION_KEY) else {
-        register(request, user, false).await?;
+        register_session(request, user).await?;
         return Ok(true);
     };
     let row = UserDevice::first_where(UserDevice::id.eq(id) & UserDevice::user_id.eq(user.id)).await?;
