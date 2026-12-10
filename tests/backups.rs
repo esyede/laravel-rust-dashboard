@@ -499,3 +499,24 @@ async fn a_damaged_upload_copy_stops_the_restore_before_the_database(_app: Appli
     assert!(User::find(user.id).await?.is_none(), "nothing was restored");
     Ok(())
 }
+
+#[laravel::test]
+async fn ids_handed_out_after_the_backup_are_not_handed_out_again(_app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    enable().await?;
+    member("kept@example.com").await?;
+    let work = backup::WorkDir::new("test-ids")?;
+    let stored = stored_backup(work.path()).await?;
+    let later = member("later@example.com").await?;
+
+    backup::restore(&stored, false).await?.expect("restored");
+    assert!(User::find(later.id).await?.is_none());
+    let fresh = member("fresh@example.com").await?;
+    assert!(
+        fresh.id > later.id,
+        "a session of {} must not sign in to {}",
+        later.id,
+        fresh.id
+    );
+    Ok(())
+}

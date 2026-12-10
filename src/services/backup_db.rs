@@ -426,7 +426,10 @@ pub async fn restore<R: Read + std::io::Seek>(
     Ok(counts)
 }
 
-/// PostgreSQL keeps id counters apart from the rows.
+/// PostgreSQL keeps id counters apart from the rows. A counter never goes
+/// back below where it was: an id handed out after the backup could be
+/// handed out again, and a session still holding it would sign in to the
+/// new account.
 async fn reset_sequences(tables: &[String]) -> laravel::Result<()> {
     let connection = connection()?;
     if connection.driver() != Driver::Postgres {
@@ -440,9 +443,12 @@ async fn reset_sequences(tables: &[String]) -> laravel::Result<()> {
             let (quoted, name) = (quote(Driver::Postgres, table), quote(Driver::Postgres, &column.name));
             connection
                 .query(AssertSqlSafe(format!(
-                    "SELECT setval(pg_get_serial_sequence('{}', '{}'), COALESCE(MAX({name}), 0) + 1, false) FROM {quoted}",
-                    quoted.replace('\'', "''"),
-                    column.name.replace('\'', "''"),
+                    "SELECT setval({sequence}, GREATEST(COALESCE(MAX({name}), 0) + 1, nextval({sequence})), false) FROM {quoted}",
+                    sequence = format_args!(
+                        "pg_get_serial_sequence('{}', '{}')",
+                        quoted.replace('\'', "''"),
+                        column.name.replace('\'', "''")
+                    ),
                 )))
                 .select()
                 .await?;
