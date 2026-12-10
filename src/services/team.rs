@@ -251,15 +251,20 @@ pub async fn set_role(actor: &User, team: &Team, member: &User, role: &str) -> l
     let Some(role) = normalize_role(role) else {
         return Ok(Err(TeamError::InvalidRole));
     };
-    let changed = update!(TeamUser::query().filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.eq(member.id)) {
-        role: role,
+    let changed = db::transaction(async |_| {
+        let changed =
+            update!(TeamUser::query().filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.eq(member.id)) {
+                role: role,
+            })
+            .await?;
+        if changed > 0 && !Permissions::of(role).manage_settings {
+            revoke_api_tokens(member.id, team.id).await?;
+        }
+        Ok(changed)
     })
     .await?;
     if changed == 0 {
         return Ok(Err(TeamError::NotFound));
-    }
-    if !Permissions::of(role).manage_settings {
-        revoke_api_tokens(member.id, team.id).await?;
     }
     let url = serde_json::json!({ "url": format!("/teams/{}/dashboard", team.id) });
     notify(member, "permissions.changed", &[("team", team.name.clone())], Some(url)).await;
@@ -268,16 +273,30 @@ pub async fn set_role(actor: &User, team: &Team, member: &User, role: &str) -> l
 
 /// Removing someone else needs the right to manage their role.
 pub async fn remove_member(actor_role: &str, team: &Team, member: &User) -> laravel::Result<Result<(), TeamError>> {
-    let Some(member_role) = role_in(team, member.id).await? else {
-        return Ok(Err(TeamError::NotFound));
-    };
-    if member_role == ROLE_OWNER {
+    if team.owner_id == member.id {
         return Ok(Err(TeamError::OwnerProtected));
     }
-    if !can_manage_member(actor_role, &member_role) {
-        return Ok(Err(TeamError::Forbidden));
+    // The role is read under a lock, so a promotion committed meanwhile is
+    // the one checked.
+    let removed = db::transaction(async |_| {
+        let Some(membership) = TeamUser::query()
+            .filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.eq(member.id))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(Err(TeamError::NotFound));
+        };
+        if !can_manage_member(actor_role, &membership.role) {
+            return Ok(Err(TeamError::Forbidden));
+        }
+        drop_membership(team, member).await?;
+        Ok(Ok(()))
+    })
+    .await?;
+    if let Err(error) = removed {
+        return Ok(Err(error));
     }
-    drop_membership(team, member).await?;
     notify(member, "member.removed", &[("team", team.name.clone())], None).await;
     Ok(Ok(()))
 }
@@ -307,16 +326,19 @@ pub async fn leave_team(user: &User, team: &Team) -> laravel::Result<Result<(), 
 }
 
 async fn drop_membership(team: &Team, member: &User) -> laravel::Result<()> {
-    TeamUser::query()
-        .filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.eq(member.id))
-        .delete()
+    db::transaction(async |_| {
+        TeamUser::query()
+            .filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.eq(member.id))
+            .delete()
+            .await?;
+        revoke_api_tokens(member.id, team.id).await?;
+        update!(User::query().filter(User::id.eq(member.id) & User::current_team_id.eq(team.id)) {
+            current_team_id: None::<u64>,
+        })
         .await?;
-    revoke_api_tokens(member.id, team.id).await?;
-    update!(User::query().filter(User::id.eq(member.id) & User::current_team_id.eq(team.id)) {
-        current_team_id: None::<u64>,
+        Ok(())
     })
-    .await?;
-    Ok(())
+    .await
 }
 
 pub async fn revoke_api_tokens(user_id: u64, team_id: u64) -> laravel::Result<()> {
