@@ -61,10 +61,13 @@ jobs:
             CARGO_INCREMENTAL: 0
             # Override .cargo/config.toml's shared local build-dir for rust-cache...
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
+            # SQLite in memory: a file database hands a finished test's slot
+            # to the next test while the old connection is still closing,
+            # and SQLite refuses the new test's first write at once.
             DATABASE_URL: >-
                 ${{ matrix.db == 'postgres' && 'postgres://postgres@127.0.0.1:5432/laravel'
                 || (matrix.db == 'mysql' || matrix.db == 'mariadb') && 'mysql://root@127.0.0.1:3306/laravel'
-                || 'sqlite://storage/app/ci.sqlite?mode=rwc' }}
+                || 'sqlite::memory:' }}
         steps:
             - uses: actions/checkout@v7
 
