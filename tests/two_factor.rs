@@ -350,3 +350,40 @@ async fn the_two_factor_step_expires_after_its_setting(app: Application) -> lara
         .assert_redirect_to("/login");
     Ok(())
 }
+
+#[laravel::test]
+async fn a_stale_setup_page_does_not_disarm_a_confirmed_secret(_app: Application) -> laravel::Result<()> {
+    let user = member("tabs@example.com").await?;
+    let mut first_tab = Account::User(user.clone());
+    let mut second_tab = Account::User(user.clone());
+    let setup = two_factor::setup(&mut first_tab).await?.unwrap();
+    let mut confirming = Account::User(User::find(user.id).await?.unwrap());
+    two_factor::confirm(&mut confirming, &current(&setup.secret))
+        .await?
+        .unwrap();
+
+    assert!(matches!(
+        two_factor::setup(&mut second_tab).await?,
+        Err(two_factor::Error::AlreadyOn)
+    ));
+    let stored = User::find(user.id).await?.unwrap();
+    assert!(stored.totp_confirmed_at.is_some());
+    assert_eq!(stored.totp_secret.map(|secret| secret.to_string()), Some(setup.secret));
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_code_for_a_replaced_secret_does_not_arm(_app: Application) -> laravel::Result<()> {
+    let user = member("replaced@example.com").await?;
+    let mut first_tab = Account::User(user.clone());
+    let first = two_factor::setup(&mut first_tab).await?.unwrap();
+    let mut second_tab = Account::User(user.clone());
+    two_factor::setup(&mut second_tab).await?.unwrap();
+
+    assert!(matches!(
+        two_factor::confirm(&mut first_tab, &current(&first.secret)).await?,
+        Err(two_factor::Error::NotPending)
+    ));
+    assert!(User::find(user.id).await?.unwrap().totp_confirmed_at.is_none());
+    Ok(())
+}

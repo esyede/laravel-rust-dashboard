@@ -134,6 +134,24 @@ impl Account {
         Ok(())
     }
 
+    /// The account read again under a row lock, inside a transaction.
+    async fn locked(&self) -> laravel::Result<Option<Account>> {
+        Ok(match self {
+            Account::User(user) => User::query()
+                .filter(User::id.eq(user.id))
+                .lock_for_update()
+                .first()
+                .await?
+                .map(Account::User),
+            Account::Admin(admin) => Admin::query()
+                .filter(Admin::id.eq(admin.id))
+                .lock_for_update()
+                .first()
+                .await?
+                .map(Account::Admin),
+        })
+    }
+
     /// The account's passkeys, oldest first.
     pub async fn passkeys(&self) -> laravel::Result<Vec<Passkey>> {
         let owner = match self {
@@ -172,7 +190,19 @@ pub async fn setup(account: &mut Account) -> laravel::Result<Result<Setup, Error
     let mut bytes = [0u8; 20];
     rand::thread_rng().fill_bytes(&mut bytes);
     let secret = BASE32_NOPAD.encode(&bytes);
-    account.save(Some(secret.clone()), None, None).await?;
+    // Re-checked under the lock: a setup page left open must not replace
+    // a secret confirmed from another tab, which would turn 2FA off.
+    let saved = db::transaction(async |_| {
+        if account.locked().await?.is_none_or(|fresh| fresh.confirmed()) {
+            return Ok(Err(Error::AlreadyOn));
+        }
+        account.save(Some(secret.clone()), None, None).await?;
+        Ok(Ok(()))
+    })
+    .await?;
+    if let Err(error) = saved {
+        return Ok(Err(error));
+    }
     Ok(Ok(Setup {
         qr: qr(&otpauth_url(&issuer().await?, account.email(), &secret)),
         secret,
@@ -208,9 +238,31 @@ pub async fn confirm(account: &mut Account, code: &str) -> laravel::Result<Resul
         return Ok(Err(error));
     }
     let (raws, hashes) = mint_recovery_codes();
-    account
-        .save(Some(secret), Some(Timestamp::from(laravel::now())), Some(hashes))
-        .await?;
+    // A setup run meanwhile (another tab) replaced the secret the code was
+    // checked against; that one is armed only by its own code.
+    let saved = db::transaction(async |_| {
+        let Some(fresh) = account.locked().await? else {
+            return Ok(Err(Error::NotPending));
+        };
+        if fresh.confirmed() {
+            return Ok(Err(Error::AlreadyOn));
+        }
+        if fresh.secret().as_deref() != Some(secret.as_str()) {
+            return Ok(Err(Error::NotPending));
+        }
+        account
+            .save(
+                Some(secret.clone()),
+                Some(Timestamp::from(laravel::now())),
+                Some(hashes),
+            )
+            .await?;
+        Ok(Ok(()))
+    })
+    .await?;
+    if let Err(error) = saved {
+        return Ok(Err(error));
+    }
     Ok(Ok(raws))
 }
 
@@ -325,10 +377,14 @@ pub async fn disable(account: &mut Account, code: &str) -> laravel::Result<Resul
     if verify(account, code).await?.is_err() && verify_recovery(account, code).await?.is_err() {
         return Ok(Err(Error::InvalidCode));
     }
-    account.save(None, None, None).await?;
-    for passkey in account.passkeys().await? {
-        passkey.delete().await?;
-    }
+    db::transaction(async |_| {
+        account.save(None, None, None).await?;
+        for passkey in account.passkeys().await? {
+            passkey.delete().await?;
+        }
+        Ok(())
+    })
+    .await?;
     if let Account::User(user) = account {
         notifications::notify(
             user,
