@@ -170,7 +170,28 @@ fn locks() -> laravel::Result<cache::Repository> {
 }
 
 fn lock() -> laravel::Result<cache::Lock> {
-    Ok(locks()?.lock(LOCK, 2.hours()))
+    Ok(locks()?.lock(LOCK, LOCK_TTL.minutes()))
+}
+
+/// How long the lock outlives a run that stopped without releasing it.
+const LOCK_TTL: i64 = 30;
+
+/// Runs `work` while renewing `lock`: a run longer than the lock's life
+/// must not let another take it and clean up the blobs this one uploads.
+async fn holding<T>(lock: &cache::Lock, work: impl Future<Output = T>) -> T {
+    let mut work = std::pin::pin!(work);
+    loop {
+        tokio::select! {
+            result = &mut work => return result,
+            () = tokio::time::sleep(std::time::Duration::from_secs(LOCK_TTL as u64 * 60 / 3)) => {
+                match lock.refresh_for(LOCK_TTL.minutes()).await {
+                    Ok(true) => {}
+                    Ok(false) => tracing::error!("backup lock: lost while running"),
+                    Err(error) => tracing::error!("backup lock: {error}"),
+                }
+            }
+        }
+    }
 }
 
 /// Runs a backup now; `Err(Running)` while another runs.
@@ -179,7 +200,7 @@ pub async fn run() -> laravel::Result<Result<RunResult, Error>> {
     if !lock.acquire().await? {
         return Ok(Err(Error::Running));
     }
-    let result = run_locked().await;
+    let result = holding(&lock, run_locked()).await;
     lock.release().await?;
     result.map(Ok)
 }
@@ -192,10 +213,17 @@ pub async fn start() -> laravel::Result<Result<(), Error>> {
     }
     let owner = lock.owner().to_string();
     let work = async move {
-        if let Err(error) = run_locked().await {
+        let lock = match locks() {
+            Ok(locks) => locks.restore_lock(LOCK, &owner),
+            Err(error) => {
+                tracing::error!("backup lock: {error}");
+                return;
+            }
+        };
+        if let Err(error) = holding(&lock, run_locked()).await {
             tracing::error!("backup: {error}");
         }
-        if let Err(error) = async { locks()?.restore_lock(LOCK, &owner).release().await }.await {
+        if let Err(error) = lock.release().await {
             tracing::error!("backup lock: {error}");
         }
     };
@@ -365,7 +393,10 @@ async fn store_blobs(
     Ok(sent)
 }
 
-fn finish_archive<W: Write + std::io::Seek>(mut archive: zip::ZipWriter<W>, manifest: &Manifest) -> laravel::Result<()> {
+fn finish_archive<W: Write + std::io::Seek>(
+    mut archive: zip::ZipWriter<W>,
+    manifest: &Manifest,
+) -> laravel::Result<()> {
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     archive.start_file(MANIFEST, options).map_err(zip_error)?;
     let mut text = serde_json::to_string_pretty(manifest)?;
@@ -617,7 +648,7 @@ pub async fn restore(source: &Path, allow_unencrypted: bool) -> laravel::Result<
     if !lock.acquire().await? {
         return Ok(Err(Error::Running));
     }
-    let outcome = Box::pin(restore_locked(source, allow_unencrypted)).await;
+    let outcome = holding(&lock, Box::pin(restore_locked(source, allow_unencrypted))).await;
     lock.release().await?;
     outcome.map(Ok)
 }

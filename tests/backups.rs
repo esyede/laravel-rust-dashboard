@@ -487,7 +487,11 @@ async fn a_damaged_upload_copy_stops_the_restore_before_the_database(_app: Appli
     let user = member("blob@example.com").await?;
     let work = backup::WorkDir::new("test-blob")?;
     let stored = stored_backup(work.path()).await?;
-    let name = stored.file_name().and_then(|name| name.to_str()).expect("a name").to_string();
+    let name = stored
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("a name")
+        .to_string();
     storage::put(&banner_blob(&name).await?, b"something else".to_vec()).await?;
     User::query().filter(User::id.eq(user.id)).delete().await?;
 
