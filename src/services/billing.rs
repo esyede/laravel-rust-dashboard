@@ -252,25 +252,20 @@ async fn write_period(team_id: u64, existing: Option<&Subscription>, period: Per
     Ok(())
 }
 
+/// The team's subscription under lock. The team row is locked first, every
+/// time: a team without a subscription waits on the same lock as one with
+/// it, and every billing writer takes the two in the same order.
 async fn locked_subscription(team_id: u64) -> laravel::Result<Option<Subscription>> {
+    db::table("teams")
+        .filter(col("id").eq(team_id))
+        .lock_for_update()
+        .value::<u64>("id")
+        .await?;
     Subscription::query()
         .filter(Subscription::team_id.eq(team_id))
         .lock_for_update()
         .first()
         .await
-}
-
-/// Locks the team's billing: its subscription row, else the team row.
-async fn lock_billing(team_id: u64) -> laravel::Result<Option<Subscription>> {
-    let sub = locked_subscription(team_id).await?;
-    if sub.is_none() {
-        db::table("teams")
-            .filter(col("id").eq(team_id))
-            .lock_for_update()
-            .value::<u64>("id")
-            .await?;
-    }
-    Ok(sub)
 }
 
 pub async fn start_trial(actor: &User, team: &Team, plan_id: u64) -> laravel::Result<Result<(), Error>> {
@@ -284,7 +279,7 @@ pub async fn start_trial(actor: &User, team: &Team, plan_id: u64) -> laravel::Re
     let (grace, trial_days) = (setting_days("grace_days").await?, setting_days("trial_days").await?);
     let (team_id, owner_id) = (team.id, team.owner_id);
     let started = db::transaction(async |_| {
-        let sub = lock_billing(team_id).await?;
+        let sub = locked_subscription(team_id).await?;
         let used = sub.as_ref().is_some_and(|sub| sub.trial_used_at.is_some());
         if trial_days <= 0 || used || state(sub.as_ref(), grace) != FREE {
             return Ok::<_, laravel::Error>(false);
@@ -374,7 +369,7 @@ pub async fn checkout(
     }
     let (team_id, period, actor_id) = (team.id, period.to_string(), actor.id);
     let invoice = db::transaction(async |_| {
-        lock_billing(team_id).await?;
+        locked_subscription(team_id).await?;
         if let Some(open) = open_invoice(team_id, None).await?
             && open.plan_id == plan.id
             && open.period == period
@@ -640,7 +635,7 @@ async fn mark_paid(invoice: Invoice, gateway: &str, event: &PaymentEvent) -> lar
     );
     let paid = db::transaction(async |_| {
         // Billing before the invoice row, the order checkout takes them in.
-        lock_billing(team_id).await?;
+        locked_subscription(team_id).await?;
         let Some(before) = Invoice::query()
             .filter(Invoice::id.eq(id))
             .lock_for_update()
