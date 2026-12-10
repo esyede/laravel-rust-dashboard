@@ -162,3 +162,27 @@ async fn logging_out_takes_the_device_off_the_list(app: Application) -> laravel:
     assert!(device.revoked_at.is_some());
     Ok(())
 }
+
+#[laravel::test]
+async fn a_session_whose_first_requests_overlap_registers_one_device(_app: Application) -> laravel::Result<()> {
+    use app::services::devices::once_per_session;
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::Duration;
+
+    let calls = AtomicU64::new(0);
+    let register = || async {
+        let id = calls.fetch_add(1, Ordering::SeqCst) + 1;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        Ok(id)
+    };
+
+    let (first, second) = tokio::join!(
+        once_per_session("session-a", register),
+        once_per_session("session-a", register)
+    );
+    assert_eq!((first?, second?), (Some(1), Some(1)));
+    assert_eq!(calls.load(Ordering::SeqCst), 1, "one device for the session");
+
+    assert_eq!(once_per_session("session-b", register).await?, Some(2));
+    Ok(())
+}

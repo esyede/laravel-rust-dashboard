@@ -125,31 +125,43 @@ async fn enforce_limit(user: &User, keep: u64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// Registers a session that has no device yet, once: its first requests
-/// may run together, and the session each one saves is its own copy, so
-/// the device id is shared through the cache under a lock on the session.
+/// Registers a session that has no device yet.
 async fn register_session(request: &Request, user: &User) -> laravel::Result<()> {
-    let key = format!("device:session:{}", hash_token(&request.session()?.id()));
+    let session_id = request.session()?.id();
+    let registered = once_per_session(&session_id, async || Ok(register(request, user, false).await?.id)).await?;
+    if let Some(id) = registered {
+        request.session()?.put(SESSION_KEY, id);
+    }
+    Ok(())
+}
+
+/// Runs `register` once for a session and hands every request of it the
+/// same device id: a session's first requests may run together, and the
+/// session each one saves is its own copy, so the id is shared through
+/// the cache under a lock on the session. `None` when another request of
+/// the session is still at it (the next one picks the device up).
+pub async fn once_per_session<F, Fut>(session_id: &str, register: F) -> laravel::Result<Option<u64>>
+where
+    F: FnOnce() -> Fut,
+    Fut: Future<Output = laravel::Result<u64>>,
+{
+    let key = format!("device:session:{}", hash_token(session_id));
     let registered = cache::lock(&format!("{key}:lock"), 10.seconds())?
         .block(5.seconds())
         .get(async || {
             if let Some(id) = cache::get::<u64>(&key).await? {
                 return Ok(id);
             }
-            let row = register(request, user, false).await?;
-            cache::put(&key, &row.id, 10.minutes()).await?;
-            Ok(row.id)
+            let id = register().await?;
+            cache::put(&key, &id, 10.minutes()).await?;
+            Ok(id)
         })
         .await;
-    let id = match registered {
-        Ok(id) => id,
-        // Another request of the session is still at it; the next one
-        // picks its device up.
-        Err(error) if error.is::<LockTimeout>() => return Ok(()),
-        Err(error) => return Err(error),
-    };
-    request.session()?.put(SESSION_KEY, id);
-    Ok(())
+    match registered {
+        Ok(id) => Ok(Some(id)),
+        Err(error) if error.is::<LockTimeout>() => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Runs on every member request: false means the device was signed out. A
