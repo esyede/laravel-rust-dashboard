@@ -135,7 +135,7 @@ impl Account {
     }
 
     /// The account read again under a row lock, inside a transaction.
-    async fn locked(&self) -> laravel::Result<Option<Account>> {
+    pub(crate) async fn locked(&self) -> laravel::Result<Option<Account>> {
         Ok(match self {
             Account::User(user) => User::query()
                 .filter(User::id.eq(user.id))

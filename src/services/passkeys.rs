@@ -8,7 +8,8 @@ use std::io::Cursor;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64URL;
 use ciborium::Value as Cbor;
-use laravel::model::{create, update};
+use laravel::db::{self, col, values};
+use laravel::model::create;
 use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -187,12 +188,6 @@ pub async fn finish_registration(
     let Some(record) = ceremony.and_then(|ceremony| registered(credential, &ceremony, &rp)) else {
         return Ok(Err(Error::Failed));
     };
-    if Passkey::first_where(Passkey::credential_id.eq(&record.id))
-        .await?
-        .is_some()
-    {
-        return Ok(Err(Error::Failed));
-    }
     let name: String = match name.trim() {
         "" => "Passkey".into(),
         name => name.chars().take(100).collect(),
@@ -202,15 +197,43 @@ pub async fn finish_registration(
         Account::User(user) => (Some(user.id), None),
         Account::Admin(admin) => (None, Some(admin.id)),
     };
-    let passkey = create!(Passkey {
-        user_id: user_id,
-        admin_id: admin_id,
-        name: name,
-        credential_id: &record.id,
-        credential: stored
+    // Re-checked under the account lock: 2FA may have been turned off (and
+    // its passkeys deleted) in another tab since the ceremony began, and
+    // two finishes at once must not pass the limit.
+    db::transaction(async |_| {
+        let Some(fresh) = account.locked().await? else {
+            return Ok(Err(Error::Failed));
+        };
+        if !fresh.confirmed() {
+            return Ok(Err(Error::NotEnabled));
+        }
+        if fresh.passkeys().await?.len() >= LIMIT {
+            return Ok(Err(Error::Limit));
+        }
+        if Passkey::first_where(Passkey::credential_id.eq(&record.id))
+            .await?
+            .is_some()
+        {
+            return Ok(Err(Error::Failed));
+        }
+        let created = db::transaction(async |_| {
+            create!(Passkey {
+                user_id: user_id,
+                admin_id: admin_id,
+                name: name.clone(),
+                credential_id: &record.id,
+                credential: stored.clone()
+            })
+            .await
+        })
+        .await;
+        match created {
+            Ok(passkey) => Ok(Ok(passkey)),
+            Err(error) if db::is_unique_violation(&error) => Ok(Err(Error::Failed)),
+            Err(error) => Err(error),
+        }
     })
-    .await?;
-    Ok(Ok(passkey))
+    .await
 }
 
 fn registered(credential: &str, ceremony: &Ceremony, rp: &RelyingParty) -> Option<Record> {
@@ -349,7 +372,7 @@ pub async fn finish_login(
         .await?
         .into_iter()
         .find(|passkey| passkey.credential_id == id);
-    let Some(mut passkey) = passkey.filter(|_| ceremony.allowed.contains(&id)) else {
+    let Some(passkey) = passkey.filter(|_| ceremony.allowed.contains(&id)) else {
         return Ok(Err(Error::Failed));
     };
     let Ok(mut record) = serde_json::from_str::<Record>(&passkey.credential) else {
@@ -360,11 +383,16 @@ pub async fn finish_login(
     };
     record.sign_count = count;
     let stored = serde_json::to_string(&record)?;
-    update!(passkey {
-        credential: stored,
-        last_used_at: laravel::now()
-    })
-    .await?;
+    // Only over the record the answer was checked against: of two sign-ins
+    // with one answer (a replay) or one count (a clone), one passes, and a
+    // passkey deleted meanwhile signs no one in.
+    let updated = db::table("passkeys")
+        .filter(col("id").eq(passkey.id) & col("credential").eq(passkey.credential.as_str()))
+        .update(values! { credential: stored, last_used_at: laravel::now().timestamp() })
+        .await?;
+    if updated == 0 {
+        return Ok(Err(Error::Failed));
+    }
     Ok(Ok(()))
 }
 
