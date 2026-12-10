@@ -314,3 +314,29 @@ async fn a_banner_saved_from_a_stale_form_keeps_the_new_image(_app: Application)
     assert!(storage::missing(&format!("banners/{}", replaced.image_file)).await?);
     Ok(())
 }
+
+#[laravel::test]
+async fn editor_images_no_article_shows_are_pruned(_app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let shown = format!("{}.png", "a".repeat(32));
+    let dropped = format!("{}.jpg", "b".repeat(32));
+    for name in [&shown, &dropped] {
+        storage::put(&format!("{}/{name}", content::NEWS_IMAGE_FOLDER), b"img".to_vec()).await?;
+    }
+    create!(News {
+        title: "With a picture",
+        body: format!(r#"<p><img src="{}{shown}"></p>"#, content::NEWS_IMAGE_PATH),
+        format: "html"
+    })
+    .await?;
+
+    // Within the grace a form may still be saved with it.
+    assert_eq!(
+        content::prune_news_images(std::time::Duration::from_secs(3600)).await?,
+        0
+    );
+    assert_eq!(content::prune_news_images(std::time::Duration::ZERO).await?, 1);
+    assert!(storage::exists(&format!("{}/{shown}", content::NEWS_IMAGE_FOLDER)).await?);
+    assert!(storage::missing(&format!("{}/{dropped}", content::NEWS_IMAGE_FOLDER)).await?);
+    Ok(())
+}

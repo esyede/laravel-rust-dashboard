@@ -23,7 +23,7 @@ use crate::models::{Banner, KycSubmission, News};
 use crate::services::backup_crypt::{self, Kind};
 use crate::services::backup_db::{self, zip_error};
 use crate::services::backup_disks::{self, BackupDisk};
-use crate::services::content::{BANNER_FOLDER, NEWS_IMAGE_FOLDER, NEWS_IMAGE_PATH};
+use crate::services::content::{BANNER_FOLDER, NEWS_IMAGE_FOLDER, news_image_names};
 use crate::services::settings::Settings;
 
 pub const FOLDER: &str = "backups";
@@ -38,13 +38,6 @@ const KYC_FOLDER: &str = "kyc";
 static ARCHIVE_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^backup-\d{8}-\d{6}\.zip$").unwrap());
 static INDEX_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^backup-\d{8}-\d{6}\.json$").unwrap());
 static BLOB_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-f0-9]{64}$").unwrap());
-static NEWS_IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(&format!(
-        r"{}([a-f0-9]{{32}}\.(?:png|jpg|webp))",
-        regex::escape(NEWS_IMAGE_PATH)
-    ))
-    .unwrap()
-});
 
 /// Runs a started backup before answering instead of in the background
 /// (tests).
@@ -361,8 +354,8 @@ async fn upload_keys() -> laravel::Result<Vec<String>> {
         keys.push(upload_key(BANNER_FOLDER, &row.image_file));
     }
     for row in News::query().filter(News::format.eq("html")).get().await? {
-        for capture in NEWS_IMAGE.captures_iter(&row.body) {
-            keys.push(upload_key(NEWS_IMAGE_FOLDER, &capture[1]));
+        for name in news_image_names(&row.body) {
+            keys.push(upload_key(NEWS_IMAGE_FOLDER, name));
         }
     }
     keys.retain(|key| !key.ends_with('/'));

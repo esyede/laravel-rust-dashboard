@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 use laravel::db::{self, col, values};
 use laravel::model::create;
 use laravel::storage;
+use laravel::stream::TryStreamExt;
 use laravel::time::Timestamp;
 use laravel::time::civil::DateTime;
 use regex::Regex;
@@ -476,6 +477,54 @@ static ANY_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^>]*>").unwrap
 static IMAGE_SRC: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^/media/news/[a-f0-9]{32}\.(png|jpg|webp)$").unwrap());
 static IMAGE_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[a-f0-9]{32}\.(png|jpg|webp)$").unwrap());
+static IMAGE_REF: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(&format!(
+        r"{}([a-f0-9]{{32}}\.(?:png|jpg|webp))",
+        regex::escape(NEWS_IMAGE_PATH)
+    ))
+    .unwrap()
+});
+
+/// The editor images an article body shows.
+pub fn news_image_names(body: &str) -> impl Iterator<Item = &str> {
+    IMAGE_REF
+        .captures_iter(body)
+        .filter_map(|capture| capture.get(1).map(|name| name.as_str()))
+}
+
+/// Deletes editor images no article shows and untouched for `min_age`: an
+/// image uploaded into a form not saved yet, or taken out of (or gone
+/// with) an article. Files are listed before the articles are read, so an
+/// image saved into an article meanwhile is seen as shown.
+pub async fn prune_news_images(min_age: std::time::Duration) -> laravel::Result<u64> {
+    let found: Vec<String> = storage::files(NEWS_IMAGE_FOLDER)?.try_collect().await?;
+    let cutoff = std::time::SystemTime::now() - min_age;
+    let mut stale = Vec::new();
+    for key in found {
+        let name = key.rsplit('/').next().unwrap_or_default().to_string();
+        if !IMAGE_NAME.is_match(&name) {
+            continue;
+        }
+        if storage::last_modified(&key).await?.is_some_and(|at| at <= cutoff) {
+            stale.push((key, name));
+        }
+    }
+    if stale.is_empty() {
+        return Ok(0);
+    }
+    let mut shown = HashSet::new();
+    for row in News::query().filter(News::format.eq(FORMAT_HTML)).get().await? {
+        shown.extend(news_image_names(&row.body).map(str::to_string));
+    }
+    let mut deleted = 0;
+    for (key, name) in stale {
+        if !shown.contains(&name) {
+            storage::delete(&key).await?;
+            deleted += 1;
+        }
+    }
+    Ok(deleted)
+}
 static ABSOLUTE_LINK: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"<a href="(https?://[^"]*)" rel="nofollow">"#).unwrap());
 

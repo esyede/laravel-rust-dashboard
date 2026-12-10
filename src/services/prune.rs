@@ -1,4 +1,4 @@
-//! Deletes rows no longer needed, with the retention windows of Settings ›
+//! Deletes rows (and editor images) no longer needed, with the retention windows of Settings ›
 //! System › Retention. Every step is idempotent, so several instances
 //! running it at once is harmless.
 
@@ -51,6 +51,10 @@ pub async fn prune() -> laravel::Result<BTreeMap<&'static str, u64>> {
             .await?;
         result.insert("failed_jobs", deleted);
     }
+
+    // A day gives an article being written time to be saved.
+    let deleted = crate::services::content::prune_news_images(std::time::Duration::from_secs(86_400)).await?;
+    result.insert("news_images", deleted);
     Ok(result)
 }
 
