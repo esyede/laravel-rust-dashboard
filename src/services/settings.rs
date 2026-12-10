@@ -348,6 +348,12 @@ fn env_value(name: &str) -> Option<String> {
 
 const CACHE_KEY: &str = "settings.rows";
 
+/// Bumped on every write; the rows are cached under the version read
+/// before them. A reader that read the rows just before a write stores them
+/// under the old version, which no later reader asks for, so a stale copy
+/// never outlives the write.
+const VERSION_KEY: &str = "settings.version";
+
 async fn read_rows() -> laravel::Result<HashMap<String, String>> {
     Ok(Setting::all()
         .await?
@@ -359,7 +365,7 @@ async fn read_rows() -> laravel::Result<HashMap<String, String>> {
 /// Drops the cached rows; call it after writing the settings table
 /// outside `update`.
 pub async fn forget_cache() {
-    if let Err(error) = cache::forget(CACHE_KEY).await {
+    if let Err(error) = cache::increment_or_add(VERSION_KEY, 1, 3650.days()).await {
         tracing::warn!(%error, "settings cache: forget failed");
     }
 }
@@ -378,7 +384,11 @@ impl Settings {
         let stored = if ttl == 0 {
             read_rows().await?
         } else {
-            match cache::remember(CACHE_KEY, (ttl as i64).seconds(), read_rows).await {
+            let cached = async {
+                let version = cache::get::<i64>(VERSION_KEY).await?.unwrap_or_default();
+                cache::remember(&format!("{CACHE_KEY}.{version}"), (ttl as i64).seconds(), read_rows).await
+            };
+            match cached.await {
                 Ok(stored) => stored,
                 Err(error) => {
                     tracing::error!(%error, "settings cache unavailable; reading the table");
@@ -578,12 +588,24 @@ pub async fn update(values: &[(String, String)]) -> laravel::Result<Result<(), E
                     update!(row { value: value }).await?;
                 }
                 None => {
-                    create!(Setting {
-                        key: *key,
-                        value: value,
-                        group: group
+                    // In a savepoint: a save running beside this one may
+                    // insert the key first; then this value replaces it.
+                    let created = db::transaction(async |_| {
+                        create!(Setting {
+                            key: *key,
+                            value: value.clone(),
+                            group: group
+                        })
+                        .await
                     })
-                    .await?;
+                    .await;
+                    match created {
+                        Ok(_) => {}
+                        Err(error) if db::is_unique_violation(&error) => {
+                            update!(Setting::query().filter(Setting::key.eq(*key)) { value: value }).await?;
+                        }
+                        Err(error) => return Err(error),
+                    }
                 }
             }
         }
