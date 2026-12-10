@@ -1,5 +1,6 @@
 //! Magic-link sign-in.
 
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::time::Timestamp;
 use rand::RngCore;
@@ -130,38 +131,64 @@ pub async fn consume_magic_link(
         _ => {}
     }
 
-    // Atomic single-use claim: of two concurrent clicks only one wins.
-    let claimed = update!(AuthToken::query().filter(AuthToken::id.eq(token.id) & AuthToken::used_at.is_null()) {
-        used_at: laravel::now(),
-    })
-    .await?;
-    if claimed == 0 {
-        return Ok(Err(AuthError::InvalidLink));
-    }
-
-    let now = laravel::now();
-    match existing {
-        Some(mut user) => {
-            update!(user {
-                email_verified_at: now.clone(),
-                last_login_at: now
-            })
-            .await?;
-            Ok(Ok((user, false)))
+    // The claim and the account change commit together: a failure leaves
+    // the link usable.
+    db::transaction(async |_| {
+        // Atomic single-use claim: of two concurrent clicks only one wins.
+        if !claim(token.id).await? {
+            return Ok(Err(AuthError::InvalidLink));
         }
-        None => {
-            let user = create!(User {
+        let now = laravel::now();
+        if let Some(mut user) = existing {
+            sign_in(&mut user).await?;
+            return Ok(Ok((user, false)));
+        }
+        // In a savepoint: a signup through another link for the same
+        // address may have made the account since it was looked up.
+        let created = db::transaction(async |_| {
+            create!(User {
                 email: &email,
                 name: token.name.as_deref().unwrap_or_default(),
                 locale: locale,
                 terms_accepted_at: now.clone(),
                 email_verified_at: now.clone(),
-                last_login_at: now,
+                last_login_at: now.clone(),
             })
-            .await?;
-            Ok(Ok((user, true)))
+            .await
+        })
+        .await;
+        match created {
+            Ok(user) => Ok(Ok((user, true))),
+            Err(error) if db::is_unique_violation(&error) => {
+                let Some(mut user) = User::first_where(User::email.eq(&email)).await? else {
+                    return Err(error);
+                };
+                sign_in(&mut user).await?;
+                Ok(Ok((user, false)))
+            }
+            Err(error) => Err(error),
         }
-    }
+    })
+    .await
+}
+
+/// Marks a link used; false when another request used it first.
+async fn claim(token_id: u64) -> laravel::Result<bool> {
+    let claimed = update!(AuthToken::query().filter(AuthToken::id.eq(token_id) & AuthToken::used_at.is_null()) {
+        used_at: laravel::now(),
+    })
+    .await?;
+    Ok(claimed > 0)
+}
+
+async fn sign_in(user: &mut User) -> laravel::Result<()> {
+    let now = laravel::now();
+    update!(user {
+        email_verified_at: now.clone(),
+        last_login_at: now
+    })
+    .await?;
+    Ok(())
 }
 
 /// Stores a link that moves `user` to `new_email`, mailed to the new
@@ -203,20 +230,28 @@ pub async fn consume_email_change(
     {
         return Ok(Err(AuthError::EmailTaken));
     }
-    let claimed = update!(AuthToken::query().filter(AuthToken::id.eq(token.id) & AuthToken::used_at.is_null()) {
-        used_at: laravel::now(),
+    db::transaction(async |_| {
+        if !claim(token.id).await? {
+            return Ok(Err(AuthError::InvalidLink));
+        }
+        let previous = user.email.clone();
+        // Another account may have taken the address since the check; the
+        // rollback leaves the link usable.
+        update!(user {
+            email: &email,
+            email_verified_at: laravel::now()
+        })
+        .await?;
+        Ok(Ok((user, previous)))
     })
-    .await?;
-    if claimed == 0 {
-        return Ok(Err(AuthError::InvalidLink));
-    }
-    let previous = std::mem::take(&mut user.email);
-    update!(user {
-        email: &email,
-        email_verified_at: laravel::now()
+    .await
+    .or_else(|error| {
+        if db::is_unique_violation(&error) {
+            Ok(Err(AuthError::EmailTaken))
+        } else {
+            Err(error)
+        }
     })
-    .await?;
-    Ok(Ok((user, previous)))
 }
 
 /// Onboarding is done once the account has a name and accepted the terms.
