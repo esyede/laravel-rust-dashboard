@@ -175,19 +175,22 @@ pub async fn delete(user: User) -> laravel::Result<Result<(), AccountError>> {
     // Rows go with the account; the files only once that has committed, so
     // a failed delete keeps the images its rows point to.
     let files = db::transaction(async |_tx| {
-        // The user's row is locked so a team created meanwhile is seen here.
-        db::table("users")
+        // The user's row is locked so a team created meanwhile is seen here,
+        // and its address read again: an email change confirmed since the
+        // request began moved the invitations to the new one.
+        let email = db::table("users")
             .filter(col("id").eq(user.id))
             .lock_for_update()
-            .value::<u64>("id")
-            .await?;
+            .value::<String>("email")
+            .await?
+            .unwrap_or_else(|| user.email.clone());
         if Team::query().filter(Team::owner_id.eq(user.id)).exists().await? {
             return Ok(None);
         }
         let files = crate::services::kyc::delete_rows_for(&user).await?;
         anonymize_activity(user.id).await?;
         TeamInvitation::query()
-            .filter(TeamInvitation::email.eq(&user.email))
+            .filter(TeamInvitation::email.eq(&email))
             .delete()
             .await?;
         user.delete().await?;
