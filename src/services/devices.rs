@@ -34,30 +34,41 @@ pub async fn register(request: &Request, user: &User, alert: bool) -> laravel::R
     let ua = request.header("User-Agent").unwrap_or_default().to_string();
     let (browser, os) = parse_user_agent(&ua);
     let fingerprint = format!("{browser}|{os}");
-    let known = UserDevice::query()
-        .filter(UserDevice::user_id.eq(user.id) & UserDevice::fingerprint.eq(&fingerprint))
-        .count()
+    // Sign-ins of one account run one at a time, so the counts and the
+    // limit see each other's rows.
+    let (row, is_new_pair) = db::transaction(async |_| {
+        User::query()
+            .filter(User::id.eq(user.id))
+            .lock_for_update()
+            .first()
+            .await?;
+        let known = UserDevice::query()
+            .filter(UserDevice::user_id.eq(user.id) & UserDevice::fingerprint.eq(&fingerprint))
+            .count()
+            .await?;
+        let seen = UserDevice::query()
+            .filter(UserDevice::user_id.eq(user.id))
+            .count()
+            .await?;
+        let row = create!(UserDevice {
+            user_id: user.id,
+            browser: browser,
+            os: os,
+            fingerprint: &fingerprint,
+            user_agent: truncate(&ua, 1000),
+            ip: request.ip().to_string(),
+            last_seen_at: laravel::now()
+        })
         .await?;
-    let seen = UserDevice::query()
-        .filter(UserDevice::user_id.eq(user.id))
-        .count()
-        .await?;
-    let row = create!(UserDevice {
-        user_id: user.id,
-        browser: browser,
-        os: os,
-        fingerprint: fingerprint,
-        user_agent: truncate(&ua, 1000),
-        ip: request.ip().to_string(),
-        last_seen_at: laravel::now()
+        enforce_limit(user, row.id).await?;
+        Ok((row, seen > 0 && known == 0))
     })
     .await?;
     request.session()?.put(SESSION_KEY, row.id);
-    if alert && seen > 0 && known == 0 {
+    if alert && is_new_pair {
         let raw = issue_revoke_token(&row).await?;
         send_alert(user, &row, &raw).await;
     }
-    enforce_limit(user, row.id).await?;
     Ok(row)
 }
 
