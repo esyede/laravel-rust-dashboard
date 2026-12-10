@@ -242,22 +242,36 @@ async fn run_inner() -> laravel::Result<RunResult> {
         now = now.checked_add(1.second())?;
         name = format!("backup-{}.zip", now.strftime("%Y%m%d-%H%M%S"));
     }
-    let (files, missing) = hash_uploads().await?;
-    let mut manifest = Manifest {
+    let zip = work.0.join("archive.zip");
+    let mut archive = zip::ZipWriter::new(std::io::BufWriter::new(std::fs::File::create(&zip)?));
+    // The upload keys come from the same view of the database as the dump,
+    // so the archive lists exactly the files its rows refer to.
+    let (tables, keys) = Box::pin(backup_db::snapshot(async || {
+        let tables = Box::pin(backup_db::dump(&mut archive)).await?;
+        Ok((tables, upload_keys().await?))
+    }))
+    .await?;
+    let (files, missing) = hash_uploads(keys).await?;
+    let manifest = Manifest {
         format: FORMAT,
         app: laravel::config().app.name.clone(),
         created_at: now.timestamp().to_string(),
         database: backup_db::driver_name()?.to_string(),
-        tables: BTreeMap::new(),
+        tables,
         upload_disk: laravel::config().filesystems.default.clone(),
         uploads: files.len(),
         files,
         missing,
     };
-    let (indexes, _) = read_indexes(&disk).await?;
+    finish_archive(archive, &manifest)?;
+
+    // An index whose archive is missing belongs to a run that stopped
+    // part way: its blobs may never have been uploaded.
+    let (indexes, archives) = read_indexes(&disk).await?;
     let mut stored: HashSet<String> = indexes
-        .values()
-        .flat_map(|index| index.files.values().cloned())
+        .iter()
+        .filter(|(name, _)| archives.contains(*name))
+        .flat_map(|(_, index)| index.files.values().cloned())
         .collect();
     let index = serde_json::to_vec(&Index {
         files: manifest.files.clone(),
@@ -266,8 +280,6 @@ async fn run_inner() -> laravel::Result<RunResult> {
 
     let outcome = async {
         let sent = Box::pin(store_blobs(&disk, &manifest.files, &mut stored)).await?;
-        let zip = work.0.join("archive.zip");
-        Box::pin(write_archive(&zip, &mut manifest)).await?;
         let path = work.0.join(&name);
         backup_crypt::seal(&zip, &path, &backup_crypt::current_key()?)?;
         let size = std::fs::metadata(&path)?.len();
@@ -315,10 +327,10 @@ async fn upload_keys() -> laravel::Result<Vec<String>> {
     Ok(keys)
 }
 
-async fn hash_uploads() -> laravel::Result<(BTreeMap<String, String>, Vec<String>)> {
+async fn hash_uploads(keys: Vec<String>) -> laravel::Result<(BTreeMap<String, String>, Vec<String>)> {
     let mut files = BTreeMap::new();
     let mut missing = Vec::new();
-    for key in upload_keys().await? {
+    for key in keys {
         if storage::missing(&key).await? {
             missing.push(key);
             continue;
@@ -353,13 +365,10 @@ async fn store_blobs(
     Ok(sent)
 }
 
-async fn write_archive(path: &Path, manifest: &mut Manifest) -> laravel::Result<()> {
-    let file = std::fs::File::create(path)?;
-    let mut archive = zip::ZipWriter::new(std::io::BufWriter::new(file));
-    manifest.tables = Box::pin(backup_db::dump(&mut archive)).await?;
+fn finish_archive<W: Write + std::io::Seek>(mut archive: zip::ZipWriter<W>, manifest: &Manifest) -> laravel::Result<()> {
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     archive.start_file(MANIFEST, options).map_err(zip_error)?;
-    let mut text = serde_json::to_string_pretty(&manifest)?;
+    let mut text = serde_json::to_string_pretty(manifest)?;
     text.push('\n');
     archive.write_all(text.as_bytes())?;
     archive.finish().map_err(zip_error)?.flush()?;
@@ -622,32 +631,26 @@ async fn restore_locked(source: &Path, allow_unencrypted: bool) -> laravel::Resu
         .file_names()
         .any(|name| name.is_ok_and(|name| name.starts_with(UPLOADS)));
     let from_blobs = !manifest.files.is_empty() && !carries_uploads;
-    let disk = backup_disks::open().await?;
+    // Everything the uploads need is fetched and checked before the
+    // database is replaced, so a missing or damaged copy stops the restore
+    // while nothing has changed yet.
+    let mut uploads: Vec<(String, PathBuf)> = Vec::new();
     if from_blobs {
-        for (key, hash) in &manifest.files {
-            if !disk.exists(&blob_key(hash)).await? {
+        let disk = backup_disks::open().await?;
+        for (n, (key, hash)) in manifest.files.iter().enumerate() {
+            let blob = work.path().join(format!("blob-{n}"));
+            if !disk.download(&blob_key(hash), &blob).await? {
                 let name = backup_disks::name(&Settings::load().await?);
                 return Err(laravel::Error::msg(format!(
                     "backup disk \"{name}\" lacks {key} (restore the downloaded zip instead)"
                 )));
             }
-        }
-    }
-    let tables = backup_db::restore(&mut archive).await?;
-    let mut uploads = 0;
-    if from_blobs {
-        for (key, hash) in &manifest.files {
-            let data = disk
-                .get(&blob_key(hash))
-                .await?
-                .ok_or_else(|| laravel::Error::msg(format!("restore {key}: the stored copy is missing")))?;
-            if &sha256(&data) != hash {
+            if &sha256(&std::fs::read(&blob)?) != hash {
                 return Err(laravel::Error::msg(format!(
                     "restore {key}: the stored copy is damaged"
                 )));
             }
-            storage::put(key, data).await?;
-            uploads += 1;
+            uploads.push((key.clone(), blob));
         }
     } else {
         let names: Vec<String> = archive
@@ -664,13 +667,17 @@ async fn restore_locked(source: &Path, allow_unencrypted: bool) -> laravel::Resu
             if !valid_upload_key(key) {
                 return Err(laravel::Error::msg(format!("unexpected file in backup: {name}")));
             }
+            let path = work.path().join(format!("upload-{}", uploads.len()));
             let mut entry = archive.by_name(&name).map_err(zip_error)?;
-            let mut data = Vec::new();
-            entry.read_to_end(&mut data)?;
-            storage::put(key, data).await?;
-            uploads += 1;
+            std::io::copy(&mut entry, &mut std::fs::File::create(&path)?)?;
+            uploads.push((key.to_string(), path));
         }
     }
+    let tables = backup_db::restore(&mut archive).await?;
+    for (key, path) in &uploads {
+        storage::put(key, std::fs::read(path)?).await?;
+    }
+    let uploads = uploads.len();
     cache::flush().await?;
     Ok(Restored {
         created_at: manifest.created_at,

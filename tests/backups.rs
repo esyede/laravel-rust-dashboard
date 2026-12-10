@@ -441,3 +441,57 @@ async fn admins_connect_google_drive_with_the_pasted_address(app: Application) -
     );
     Ok(())
 }
+
+async fn banner(bytes: &[u8]) -> laravel::Result<()> {
+    storage::put("banners/aa.img", bytes.to_vec()).await?;
+    create!(Banner {
+        title: "Hello",
+        image_file: "aa.img",
+        image_mime: "image/png",
+        is_active: true
+    })
+    .await?;
+    Ok(())
+}
+
+/// The blob key the stored index of `name` lists for the banner.
+async fn banner_blob(name: &str) -> laravel::Result<String> {
+    let index = storage::get(&format!("backups/{}.json", name.trim_end_matches(".zip"))).await?;
+    let index: serde_json::Value = serde_json::from_slice(&index)?;
+    let hash = index["files"]["banners/aa.img"].as_str().expect("listed").to_string();
+    Ok(format!("backups/blobs/{hash}"))
+}
+
+#[laravel::test]
+async fn a_run_cut_short_does_not_leave_its_uploads_unstored(_app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    enable().await?;
+    banner(b"banner-bytes").await?;
+    let first = backup::run().await?.expect("ran").name;
+    let blob = banner_blob(&first).await?;
+    // What a run stopped after writing its index leaves: no archive, no blob.
+    storage::delete(&format!("backups/{first}")).await?;
+    storage::delete(&blob).await?;
+
+    let second = backup::run().await?.expect("ran");
+    assert_eq!(second.stored, 1);
+    assert!(storage::exists(&blob).await?);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_damaged_upload_copy_stops_the_restore_before_the_database(_app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    enable().await?;
+    banner(b"banner-bytes").await?;
+    let user = member("blob@example.com").await?;
+    let work = backup::WorkDir::new("test-blob")?;
+    let stored = stored_backup(work.path()).await?;
+    let name = stored.file_name().and_then(|name| name.to_str()).expect("a name").to_string();
+    storage::put(&banner_blob(&name).await?, b"something else".to_vec()).await?;
+    User::query().filter(User::id.eq(user.id)).delete().await?;
+
+    assert!(backup::restore(&stored, false).await.is_err());
+    assert!(User::find(user.id).await?.is_none(), "nothing was restored");
+    Ok(())
+}

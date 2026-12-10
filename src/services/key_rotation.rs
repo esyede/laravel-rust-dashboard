@@ -129,10 +129,7 @@ impl Rotation {
             let status = self.rotate(&sealed);
             count.tally(&status);
             if let (Status::Rotated(fresh), false) = (status, self.dry_run) {
-                db::table("settings")
-                    .filter(col("id").eq(id))
-                    .update(Values::new().set("value", serde_json::Value::String(fresh)))
-                    .await?;
+                swap_setting(id, &sealed, fresh).await?;
             }
         }
         if !self.dry_run {
@@ -179,10 +176,10 @@ impl Rotation {
                 .limit(self.batch)
                 .get()
                 .await?;
-            for (_, document, selfie) in &rows {
+            for (id, document, selfie) in &rows {
                 for name in [document, selfie] {
                     if !name.is_empty() {
-                        self.kyc_file(name, count).await?;
+                        self.kyc_file(*id, name, count).await?;
                     }
                 }
             }
@@ -194,7 +191,7 @@ impl Rotation {
         }
     }
 
-    async fn kyc_file(&self, name: &str, count: &mut Count) -> laravel::Result<()> {
+    async fn kyc_file(&self, id: i64, name: &str, count: &mut Count) -> laravel::Result<()> {
         let base = name.rsplit('/').next().unwrap_or_default();
         let key = format!("{KYC_FOLDER}/{base}");
         if storage::missing(&key).await? {
@@ -211,9 +208,39 @@ impl Rotation {
                 let _ = storage::delete(&tmp).await;
                 return Err(error);
             }
+            // The submission may have been deleted while the file was
+            // rewritten; the rewrite must not bring the file back.
+            let still_used = db::table("kyc_submissions")
+                .filter(col("id").eq(id) & (col("document_file").eq(name) | col("selfie_file").eq(name)))
+                .exists()
+                .await?;
+            if !still_used {
+                storage::delete(&key).await?;
+            }
         }
         Ok(())
     }
+}
+
+/// Writes `fresh` only if the setting still holds `sealed`: one saved
+/// meanwhile is already under the new key and must not be overwritten.
+async fn swap_setting(id: u64, sealed: &str, fresh: String) -> laravel::Result<()> {
+    db::transaction(async |_| {
+        let current = Setting::query()
+            .filter(Setting::id.eq(id))
+            .lock_for_update()
+            .first()
+            .await?
+            .and_then(|row| row.value);
+        if current.as_ref().and_then(|value| value.as_str()) == Some(sealed) {
+            db::table("settings")
+                .filter(col("id").eq(id))
+                .update(Values::new().set("value", serde_json::Value::String(fresh)))
+                .await?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// The stored secret settings: (row id, sealed value).

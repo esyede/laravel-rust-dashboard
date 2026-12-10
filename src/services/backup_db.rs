@@ -146,6 +146,41 @@ fn dump_value(row: &Row, index: usize, kind: Kind) -> laravel::Result<Value> {
     })
 }
 
+/// Runs `work` against one view of the database, so what it reads across
+/// tables belongs together: a child row is never dumped without its parent.
+/// MySQL's default REPEATABLE READ and SQLite's transactions already give
+/// that view; PostgreSQL needs asking for it.
+pub async fn snapshot<T>(work: impl AsyncFnOnce() -> laravel::Result<T>) -> laravel::Result<T> {
+    let connection = connection()?;
+    let mut work = Some(work);
+    let mut refused = false;
+    let result = connection
+        .transaction(async |_| {
+            if connection.driver() == Driver::Postgres
+                && let Err(error) = connection
+                    .query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+                    .statement()
+                    .await
+            {
+                refused = true;
+                return Err(error);
+            }
+            (work.take().expect("runs once"))().await
+        })
+        .await;
+    if !refused {
+        return result;
+    }
+    // Refused inside an outer transaction (the test harness), which
+    // already isolates the work.
+    if let Err(error) = &result {
+        tracing::warn!("backup snapshot: {error}");
+    }
+    connection
+        .transaction(async |_| (work.take().expect("runs once"))().await)
+        .await
+}
+
 /// Writes every table into the archive; returns the row count per table.
 pub async fn dump<W: Write + std::io::Seek>(archive: &mut zip::ZipWriter<W>) -> laravel::Result<BTreeMap<String, i64>> {
     let connection = connection()?;
