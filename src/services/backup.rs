@@ -135,6 +135,22 @@ fn valid_upload_key(key: &str) -> bool {
         && name != ".."
 }
 
+/// Deletes the uploads no restored row refers to: added after the backup,
+/// they belong to rows the restore removed (KYC documents among them must
+/// not outlive their rows).
+async fn remove_unreferenced_uploads() -> laravel::Result<()> {
+    let keep: HashSet<String> = upload_keys().await?.into_iter().collect();
+    for folder in [KYC_FOLDER, BANNER_FOLDER, NEWS_IMAGE_FOLDER] {
+        let found: Vec<String> = storage::files(folder)?.try_collect().await?;
+        for key in found {
+            if valid_upload_key(&key) && !keep.contains(&key) {
+                storage::delete(&key).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn sha256(data: &[u8]) -> String {
     hex::encode(Sha256::digest(data))
 }
@@ -709,6 +725,7 @@ async fn restore_locked(source: &Path, allow_unencrypted: bool) -> laravel::Resu
         storage::put(key, std::fs::read(path)?).await?;
     }
     let uploads = uploads.len();
+    remove_unreferenced_uploads().await?;
     cache::flush().await?;
     Ok(Restored {
         created_at: manifest.created_at,

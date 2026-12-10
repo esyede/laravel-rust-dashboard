@@ -520,3 +520,18 @@ async fn ids_handed_out_after_the_backup_are_not_handed_out_again(_app: Applicat
     );
     Ok(())
 }
+
+#[laravel::test]
+async fn uploads_added_after_the_backup_go_with_their_rows(_app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    enable().await?;
+    let work = backup::WorkDir::new("test-orphans")?;
+    let stored = stored_backup(work.path()).await?;
+    banner(b"added later").await?;
+    storage::put("kyc/0123abcd.bin", b"sealed document".to_vec()).await?;
+
+    backup::restore(&stored, false).await?.expect("restored");
+    assert!(storage::missing("banners/aa.img").await?);
+    assert!(storage::missing("kyc/0123abcd.bin").await?);
+    Ok(())
+}
