@@ -281,3 +281,36 @@ async fn the_editor_image_limit_follows_the_news_setting(app: Application) -> la
         .assert_json_path("error", "The image must be 1 MB or smaller.");
     Ok(())
 }
+
+fn banner_input(title: &str, image: Option<&[u8]>) -> content::BannerInput {
+    content::BannerInput {
+        title: title.into(),
+        link_url: String::new(),
+        sort_order: 1,
+        active: true,
+        image: image.map(|bytes| [b"\x89PNG\r\n\x1a\n".as_slice(), bytes].concat()),
+    }
+}
+
+#[laravel::test]
+async fn a_banner_saved_from_a_stale_form_keeps_the_new_image(_app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let banner = content::create_banner(banner_input("Spring", Some(b"first"))).await?;
+    let stale = Banner::find(banner.id).await?.unwrap();
+
+    assert!(content::update_banner(&stale, banner_input("Spring", Some(b"second"))).await?);
+    let replaced = Banner::find(banner.id).await?.unwrap();
+    assert!(storage::missing(&format!("banners/{}", banner.image_file)).await?);
+
+    assert!(!content::update_banner(&stale, banner_input("Summer", None)).await?);
+    let kept = Banner::find(banner.id).await?.unwrap();
+    assert_eq!(
+        (kept.title.as_str(), &kept.image_file),
+        ("Spring", &replaced.image_file)
+    );
+    assert!(storage::exists(&format!("banners/{}", kept.image_file)).await?);
+
+    content::delete_banner(&stale).await?;
+    assert!(storage::missing(&format!("banners/{}", replaced.image_file)).await?);
+    Ok(())
+}

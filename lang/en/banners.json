@@ -16,6 +16,7 @@
     "title": "Banners",
     "subtitle": "Slides on the member dashboard.",
     "create": "Add banner",
+    "changed": "This banner was changed or deleted meanwhile. Nothing was saved; open it again.",
     "edit_title": "Edit banner",
     "empty": "No banners yet.",
     "empty_body": "Add one to show a slide on every member's dashboard.",

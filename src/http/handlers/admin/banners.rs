@@ -121,7 +121,10 @@ pub async fn update(
     if !errors.is_empty() {
         return Ok(invalid(&request, Some(&row), echo, errors, max_mb));
     }
-    content::update_banner(&row, input).await?;
+    if !content::update_banner(&row, input).await? {
+        request.session()?.flash("flash.error", "banners.admin.changed");
+        return Ok(htmx::location(&request, "/admin/banners"));
+    }
     log(&request, &admin, "admin.banner_updated", &row).await;
     request.session()?.flash("flash.success", "banners.admin.updated");
     Ok(htmx::location(&request, "/admin/banners"))

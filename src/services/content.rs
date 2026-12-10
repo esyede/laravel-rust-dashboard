@@ -153,46 +153,67 @@ pub async fn create_banner(input: BannerInput) -> laravel::Result<Banner> {
     created
 }
 
-/// Saves the form; a new image replaces (and deletes) the old one.
-pub async fn update_banner(row: &Banner, input: BannerInput) -> laravel::Result<()> {
-    let mut file = (row.image_file.clone(), row.image_mime.clone());
+/// Saves the form; a new image replaces (and deletes) the old one. False
+/// when the banner was deleted, or its image replaced, since `row` was
+/// read: nothing is saved then.
+pub async fn update_banner(row: &Banner, input: BannerInput) -> laravel::Result<bool> {
+    let mut image = None;
     if let Some(data) = input.image {
         let mime = sniff_banner(&data, image_max_mb("banners").await?).map_err(laravel::Error::msg)?;
-        file = (
-            store(BANNER_FOLDER, &images::random_name("img"), data).await?,
-            mime.into(),
-        );
+        image = Some((store(BANNER_FOLDER, &images::random_name("img"), data).await?, mime));
     }
     let link = Some(input.link_url.trim().to_string()).filter(|link| !link.is_empty());
+    let mut values = values! {
+        title: input.title.trim(),
+        link_url: link,
+        sort_order: input.sort_order,
+        is_active: input.active,
+        updated_at: laravel::now().timestamp(),
+    };
+    // Only a new image is written, and only over the one this form showed:
+    // a save from a stale form must not point the row at a deleted file.
+    if let Some((name, mime)) = &image {
+        values = values.set("image_file", name.as_str()).set("image_mime", *mime);
+    }
     let saved = db::table("banners")
-        .filter(col("id").eq(row.id))
-        .update(values! {
-            title: input.title.trim(),
-            link_url: link,
-            image_file: &file.0,
-            image_mime: &file.1,
-            sort_order: input.sort_order,
-            is_active: input.active,
-            updated_at: laravel::now().timestamp(),
-        })
+        .filter(col("id").eq(row.id) & col("image_file").eq(row.image_file.as_str()))
+        .update(values)
         .await;
-    let replaced = file.0 != row.image_file;
-    match saved {
-        Ok(_) if replaced => remove(BANNER_FOLDER, &row.image_file).await,
-        Err(error) => {
-            if replaced {
-                remove(BANNER_FOLDER, &file.0).await;
+    match (saved, image) {
+        (Ok(1), Some(_)) => remove(BANNER_FOLDER, &row.image_file).await,
+        (Ok(1), None) => {}
+        (Ok(_), image) => {
+            if let Some((name, _)) = image {
+                remove(BANNER_FOLDER, &name).await;
+            }
+            return Ok(false);
+        }
+        (Err(error), image) => {
+            if let Some((name, _)) = image {
+                remove(BANNER_FOLDER, &name).await;
             }
             return Err(error);
         }
-        Ok(_) => {}
     }
-    Ok(())
+    Ok(true)
 }
 
+/// Deletes the banner and the image it holds now (not the one `row` read).
 pub async fn delete_banner(row: &Banner) -> laravel::Result<()> {
-    db::table("banners").filter(col("id").eq(row.id)).delete().await?;
-    remove(BANNER_FOLDER, &row.image_file).await;
+    let id = row.id;
+    let image = db::transaction(async |_| {
+        let current = db::table("banners")
+            .filter(col("id").eq(id))
+            .lock_for_update()
+            .value::<String>("image_file")
+            .await?;
+        db::table("banners").filter(col("id").eq(id)).delete().await?;
+        Ok(current)
+    })
+    .await?;
+    if let Some(image) = image {
+        remove(BANNER_FOLDER, &image).await;
+    }
     Ok(())
 }
 

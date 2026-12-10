@@ -16,6 +16,7 @@
     "title": "Banner",
     "subtitle": "Slide di dasbor member.",
     "create": "Tambah banner",
+    "changed": "Banner ini diubah atau dihapus di saat yang sama. Tidak ada yang disimpan; buka lagi.",
     "edit_title": "Ubah banner",
     "empty": "Belum ada banner.",
     "empty_body": "Tambahkan banner untuk menampilkan slide di dasbor setiap member.",
