@@ -167,11 +167,13 @@ async fn spend_daily_mail(team: &Team) -> laravel::Result<bool> {
 }
 
 /// A fresh link and expiry; an expired invitation needs a free seat again.
+/// `None` when another resend renewed it since it was loaded (a double
+/// submit): that one's link is the live one, so nothing is sent again.
 pub async fn resend(
     actor_role: &str,
     team: &Team,
     mut invitation: TeamInvitation,
-) -> Outcome<(String, TeamInvitation)> {
+) -> Outcome<Option<(String, TeamInvitation)>> {
     if !Permissions::of(actor_role).manage_members || invitation.team_id != team.id {
         return Ok(Err(InvitationError::Forbidden));
     }
@@ -190,6 +192,12 @@ pub async fn resend(
             .lock_for_update()
             .value::<u64>("id")
             .await?;
+        match TeamInvitation::find(invitation.id).await? {
+            None => return Ok(Err(InvitationError::NotFound)),
+            Some(row) if row.accepted_at.is_some() => return Ok(Err(InvitationError::Used)),
+            Some(row) if row.token_hash != invitation.token_hash => return Ok(Ok(false)),
+            Some(_) => {}
+        }
         if expired(&invitation) && slots_used(team).await? >= limit {
             return Ok(Err(InvitationError::MemberLimit));
         }
@@ -201,15 +209,17 @@ pub async fn resend(
             expires_at: expires_at,
         })
         .await?;
-        Ok(if updated == 0 { Err(InvitationError::Used) } else { Ok(()) })
+        Ok(if updated == 0 { Err(InvitationError::Used) } else { Ok(true) })
     })
     .await?;
-    if let Err(error) = renewed {
-        return Ok(Err(error));
+    match renewed {
+        Err(error) => return Ok(Err(error)),
+        Ok(false) => return Ok(Ok(None)),
+        Ok(true) => {}
     }
     invitation.token_hash = hash;
     invitation.expires_at = expires_at;
-    Ok(Ok((raw, invitation)))
+    Ok(Ok(Some((raw, invitation))))
 }
 
 pub async fn revoke(actor_role: &str, team: &Team, invitation: TeamInvitation) -> Outcome<()> {

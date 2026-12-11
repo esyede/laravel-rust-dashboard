@@ -18,8 +18,10 @@ pub async fn store(
         None => Err(invitations::InvitationError::NotFound),
     };
     match result {
-        Ok((raw, invitation)) => {
-            send_mail(&user, &team, &invitation.email, &raw).await;
+        Ok(renewed) => {
+            if let Some((raw, invitation)) = renewed {
+                send_mail(&user, &team, &invitation.email, &raw).await;
+            }
             session.flash("flash.success", "invitation.resent");
         }
         Err(error) => session.flash("flash.error", error.to_string()),

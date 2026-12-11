@@ -535,3 +535,27 @@ async fn resending_an_invitation_accepted_meanwhile_renews_nothing(_app: Applica
     assert_eq!(row.token_hash, stale.token_hash);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_double_submitted_resend_renews_the_link_once(_app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    invitations::invite(&owner, "owner", &team, "twice@example.com", "editor")
+        .await?
+        .expect("invite");
+    let loaded = TeamInvitation::first_where(TeamInvitation::email.eq("twice@example.com"))
+        .await?
+        .expect("pending");
+
+    let (raw, _) = invitations::resend("owner", &team, loaded.clone())
+        .await?
+        .expect("first")
+        .expect("renewed");
+    assert!(
+        invitations::resend("owner", &team, loaded)
+            .await?
+            .expect("second")
+            .is_none()
+    );
+    assert!(invitations::find_by_token(&raw).await?.is_some());
+    Ok(())
+}
