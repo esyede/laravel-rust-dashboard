@@ -116,3 +116,13 @@ async fn deleting_removes_the_account_and_anonymizes_its_audit_trail(app: Applic
     );
     Ok(())
 }
+
+#[laravel::test]
+async fn a_second_delete_of_the_same_account_reports_it_gone(_app: Application) -> laravel::Result<()> {
+    let user = member("twice@example.com").await?;
+    let stale = user.clone();
+
+    assert!(app::services::accounts::delete(user).await?.expect("deleted"));
+    assert!(!app::services::accounts::delete(stale).await?.expect("gone"));
+    Ok(())
+}

@@ -102,16 +102,21 @@ pub async fn destroy(
         return Ok(Redirect::to("/settings/profile"));
     }
     let (id, email, locale) = (user.id, user.email.clone(), user.locale.clone());
-    if let Err(error) = accounts::delete(user).await? {
-        session.flash("flash.error", error.to_string());
-        return Ok(Redirect::to("/settings/profile"));
-    }
-    if let Err(error) = mail::send("account.deleted", &locale, &email, &[]).await {
+    let removed = match accounts::delete(user).await? {
+        Ok(removed) => removed,
+        Err(error) => {
+            session.flash("flash.error", error.to_string());
+            return Ok(Redirect::to("/settings/profile"));
+        }
+    };
+    if removed && let Err(error) = mail::send("account.deleted", &locale, &email, &[]).await {
         tracing::error!(%error, "account deleted mail failed");
     }
     // Signed out first: the account is gone, so the row has no actor.
     auth_guard.logout().await?;
-    activity::log_system(&request, activity::Entry::user("user.deleted", id)).await;
+    if removed {
+        activity::log_system(&request, activity::Entry::user("user.deleted", id)).await;
+    }
     session.flash("flash.success", "settings.profile.deleted");
     Ok(Redirect::to("/login"))
 }

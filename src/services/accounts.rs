@@ -170,20 +170,23 @@ async fn anonymize_activity(user_id: u64) -> laravel::Result<()> {
 }
 
 /// Hard delete with cascades; refused while the member owns a team. Their
-/// audit rows stay, anonymized.
-pub async fn delete(user: User) -> laravel::Result<Result<(), AccountError>> {
+/// audit rows stay, anonymized. `false` when a concurrent delete got there
+/// first, so the caller does not announce it twice.
+pub async fn delete(user: User) -> laravel::Result<Result<bool, AccountError>> {
     // Rows go with the account; the files only once that has committed, so
     // a failed delete keeps the images its rows point to.
     let files = db::transaction(async |_tx| {
         // The user's row is locked so a team created meanwhile is seen here,
         // and its address read again: an email change confirmed since the
         // request began moved the invitations to the new one.
-        let email = db::table("users")
+        let Some(email) = db::table("users")
             .filter(col("id").eq(user.id))
             .lock_for_update()
             .value::<String>("email")
             .await?
-            .unwrap_or_else(|| user.email.clone());
+        else {
+            return Ok(Some(None));
+        };
         if Team::query().filter(Team::owner_id.eq(user.id)).exists().await? {
             return Ok(None);
         }
@@ -194,12 +197,15 @@ pub async fn delete(user: User) -> laravel::Result<Result<(), AccountError>> {
             .delete()
             .await?;
         user.delete().await?;
-        Ok(Some(files))
+        Ok(Some(Some(files)))
     })
     .await?;
     let Some(files) = files else {
         return Ok(Err(AccountError::OwnsTeams));
     };
+    let Some(files) = files else {
+        return Ok(Ok(false));
+    };
     crate::services::kyc::remove_files(&files).await;
-    Ok(Ok(()))
+    Ok(Ok(true))
 }

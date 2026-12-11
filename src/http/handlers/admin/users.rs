@@ -329,8 +329,10 @@ pub async fn destroy(
         laravel::abort!(404);
     };
     match accounts::delete(user).await? {
-        Ok(()) => {
-            activity::log_admin(&request, admin.id, activity::Entry::on_user("user.deleted", user_id)).await;
+        Ok(removed) => {
+            if removed {
+                activity::log_admin(&request, admin.id, activity::Entry::on_user("user.deleted", user_id)).await;
+            }
             session.flash("flash.success", "admin.users.deleted");
             Ok(Redirect::to("/admin/users"))
         }
