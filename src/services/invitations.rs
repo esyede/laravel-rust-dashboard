@@ -324,8 +324,14 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
     let limit = invite_limit(&team).await?;
 
     let joined = db::transaction(async |_tx| {
-        // The member's row is locked so two invitations accepted at once
-        // cannot pass the join limit.
+        // The team's row is locked so two invitees accepting at once cannot
+        // pass the seat limit, and the member's so two invitations accepted
+        // at once cannot pass the join limit. Team first, as invite takes it.
+        db::table("teams")
+            .filter(col("id").eq(team.id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?;
         db::table("users")
             .filter(col("id").eq(user.id))
             .lock_for_update()
