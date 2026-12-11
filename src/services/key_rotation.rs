@@ -202,7 +202,9 @@ impl Rotation {
         let status = std::str::from_utf8(&sealed).map_or(Status::Failed, |sealed| self.rotate(sealed));
         count.tally(&status);
         if let (Status::Rotated(fresh), false) = (status, self.dry_run) {
-            let tmp = format!("{KYC_FOLDER}/.{base}.rotate");
+            // Its own name per run: two rotations at once must not move
+            // each other's temp file.
+            let tmp = format!("{KYC_FOLDER}/.{base}.{:016x}.rotate", rand::random::<u64>());
             storage::put(&tmp, fresh.into_bytes()).await?;
             if let Err(error) = storage::move_to(&tmp, &key).await {
                 let _ = storage::delete(&tmp).await;
