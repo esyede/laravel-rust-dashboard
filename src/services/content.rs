@@ -8,6 +8,7 @@ use std::sync::LazyLock;
 
 use laravel::db::{self, col, values};
 use laravel::model::create;
+use laravel::prelude::*;
 use laravel::storage;
 use laravel::stream::TryStreamExt;
 use laravel::time::Timestamp;
@@ -18,7 +19,7 @@ use serde_json::json;
 use crate::models::{Admin, Banner, News, NewsRead, User};
 use crate::services::settings::Settings;
 use crate::support::images::{self, Problem};
-use crate::support::{lang, timezones};
+use crate::support::{lang, resubmit, timezones};
 
 pub const BANNER_FOLDER: &str = "banners";
 pub const NEWS_IMAGE_FOLDER: &str = "news-images";
@@ -133,8 +134,28 @@ pub fn image_version(row: &Banner) -> &str {
     row.image_file.trim_end_matches(".img")
 }
 
-/// Stores a new banner; the input must have passed `validate_banner`.
+/// Stores a new banner; the input must have passed `validate_banner`. The
+/// same title again within the resubmit window returns the banner made.
 pub async fn create_banner(input: BannerInput) -> laravel::Result<Banner> {
+    // Banners have no author row to lock: creates take turns on a lock.
+    laravel::cache::lock("banners:create", 30.seconds())?
+        .block(10.seconds())
+        .get(async || {
+            let title = input.title.trim();
+            let recent = Banner::query()
+                .filter(Banner::title.eq(title) & Banner::created_at.gt(resubmit::cutoff()))
+                .order_by(Banner::id.desc())
+                .first()
+                .await?;
+            match recent {
+                Some(banner) => Ok(banner),
+                None => store_banner(input).await,
+            }
+        })
+        .await
+}
+
+async fn store_banner(input: BannerInput) -> laravel::Result<Banner> {
     let data = input.image.unwrap_or_default();
     let mime = sniff_banner(&data, image_max_mb("banners").await?).map_err(laravel::Error::msg)?;
     let name = store(BANNER_FOLDER, &images::random_name("img"), data).await?;
@@ -302,14 +323,33 @@ fn fill(
     (input.title.trim().to_string(), body, format, published_at)
 }
 
+/// The same title by the same admin again within the resubmit window
+/// returns the article made, so members are not notified twice.
 pub async fn create_news(admin: &Admin, input: &NewsInput, zone: &str) -> laravel::Result<News> {
     let (title, body, format, published_at) = fill(input, None, zone);
-    create!(News {
-        title: title,
-        body: body,
-        format: format,
-        published_at: published_at,
-        created_by: Some(admin.id)
+    db::transaction(async |_| {
+        db::table("admins")
+            .filter(col("id").eq(admin.id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?;
+        let recent = News::query()
+            .filter(News::created_by.eq(admin.id) & News::title.eq(&title))
+            .filter(News::created_at.gt(resubmit::cutoff()))
+            .order_by(News::id.desc())
+            .first()
+            .await?;
+        if let Some(news) = recent {
+            return Ok(news);
+        }
+        create!(News {
+            title: &title,
+            body: body,
+            format: format,
+            published_at: published_at,
+            created_by: Some(admin.id)
+        })
+        .await
     })
     .await
 }

@@ -340,3 +340,31 @@ async fn editor_images_no_article_shows_are_pruned(_app: Application) -> laravel
     assert!(storage::missing(&format!("{}/{dropped}", content::NEWS_IMAGE_FOLDER)).await?);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_resubmitted_create_makes_one_article_and_one_banner(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    let admin = admin().await?;
+    for _ in 0..2 {
+        app.post("/admin/news")
+            .acting_as(&admin)
+            .form([("title", "Launch"), ("body", "<p>Live</p>"), ("status", "published")])
+            .await
+            .assert_redirect_to("/admin/news");
+        app.post("/admin/banners")
+            .acting_as(&admin)
+            .form([
+                ("title", "Spring"),
+                ("link_url", "/news"),
+                ("sort_order", "1"),
+                ("is_active", "true"),
+            ])
+            .attach("image", Attachment::fake_image("a.png", 120, 50))
+            .await
+            .assert_redirect_to("/admin/banners");
+    }
+
+    assert_eq!(News::query().filter(News::title.eq("Launch")).count().await?, 1);
+    assert_eq!(Banner::query().filter(Banner::title.eq("Spring")).count().await?, 1);
+    Ok(())
+}

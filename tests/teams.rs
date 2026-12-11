@@ -525,3 +525,13 @@ async fn repeated_team_changes_notify_once(_app: Application) -> laravel::Result
     assert_eq!(notices(&owner, "member.left").await?, 1);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_resubmitted_team_create_makes_one_team(_app: Application) -> laravel::Result<()> {
+    let mut owner = onboarded("o@example.com").await?;
+    let first = team::create_team(&mut owner, "Acme").await?.expect("team");
+    let again = team::create_team(&mut owner, "Acme").await?.expect("same team");
+
+    assert_eq!(first.id, again.id);
+    Ok(())
+}

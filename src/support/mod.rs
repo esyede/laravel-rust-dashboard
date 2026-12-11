@@ -4,6 +4,7 @@ pub mod lang;
 pub mod nav;
 pub mod paging;
 pub mod preflight;
+pub mod resubmit;
 pub mod series;
 pub mod setting_inputs;
 pub mod timezones;

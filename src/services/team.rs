@@ -6,6 +6,7 @@ use laravel::model::{create, update};
 use crate::models::{ApiToken, Team, TeamUser, User};
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
+use crate::support::resubmit;
 
 pub const ROLE_OWNER: &str = "owner";
 pub const ROLE_ADMIN: &str = "admin";
@@ -141,6 +142,16 @@ async fn create_owned(user: &mut User, name: &str, first_only: bool) -> laravel:
             .lock_for_update()
             .value::<u64>("id")
             .await?;
+        // Checked before the limit: the first submit may have taken the last slot.
+        let resubmitted = Team::query()
+            .filter(Team::owner_id.eq(user.id) & Team::name.eq(name))
+            .filter(Team::created_at.gt(resubmit::cutoff()))
+            .order_by(Team::id.desc())
+            .first()
+            .await?;
+        if let Some(team) = resubmitted {
+            return Ok(Some(team));
+        }
         if (first_only && has_team(user).await?)
             || Team::query().filter(Team::owner_id.eq(user.id)).count().await? as i64 >= limit
         {
