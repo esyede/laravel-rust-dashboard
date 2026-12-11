@@ -642,7 +642,7 @@ async fn mark_paid(invoice: Invoice, gateway: &str, event: &PaymentEvent) -> lar
             .first()
             .await?
         else {
-            return Ok::<_, laravel::Error>(None);
+            return Ok::<_, laravel::Error>(Err(None));
         };
         let updated = db::table("invoices")
             .filter(col("id").eq(id) & col("status").ne(PAID))
@@ -652,10 +652,10 @@ async fn mark_paid(invoice: Invoice, gateway: &str, event: &PaymentEvent) -> lar
             })
             .await?;
         if updated == 0 {
-            return Ok(None);
+            return Ok(Err(Some(before.gateway_reference.unwrap_or_default())));
         }
         let Some(invoice) = Invoice::find(id).await? else {
-            return Ok(None);
+            return Ok(Err(None));
         };
         // A closed invoice paid late must not undo a plan bought after it.
         let superseded = matches!(before.status.as_str(), CANCELED | EXPIRED)
@@ -670,24 +670,26 @@ async fn mark_paid(invoice: Invoice, gateway: &str, event: &PaymentEvent) -> lar
         // In the transaction: the mail is queued with the payment, or the
         // gateway's retry of the callback sends it.
         notify_paid(&invoice).await?;
-        Ok(Some((invoice, !superseded)))
+        Ok(Ok((invoice, !superseded)))
     })
     .await?;
+    // The paying reference is read under the lock: the row loaded before it
+    // may predate a concurrent delivery of this same callback.
     match paid {
-        Some((_, true)) => {}
-        Some((paid, false)) => {
+        Ok((_, true)) => {}
+        Ok((paid, false)) => {
             tracing::warn!(
                 gateway, reference = %event.reference, invoice = %paid.number,
                 "a closed invoice was paid after a newer one; refund it"
             );
         }
-        None if invoice.gateway_reference.as_deref() != Some(event.reference.as_str()) => {
+        Err(Some(paid_by)) if paid_by != event.reference => {
             tracing::error!(
                 gateway, reference = %event.reference, invoice = %invoice.number,
                 "invoice was already paid by another payment; refund the duplicate"
             );
         }
-        None => {}
+        Err(_) => {}
     }
     Ok(())
 }
