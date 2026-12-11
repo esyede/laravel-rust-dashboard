@@ -227,13 +227,25 @@ pub async fn delete_team(actor: &User, team: Team) -> laravel::Result<Result<(),
         .await?;
     let members = User::find_many(member_ids).await?;
     let (team_id, name) = (team.id, team.name.clone());
-    db::transaction(async |_tx| {
+    let deleted = db::transaction(async |_tx| {
+        // A concurrent delete got there first and tells the members itself.
+        let exists = db::table("teams")
+            .filter(col("id").eq(team_id))
+            .lock_for_update()
+            .value::<u64>("id")
+            .await?;
+        if exists.is_none() {
+            return Ok(false);
+        }
         ApiToken::query().filter(ApiToken::team_id.eq(team_id)).delete().await?;
         update!(User::query().filter(User::current_team_id.eq(team_id)) { current_team_id: None::<u64> }).await?;
         team.delete().await?;
-        Ok(())
+        Ok(true)
     })
     .await?;
+    if !deleted {
+        return Ok(Ok(()));
+    }
     for member in &members {
         notify(member, "team.deleted", &[("team", name.clone())], None).await;
     }
@@ -252,19 +264,32 @@ pub async fn set_role(actor: &User, team: &Team, member: &User, role: &str) -> l
         return Ok(Err(TeamError::InvalidRole));
     };
     let changed = db::transaction(async |_| {
-        let changed =
-            update!(TeamUser::query().filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.eq(member.id)) {
-                role: role,
-            })
-            .await?;
-        if changed > 0 && !Permissions::of(role).manage_settings {
+        let Some(membership) = TeamUser::query()
+            .filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.eq(member.id))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(Err(TeamError::NotFound));
+        };
+        // A resubmit of the same role changes nothing and tells no one.
+        if membership.role == role {
+            return Ok(Ok(false));
+        }
+        update!(TeamUser::query().filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.eq(member.id)) {
+            role: role,
+        })
+        .await?;
+        if !Permissions::of(role).manage_settings {
             revoke_api_tokens(member.id, team.id).await?;
         }
-        Ok(changed)
+        Ok(Ok(true))
     })
     .await?;
-    if changed == 0 {
-        return Ok(Err(TeamError::NotFound));
+    match changed {
+        Err(error) => return Ok(Err(error)),
+        Ok(false) => return Ok(Ok(())),
+        Ok(true) => {}
     }
     let url = serde_json::json!({ "url": format!("/teams/{}/dashboard", team.id) });
     notify(member, "permissions.changed", &[("team", team.name.clone())], Some(url)).await;
@@ -306,7 +331,10 @@ pub async fn leave_team(user: &User, team: &Team) -> laravel::Result<Result<(), 
     if team.owner_id == user.id {
         return Ok(Err(TeamError::OwnerProtected));
     }
-    drop_membership(team, user).await?;
+    // Left already (a double submit): the owner was told once.
+    if drop_membership(team, user).await? == 0 {
+        return Ok(Ok(()));
+    }
     if let Some(owner) = User::find(team.owner_id).await? {
         let name = if user.name.is_empty() {
             user.email.clone()
@@ -325,9 +353,10 @@ pub async fn leave_team(user: &User, team: &Team) -> laravel::Result<Result<(), 
     Ok(Ok(()))
 }
 
-async fn drop_membership(team: &Team, member: &User) -> laravel::Result<()> {
+/// The number of memberships removed: 0 when it was already gone.
+async fn drop_membership(team: &Team, member: &User) -> laravel::Result<u64> {
     db::transaction(async |_| {
-        TeamUser::query()
+        let removed = TeamUser::query()
             .filter(TeamUser::team_id.eq(team.id) & TeamUser::user_id.eq(member.id))
             .delete()
             .await?;
@@ -336,7 +365,7 @@ async fn drop_membership(team: &Team, member: &User) -> laravel::Result<()> {
             current_team_id: None::<u64>,
         })
         .await?;
-        Ok(())
+        Ok(removed)
     })
     .await
 }

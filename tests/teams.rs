@@ -496,3 +496,32 @@ async fn strangers_cannot_read_a_teams_activity(app: Application) -> laravel::Re
         .assert_forbidden();
     Ok(())
 }
+
+async fn notices(user: &User, kind: &str) -> laravel::Result<u64> {
+    app::models::Notification::query()
+        .filter(app::models::Notification::user_id.eq(user.id) & app::models::Notification::kind.eq(kind))
+        .count()
+        .await
+}
+
+#[laravel::test]
+async fn repeated_team_changes_notify_once(_app: Application) -> laravel::Result<()> {
+    let (team, owner, members) = team_with(
+        "o@example.com",
+        &[("e@example.com", "editor"), ("v@example.com", "viewer")],
+    )
+    .await?;
+
+    team::set_role(&owner, &team, &members[0], "viewer")
+        .await?
+        .expect("changed");
+    team::set_role(&owner, &team, &members[0], "viewer")
+        .await?
+        .expect("same role");
+    assert_eq!(notices(&members[0], "permissions.changed").await?, 1);
+
+    team::leave_team(&members[1], &team).await?.expect("left");
+    team::leave_team(&members[1], &team).await?.expect("left already");
+    assert_eq!(notices(&owner, "member.left").await?, 1);
+    Ok(())
+}
