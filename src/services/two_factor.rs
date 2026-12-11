@@ -364,8 +364,23 @@ pub async fn regenerate_recovery(account: &mut Account, code: &str) -> laravel::
         return Ok(Err(Error::InvalidCode));
     }
     let (raws, hashes) = mint_recovery_codes();
-    let (secret, confirmed_at) = (account.secret(), account.confirmed_at());
-    account.save(secret, confirmed_at, Some(hashes)).await?;
+    // Re-checked under the lock: a disable from another tab meanwhile must
+    // not be undone by writing back the secret this request loaded.
+    let loaded = account.secret();
+    let saved = db::transaction(async |_| {
+        let Some(fresh) = account.locked().await? else {
+            return Ok(Err(Error::NotEnabled));
+        };
+        if !fresh.confirmed() || fresh.secret() != loaded {
+            return Ok(Err(Error::NotEnabled));
+        }
+        account.save(fresh.secret(), fresh.confirmed_at(), Some(hashes)).await?;
+        Ok(Ok(()))
+    })
+    .await?;
+    if let Err(error) = saved {
+        return Ok(Err(error));
+    }
     Ok(Ok(raws))
 }
 

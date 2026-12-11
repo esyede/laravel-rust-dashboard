@@ -387,3 +387,23 @@ async fn a_code_for_a_replaced_secret_does_not_arm(_app: Application) -> laravel
     assert!(User::find(user.id).await?.unwrap().totp_confirmed_at.is_none());
     Ok(())
 }
+
+#[laravel::test]
+async fn a_stale_tab_regenerating_codes_does_not_rearm_a_disabled_secret(_app: Application) -> laravel::Result<()> {
+    let user = member("rearm@example.com").await?;
+    let (secret, codes) = arm(Account::User(user.clone())).await?;
+    let mut disabling = Account::User(User::find(user.id).await?.unwrap());
+    let mut regenerating = Account::User(User::find(user.id).await?.unwrap());
+
+    two_factor::disable(&mut disabling, &codes[0]).await?.unwrap();
+    let next = two_factor::code_at(&secret, laravel::now().timestamp().as_second() + 30).unwrap();
+
+    assert!(matches!(
+        two_factor::regenerate_recovery(&mut regenerating, &next).await?,
+        Err(two_factor::Error::NotEnabled)
+    ));
+    let stored = User::find(user.id).await?.unwrap();
+    assert!(stored.totp_confirmed_at.is_none());
+    assert!(stored.totp_secret.is_none());
+    Ok(())
+}
