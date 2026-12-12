@@ -280,7 +280,22 @@
     "column_pending": "Undangan pending",
     "filter_members_any": "Semua ukuran",
     "filter_members_many": "2+ anggota",
-    "filter_members_solo": "Hanya pemilik"
+    "filter_members_solo": "Hanya pemilik",
+    "timeline": {
+      "title": "Timeline",
+      "subtitle": "Apa yang terjadi pada tim ini, terbaru di atas: jejak audit, tagihan, pembayaran, dan pemberitahuan ke anggotanya.",
+      "full_log": "Log aktivitas lengkap",
+      "empty": "Belum ada kejadian pada tim ini.",
+      "invoice_created": "Tagihan dibuat",
+      "invoice_paid": "Tagihan dibayar",
+      "notified": "Diberi tahu",
+      "older": "Lebih lama",
+      "newest": "Kembali ke terbaru",
+      "subscription": "Langganan",
+      "state": "Status",
+      "ends": "Periode berakhir",
+      "grace_ends": "Masa tenggang berakhir"
+    }
   },
   "activity": {
     "title": "Log aktivitas",

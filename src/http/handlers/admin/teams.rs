@@ -6,9 +6,11 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
 use serde::Serialize;
+use serde_json::json;
 
 use super::users::admin_zone;
 use crate::models::{Admin, Team, TeamInvitation, TeamUser, User};
+use crate::services::{billing, team_timeline};
 use crate::support::paging;
 
 #[laravel::query]
@@ -116,9 +118,16 @@ pub async fn index(
     .into_response())
 }
 
+#[laravel::query]
+pub struct Older {
+    #[validate(max_length(40))]
+    before: Option<String>,
+}
+
 pub async fn show(
     Authenticated(_admin): Authenticated<Admin>,
     Params(team_id): Params<u64>,
+    Query(older): Query<Older>,
 ) -> laravel::Result<Response> {
     let Some(team) = Team::find(team_id).await? else {
         laravel::abort!(404);
@@ -148,5 +157,21 @@ pub async fn show(
             Some(serde_json::json!({ "user": user, "role": role, "joined_at": m.created_at }))
         })
         .collect();
-    Ok(view("admin.teams.show", data! { team, owner, pending, members }).into_response())
+    let before = older.before.and_then(|at| at.parse::<Timestamp>().ok());
+    let (events, next) = team_timeline::page(&team, before).await?;
+    let billing = billing::status(&team).await?;
+    let subscription = json!({
+        "state": billing.state,
+        "plan": billing.plan.map(|plan| plan.name),
+        "period": billing.subscription.as_ref().map(|sub| sub.period.clone()),
+        "ends_at": billing.subscription.as_ref().and_then(|sub| sub.ends_at),
+        "cancel": billing.subscription.as_ref().is_some_and(|sub| sub.cancel_at_period_end),
+        "grace_ends_at": billing.grace_ends_at,
+    });
+    let older_url = next.map(|at| format!("/admin/teams/{}?before={}#timeline", team.id, at));
+    Ok(view(
+        "admin.teams.show",
+        data! { team, owner, pending, members, events, older_url, subscription, paged => before.is_some() },
+    )
+    .into_response())
 }

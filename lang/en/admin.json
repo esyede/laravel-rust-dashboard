@@ -280,7 +280,22 @@
     "column_pending": "Pending invites",
     "filter_members_any": "Any size",
     "filter_members_many": "2+ members",
-    "filter_members_solo": "Owner only"
+    "filter_members_solo": "Owner only",
+    "timeline": {
+      "title": "Timeline",
+      "subtitle": "What happened to this team, newest first: its audit trail, invoices, payments and what its members were told.",
+      "full_log": "Full activity log",
+      "empty": "Nothing has happened to this team yet.",
+      "invoice_created": "Invoice raised",
+      "invoice_paid": "Invoice paid",
+      "notified": "Notified",
+      "older": "Older",
+      "newest": "Back to the newest",
+      "subscription": "Subscription",
+      "state": "Status",
+      "ends": "Period ends",
+      "grace_ends": "Grace ends"
+    }
   },
   "activity": {
     "title": "Activity log",

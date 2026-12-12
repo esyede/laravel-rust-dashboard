@@ -34,5 +34,6 @@ pub mod plans;
 pub mod prune;
 pub mod settings;
 pub mod team;
+pub mod team_timeline;
 pub mod turnstile;
 pub mod two_factor;
