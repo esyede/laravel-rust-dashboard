@@ -41,6 +41,10 @@ pub async fn prune() -> laravel::Result<BTreeMap<&'static str, u64>> {
             "activity_logs",
             in_batches("activity_logs", col("created_at").lt(ago(days * 86_400))).await?,
         );
+        result.insert(
+            "admin_alerts",
+            in_batches("admin_alerts", col("created_at").lt(ago(days * 86_400))).await?,
+        );
     }
 
     let days = settings.int("prune.payment_events_days");

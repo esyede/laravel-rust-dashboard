@@ -149,6 +149,10 @@
         "name": "Server log viewer",
         "description": "Browse, download and delete server log files in the admin panel."
       },
+      "alerts": {
+        "name": "Admin alerts",
+        "description": "Emails every admin when jobs fail for good, the queue stops moving or payment messages are refused, and shows it on the dashboard for a day."
+      },
       "kyc": {
         "name": "Identity verification (KYC)",
         "description": "Members upload a photo of their ID and a selfie holding it; admins approve or reject by hand."
@@ -624,6 +628,14 @@
     "login_check_mx": {
       "label": "Check the email domain",
       "help": "Before sending, look up whether the domain can receive mail (MX record). Typos and made-up domains get an error instead of a bouncing email."
+    },
+    "alerts_cooldown_minutes": {
+      "label": "Quiet time between alerts (minutes)",
+      "help": "After an alert, the same kind waits this long; the next one counts everything since."
+    },
+    "alerts_queue_stuck_minutes": {
+      "label": "Queue stuck after (minutes)",
+      "help": "Alert when the oldest waiting job has waited longer than this."
     }
   },
   "timezone": {

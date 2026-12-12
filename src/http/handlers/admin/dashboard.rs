@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::models::{ActivityLog, Admin, Team, User};
 use crate::services::settings::Settings;
-use crate::services::{activity, kyc, log_files, login_guard};
+use crate::services::{activity, admin_alerts, kyc, log_files, login_guard};
 use crate::support::series::{self, Series, Trend};
 use crate::support::timezones;
 
@@ -61,6 +61,19 @@ pub async fn show(Authenticated(admin): Authenticated<Admin>) -> laravel::Result
     )
     .await?;
 
+    let alerts: Vec<serde_json::Value> = if settings.feature("alerts") {
+        admin_alerts::recent()
+            .await?
+            .into_iter()
+            .map(|alert| {
+                serde_json::json!({ "kind": alert.kind, "count": alert.count,
+                    "at": alert.created_at, "link": admin_alerts::link(&alert.kind) })
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     Ok(view(
         "admin.dashboard",
         data! {
@@ -92,6 +105,7 @@ pub async fn show(Authenticated(admin): Authenticated<Admin>) -> laravel::Result
             log_viewer => settings.feature("log_viewer"),
             version => env!("APP_VERSION"),
             login_refused => login_guard::refused_today(&settings).await,
+            alerts,
             kyc_waiting => if settings.feature("kyc") { kyc::pending_count().await } else { 0 },
         },
     )

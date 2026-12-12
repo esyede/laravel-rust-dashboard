@@ -124,7 +124,24 @@
     "recent_activity_desc": "Latest audit events",
     "login_cap_title": "Daily sign-in email limit reached",
     "login_cap_body": "{1} 1 sign-in email was refused today. New sign-in links resume at 00:00 UTC.|[2,*] :count sign-in emails were refused today. New sign-in links resume at 00:00 UTC.",
-    "login_cap_action": "Login protection"
+    "login_cap_action": "Login protection",
+    "alerts": {
+      "failed_jobs": {
+        "title": "Background jobs are failing",
+        "body": "{1} 1 job failed for good.|[2,*] :count jobs failed for good.",
+        "action": "Failed jobs"
+      },
+      "queue_stuck": {
+        "title": "The queue is not moving",
+        "body": "{1} 1 job waits longer than it should; check the queue worker.|[2,*] :count jobs wait longer than they should; check the queue worker.",
+        "action": "See the queue"
+      },
+      "payments_refused": {
+        "title": "Payment messages were refused",
+        "body": "{1} 1 gateway message had a wrong signature or amount.|[2,*] :count gateway messages had a wrong signature or amount.",
+        "action": "Invoices"
+      }
+    }
   },
   "login": {
     "title": "Admin log in",

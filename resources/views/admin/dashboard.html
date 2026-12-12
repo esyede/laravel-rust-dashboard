@@ -2,11 +2,21 @@
 {% from "components.activity" import activity_table %}
 {% from "components.widgets" import kpi, stat_bands, line_chart %}
 {% from "components.breadcrumb" import breadcrumb %}
+{% from "components.time" import when %}
 {% block title %}{{ t('admin.dashboard.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('admin.dashboard.title')]]) }}{% endblock %}
 {% block actions %}<div class="content-header-actions"><a href="/admin/features" class="btn btn-default btn-sm"><i class="fa fa-sliders"></i> {{ t('ui.admin.features') }}</a> <a href="/admin/settings" class="btn btn-default btn-sm"><i class="fa fa-cog"></i> {{ t('ui.admin.settings') }}</a></div>{% endblock %}
 {% block heading %}{{ t('admin.dashboard.title') }} <small>{{ t('admin.dashboard.welcome', name=display_name) }}</small>{% endblock %}
 {% block content %}
+{% for alert in alerts %}
+<div class="alert alert-danger alert-banner" style="margin:0 0 16px" role="status" data-admin-alert="{{ alert.kind }}">
+    <div>
+        <h4><i class="fa fa-exclamation-triangle"></i> {{ t('admin.dashboard.alerts.' ~ alert.kind ~ '.title') }}</h4>
+        <p>{{ tc('admin.dashboard.alerts.' ~ alert.kind ~ '.body', alert.count) }} <span class="text-muted">{{ when(alert.at, tz, '%Y-%m-%d %H:%M') }}</span></p>
+    </div>
+    <a href="{{ alert.link }}" class="btn btn-danger btn-sm"><i class="fa fa-arrow-right"></i> {{ t('admin.dashboard.alerts.' ~ alert.kind ~ '.action') }}</a>
+</div>
+{% endfor %}
 {% if login_refused > 0 %}
 <div class="alert alert-danger alert-banner" style="margin:0 0 16px" role="status" data-login-cap>
     <div>

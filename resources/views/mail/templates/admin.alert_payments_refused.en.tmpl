@@ -1,0 +1,6 @@
+Subject: {{app}} refused {{count}} payment message(s)
+
+<h1 style="margin: 0 0 16px; font-size: 20px; color: #18181b;">Payment messages were refused</h1>
+<p>Since the previous alert, <strong>{{count}}</strong> message(s) from the payment gateway were refused: a wrong signature, or a paid amount that does not match the invoice.</p>
+<p>A wrong signature usually means the private key in the settings does not match the gateway's; a wrong amount needs a look at the invoice before it is marked paid by hand.</p>
+<p><a href="{{link}}" style="display:inline-block;padding:10px 20px;background:#2563eb;color:#ffffff;border-radius:6px;text-decoration:none;">See the invoices</a></p>

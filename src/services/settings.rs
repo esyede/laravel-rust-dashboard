@@ -275,6 +275,15 @@ pub const FEATURES: &[Feature] = &[
     feature("impersonation", "features.impersonation", "admin", &[]),
     feature("log_viewer", "features.log_viewer", "admin", &[]),
     feature(
+        "alerts",
+        "features.alerts",
+        "admin",
+        &[
+            int("alerts.cooldown_minutes", "alerts", "60", 5, 10_080),
+            int("alerts.queue_stuck_minutes", "alerts", "15", 1, 1440),
+        ],
+    ),
+    feature(
         "backup",
         "features.backup",
         "admin",

@@ -149,6 +149,10 @@
         "name": "Penampil log server",
         "description": "Lihat, unduh, dan hapus file log server di panel admin."
       },
+      "alerts": {
+        "name": "Peringatan admin",
+        "description": "Mengirim email ke semua admin saat job gagal permanen, antrean berhenti berjalan atau pesan pembayaran ditolak, dan menampilkannya di dashboard selama sehari."
+      },
       "kyc": {
         "name": "Verifikasi identitas (KYC)",
         "description": "Member mengunggah foto kartu identitas dan selfie memegangnya; admin menyetujui atau menolak secara manual."
@@ -624,6 +628,14 @@
     "login_check_mx": {
       "label": "Periksa domain email",
       "help": "Sebelum mengirim, cek apakah domainnya bisa menerima email (MX record). Salah ketik dan domain asal-asalan mendapat pesan error, bukan email yang mental."
+    },
+    "alerts_cooldown_minutes": {
+      "label": "Jeda antar peringatan (menit)",
+      "help": "Setelah peringatan, jenis yang sama menunggu selama ini; peringatan berikutnya menghitung semua sejak itu."
+    },
+    "alerts_queue_stuck_minutes": {
+      "label": "Antrean dianggap macet setelah (menit)",
+      "help": "Beri peringatan saat job tertua yang menunggu sudah menunggu lebih lama dari ini."
     }
   },
   "timezone": {

@@ -1,3 +1,4 @@
+mod admin_alerts;
 mod admin_create;
 mod backups;
 mod billing_run;
@@ -22,6 +23,12 @@ fn schedule(schedule: &mut Schedule, config: &Config) {
     // Renewal invoices, reminders and expiries; each claims its rows.
     schedule
         .command("billing:run")
+        .every_five_minutes()
+        .without_overlapping()
+        .on_one_runner();
+    // Each kind waits out its cooldown; one runner keeps the mail single.
+    schedule
+        .command("admin:alerts")
         .every_five_minutes()
         .without_overlapping()
         .on_one_runner();

@@ -1,0 +1,118 @@
+//! Tells the admins when background work goes wrong: jobs failing for
+//! good, a queue nobody works, payments billing had to refuse. Each kind
+//! waits out a cooldown, so a storm is one mail, and the next mail counts
+//! everything since the last one.
+
+use laravel::model::create;
+use laravel::time::{SignedDuration, Timestamp};
+
+use crate::models::{Admin, AdminAlert, FailedJob, PaymentEvent};
+use crate::services::settings::Settings;
+use crate::services::{billing, failed_jobs, mail, mail_suppressions};
+
+pub mod kind {
+    pub const FAILED_JOBS: &str = "failed_jobs";
+    pub const QUEUE_STUCK: &str = "queue_stuck";
+    pub const PAYMENTS: &str = "payments_refused";
+}
+
+const KINDS: [&str; 3] = [kind::FAILED_JOBS, kind::QUEUE_STUCK, kind::PAYMENTS];
+
+/// How long an alert shows on the dashboard.
+pub const SHOWN_HOURS: i64 = 24;
+
+/// Raises what is wrong now, and answers the kinds sent.
+pub async fn check() -> laravel::Result<Vec<&'static str>> {
+    let settings = Settings::load().await?;
+    if !settings.feature("alerts") {
+        return Ok(Vec::new());
+    }
+    let now = laravel::now().timestamp();
+    let cooldown = SignedDuration::from_mins(settings.int("alerts.cooldown_minutes"));
+    let mut raised = Vec::new();
+    for kind in KINDS {
+        let last = AdminAlert::query()
+            .filter(AdminAlert::kind.eq(kind))
+            .order_by(AdminAlert::id.desc())
+            .first()
+            .await?
+            .and_then(|alert| alert.created_at);
+        if last.is_some_and(|at| at > now - cooldown) {
+            continue;
+        }
+        let since = last.unwrap_or(now - cooldown);
+        let count = measure(kind, since, now, &settings).await?;
+        if count > 0 {
+            raise(kind, count).await?;
+            raised.push(kind);
+        }
+    }
+    Ok(raised)
+}
+
+async fn measure(kind: &str, since: Timestamp, now: Timestamp, settings: &Settings) -> laravel::Result<u64> {
+    match kind {
+        kind::FAILED_JOBS => FailedJob::query().filter(FailedJob::failed_at.gt(since)).count().await,
+        kind::QUEUE_STUCK => {
+            let late = now - SignedDuration::from_mins(settings.int("alerts.queue_stuck_minutes"));
+            let depth = failed_jobs::depth().await?;
+            Ok(depth
+                .filter(|sizes| sizes.oldest_pending.is_some_and(|oldest| oldest < late))
+                .map_or(0, |sizes| sizes.pending))
+        }
+        _ => {
+            let refused = [billing::outcome::AMOUNT, billing::outcome::SIGNATURE];
+            PaymentEvent::query()
+                .filter(PaymentEvent::created_at.gt(since) & PaymentEvent::outcome.is_in(refused))
+                .count()
+                .await
+        }
+    }
+}
+
+/// Records the alert and mails every active admin at once: through the
+/// queue, an alert about the queue would never leave.
+async fn raise(kind: &str, count: u64) -> laravel::Result<()> {
+    create!(AdminAlert {
+        kind: kind,
+        count: count
+    })
+    .await?;
+    let link = laravel::url::to(link(kind));
+    let admins = Admin::query().filter(Admin::suspended_at.is_null()).get().await?;
+    for admin in admins {
+        if mail_suppressions::suppressed(&admin.email).await? {
+            continue;
+        }
+        let data = [("count", count.to_string()), ("link", link.clone())];
+        if let Err(error) = mail::send_now(&format!("admin.alert_{kind}"), &admin.locale, &admin.email, &data).await {
+            tracing::error!(%error, kind, "admin alert mail");
+        }
+    }
+    Ok(())
+}
+
+/// Where an admin goes to see the trouble.
+pub fn link(kind: &str) -> &'static str {
+    match kind {
+        kind::PAYMENTS => "/admin/billing/invoices",
+        _ => "/admin/failed-jobs",
+    }
+}
+
+/// The latest alert of each kind from the last day, for the dashboard.
+pub async fn recent() -> laravel::Result<Vec<AdminAlert>> {
+    let since = laravel::now().timestamp() - SignedDuration::from_hours(SHOWN_HOURS);
+    let mut alerts = AdminAlert::query()
+        .filter(AdminAlert::created_at.gt(since))
+        .order_by(AdminAlert::id.desc())
+        .get()
+        .await?;
+    let mut seen = Vec::new();
+    alerts.retain(|alert| {
+        let first = !seen.contains(&alert.kind);
+        seen.push(alert.kind.clone());
+        first
+    });
+    Ok(alerts)
+}

@@ -124,7 +124,24 @@
     "recent_activity_desc": "Kejadian audit terbaru",
     "login_cap_title": "Batas harian email login tercapai",
     "login_cap_body": "{1} 1 email login ditolak hari ini. Tautan login baru dikirim lagi mulai 00:00 UTC.|[2,*] :count email login ditolak hari ini. Tautan login baru dikirim lagi mulai 00:00 UTC.",
-    "login_cap_action": "Perlindungan login"
+    "login_cap_action": "Perlindungan login",
+    "alerts": {
+      "failed_jobs": {
+        "title": "Job latar gagal",
+        "body": "{1} 1 job gagal permanen.|[2,*] :count job gagal permanen.",
+        "action": "Job gagal"
+      },
+      "queue_stuck": {
+        "title": "Antrean tidak berjalan",
+        "body": "{1} 1 job menunggu terlalu lama; periksa worker antrean.|[2,*] :count job menunggu terlalu lama; periksa worker antrean.",
+        "action": "Lihat antrean"
+      },
+      "payments_refused": {
+        "title": "Pesan pembayaran ditolak",
+        "body": "{1} 1 pesan gateway bertanda tangan atau berjumlah salah.|[2,*] :count pesan gateway bertanda tangan atau berjumlah salah.",
+        "action": "Tagihan"
+      }
+    }
   },
   "login": {
     "title": "Masuk admin",

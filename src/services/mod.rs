@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod activity;
+pub mod admin_alerts;
 pub mod admin_auth;
 pub mod admin_users;
 pub mod api_tokens;
