@@ -43,6 +43,14 @@ pub async fn prune() -> laravel::Result<BTreeMap<&'static str, u64>> {
         );
     }
 
+    let days = settings.int("prune.payment_events_days");
+    if days > 0 {
+        result.insert(
+            "payment_events",
+            in_batches("payment_events", col("created_at").lt(ago(days * 86_400))).await?,
+        );
+    }
+
     let days = settings.int("prune.failed_jobs_days");
     if days > 0 {
         let deleted = db::table("failed_jobs")

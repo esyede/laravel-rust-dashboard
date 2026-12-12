@@ -18,10 +18,11 @@ pub async fn store(Params(gateway): Params<String>, request: Request) -> laravel
     let body: &[u8] = request.content().map(|body| body.as_ref()).unwrap_or_default();
     let body = body[..body.len().min(MAX_BODY)].to_vec();
     let header = |name: &str| request.header(name).map(str::to_string);
-    Ok(match billing::handle_callback(&gateway, &body, header).await {
+    let ip = Some(request.ip().to_string());
+    Ok(match billing::handle_callback(&gateway, &body, header, ip).await {
         Ok(Ok(())) => answer(200, json!({ "success": true })),
         Ok(Err(CallbackError::Signature)) => {
-            tracing::warn!(%gateway, ip = ?request.ip(), "callback: bad signature");
+            tracing::warn!(%gateway, ip = %request.ip(), "callback: bad signature");
             answer(401, json!({ "success": false, "message": "invalid signature" }))
         }
         Ok(Err(CallbackError::Unknown)) => answer(404, json!({ "success": false, "message": "unknown invoice" })),

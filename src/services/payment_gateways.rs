@@ -82,7 +82,7 @@ pub struct Payment {
 
 /// A payment status change the gateway reported.
 #[derive(Debug, Default)]
-pub struct PaymentEvent {
+pub struct PaymentUpdate {
     pub reference: String,
     pub merchant_ref: String,
     pub status: String,
@@ -145,7 +145,7 @@ impl Gateway {
         self,
         body: &[u8],
         header: impl Fn(&str) -> Option<String>,
-    ) -> laravel::Result<Result<Option<PaymentEvent>, Error>> {
+    ) -> laravel::Result<Result<Option<PaymentUpdate>, Error>> {
         Ok(Tripay::load().await?.parse_callback(body, header))
     }
 
@@ -382,7 +382,7 @@ impl Tripay {
         &self,
         body: &[u8],
         header: impl Fn(&str) -> Option<String>,
-    ) -> Result<Option<PaymentEvent>, Error> {
+    ) -> Result<Option<PaymentUpdate>, Error> {
         let signature = header("X-Callback-Signature").unwrap_or_default();
         let signature = signature.trim().to_ascii_lowercase();
         if self.private_key.is_empty()
@@ -396,7 +396,7 @@ impl Tripay {
         }
         let callback: TripayCallback =
             serde_json::from_slice(body).map_err(|error| Error::Request(format!("decode tripay callback: {error}")))?;
-        Ok(Some(PaymentEvent {
+        Ok(Some(PaymentUpdate {
             reference: callback.reference,
             merchant_ref: callback.merchant_ref.unwrap_or_default(),
             status: callback.status.to_uppercase(),

@@ -1,4 +1,4 @@
-use app::models::{Admin, Invoice, PaymentChannel, Plan, Subscription, Team, User};
+use app::models::{Admin, Invoice, PaymentChannel, PaymentEvent, Plan, Subscription, Team, User};
 use app::services::payment_gateways::tripay_signature;
 use app::services::{billing, entitlements, settings, team};
 use laravel::db::{self, col, values};
@@ -513,5 +513,65 @@ async fn a_late_expiry_does_not_mask_a_payment(app: Application) -> laravel::Res
     let stored = Invoice::find(invoice.id).await?.unwrap();
     assert_eq!(stored.status, billing::PAID);
     assert_eq!(stored.gateway_status.as_deref(), Some("PAID"));
+    Ok(())
+}
+
+async fn events_of(invoice: &Invoice) -> laravel::Result<Vec<String>> {
+    Ok(PaymentEvent::query()
+        .filter(PaymentEvent::invoice_id.eq(invoice.id))
+        .order_by(PaymentEvent::id)
+        .get()
+        .await?
+        .into_iter()
+        .map(|event| format!("{}:{}", event.source, event.outcome))
+        .collect())
+}
+
+#[laravel::test]
+async fn every_word_from_the_gateway_is_recorded(app: Application) -> laravel::Result<()> {
+    let (owner, team, pro) = setup().await?;
+    let _http = client::fake().with("tripay.co.id/api-sandbox/transaction/create", transaction());
+    let invoice = billing::checkout(&owner, &team, pro.id, "monthly")
+        .await?
+        .unwrap()
+        .unwrap();
+    billing::pay(&owner, &team, &invoice, "BRIVA").await?.unwrap();
+    let paid = |total: u64| {
+        json!({ "reference": "T0001REF1", "merchant_ref": format!("{}-1", invoice.number), "status": "PAID",
+                "total_amount": total, "fee_customer": 4250 })
+    };
+
+    app.post("/api/webhooks/tripay")
+        .header("X-Callback-Event", "payment_status")
+        .header("X-Callback-Signature", "forged")
+        .body("x".repeat(10_000))
+        .await
+        .assert_status(401);
+    callback(&app, paid(1)).await.assert_status(422);
+    callback(&app, paid(154_250)).await.assert_ok();
+    callback(&app, paid(154_250)).await.assert_ok();
+
+    assert_eq!(
+        events_of(&invoice).await?,
+        [
+            "checkout:opened",
+            "callback:amount",
+            "callback:paid",
+            "callback:repeated"
+        ]
+    );
+    let forged = PaymentEvent::first_where(PaymentEvent::outcome.eq("signature"))
+        .await?
+        .unwrap();
+    assert_eq!(forged.invoice_id, None);
+    assert!(forged.ip.is_some());
+    assert_eq!(forged.payload.map(|payload| payload.len()), Some(2048));
+    let paid_event = PaymentEvent::first_where(PaymentEvent::outcome.eq("paid"))
+        .await?
+        .unwrap();
+    assert_eq!(
+        (paid_event.reference.as_deref(), paid_event.total_amount),
+        (Some("T0001REF1"), 154_250)
+    );
     Ok(())
 }

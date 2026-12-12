@@ -87,6 +87,29 @@ pub struct Invoice {
     pub updated_at: Timestamp,
 }
 
+/// What a gateway said about a payment and what billing made of it.
+#[model]
+pub struct PaymentEvent {
+    pub id: u64,
+    pub gateway: String,
+    /// `callback`, `sync`, `checkout` or `admin`.
+    pub source: String,
+    pub invoice_id: Option<u64>,
+    pub reference: Option<String>,
+    pub merchant_ref: Option<String>,
+    /// The gateway's status (`PAID`, `UNPAID`, …).
+    pub status: Option<String>,
+    #[default]
+    pub total_amount: u64,
+    /// See `billing::outcome`.
+    pub outcome: String,
+    pub message: Option<String>,
+    pub ip: Option<String>,
+    /// The raw body, cut to a size worth keeping.
+    pub payload: Option<String>,
+    pub created_at: Timestamp,
+}
+
 /// A way to pay, routed to one gateway.
 #[model]
 pub struct PaymentChannel {

@@ -507,6 +507,10 @@
       "label": "Log aktivitas (hari)",
       "help": "Entri audit yang lebih lama dihapus; 0 = simpan selamanya. Bawaannya satu tahun, agar log dan halamannya tetap cepat."
     },
+    "prune_payment_events_days": {
+      "label": "Event pembayaran (hari)",
+      "help": "Callback gateway dan pengecekan pembayaran yang lebih lama dihapus; 0 = simpan selamanya. Simpan selama pembayaran masih mungkin disengketakan."
+    },
     "backup_disk": {
       "label": "Disk backup",
       "help": "Tujuan arsip. Pakai s3 (bucket di luar server) atau gdrive (Google Drive) agar backup tidak ikut hilang bersama servernya; local menyimpannya di storage/app/backups.",

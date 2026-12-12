@@ -507,6 +507,10 @@
       "label": "Activity log (days)",
       "help": "Audit entries older than this are deleted; 0 = keep forever. The default, a year, keeps the log and its pages fast."
     },
+    "prune_payment_events_days": {
+      "label": "Payment events (days)",
+      "help": "Gateway callbacks and payment checks older than this are deleted; 0 = keep forever. Keep them as long as a payment may be disputed."
+    },
     "backup_disk": {
       "label": "Backup disk",
       "help": "Where the archives go. Use s3 (a bucket apart from the server) or gdrive (Google Drive) so a lost server does not take its backups with it; local keeps them in storage/app/backups.",
