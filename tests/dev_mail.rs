@@ -26,6 +26,8 @@ async fn the_dev_mailer_stores_the_html(_app: Application) -> laravel::Result<()
     std::fs::remove_file(stored.path())?;
 
     assert!(html.contains("https://example.test/login/magic/abc"));
+    let logged = app::models::MailLog::query().first().await?.expect("logged");
+    assert_eq!((logged.recipient, logged.status), (to, "sent".to_string()));
     Ok(())
 }
 

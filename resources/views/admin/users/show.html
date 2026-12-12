@@ -117,6 +117,7 @@
                         {{ t('admin.users.field_timezone') }}
                         {% if user.timezone %}<span class="pull-right text-mono">{{ user.timezone }}</span>{% else %}<span class="pull-right text-muted">{{ t('admin.users.timezone_follow') }}</span>{% endif %}
                     </li>
+                    <li class="list-group-item" data-mail-history>{{ t('admin.users.mail_history') }} <span class="pull-right"><a href="/admin/mail-logs?q={{ user.email|urlencode }}">{{ t('admin.users.mail_history_link') }} <i class="fa fa-arrow-right"></i></a></span></li>
                     {% if features.kyc %}
                     {% set status = kyc.status if kyc else 'none' %}
                     <li class="list-group-item">

@@ -95,6 +95,7 @@
     "billing_invoices": "Invoices",
     "billing_channels": "Payment channels",
     "failed_jobs": "Failed jobs",
+    "mail_logs": "Email",
     "logs_group": "Logs",
     "backups": "Backups"
   },
@@ -317,7 +318,8 @@
       "log": "Log date",
       "received": "Received",
       "submitted": "Submitted",
-      "suppressed": "Suppressed"
+      "suppressed": "Suppressed",
+      "sent": "Sent"
     },
     "any": ":field: any date"
   },
@@ -636,6 +638,10 @@
     "alerts_queue_stuck_minutes": {
       "label": "Queue stuck after (minutes)",
       "help": "Alert when a test job sent to the queue has not run after this long: no worker, or one too far behind. Works with every queue driver that keeps jobs."
+    },
+    "prune_mail_logs_days": {
+      "label": "Mail log (days)",
+      "help": "Records of sent mail older than this are deleted; 0 = keep forever. A month covers most \"the mail never came\" questions."
     }
   },
   "timezone": {

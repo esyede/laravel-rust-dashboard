@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+use crate::services::mail_log;
 use crate::services::settings::Settings;
 
 use laravel::mail::{self, Message};
@@ -106,15 +107,20 @@ pub fn render(key: &str, locale: &str, app_name: &str, data: &[(&str, String)]) 
 pub async fn send(key: &str, locale: &str, to: &str, data: &[(&str, String)]) -> laravel::Result<()> {
     // The mail server refused this address for good: sending again only
     // bounces.
-    if crate::services::mail_suppressions::suppressed(to).await? {
-        tracing::info!("mail {key} not sent: {to} is suppressed");
-        return Ok(());
-    }
+    let suppressed = crate::services::mail_suppressions::suppressed(to).await?;
     let settings = Settings::load().await?;
     // Locked to one language: every mail in it, whatever the recipient chose.
     let locale = settings.locked_locale().unwrap_or_else(|| locale.to_string());
     let (subject, html) = render(key, &locale, &settings.string("app.name"), data)?;
-    mail::to(to).queue(Message::new().subject(subject).html(html)).await?;
+    if suppressed {
+        tracing::info!("mail {key} not sent: {to} is suppressed");
+        mail_log::open(key, to, &subject, mail_log::status::SUPPRESSED).await;
+        return Ok(());
+    }
+    let log = mail_log::open(key, to, &subject, mail_log::status::QUEUED).await;
+    mail::to(to)
+        .queue(logged(Message::new().subject(subject).html(html), log))
+        .await?;
     Ok(())
 }
 
@@ -125,13 +131,18 @@ pub async fn send_now(key: &str, locale: &str, to: &str, data: &[(&str, String)]
     // Locked to one language: every mail in it, whatever the recipient chose.
     let locale = settings.locked_locale().unwrap_or_else(|| locale.to_string());
     let (subject, html) = render(key, &locale, &settings.string("app.name"), data)?;
-    mail::to(to)
-        .send(
-            Message::new()
-                .subject(subject)
-                .html(html)
-                .with(crate::mail::ReportRejection),
-        )
-        .await?;
+    let log = mail_log::open(key, to, &subject, mail_log::status::QUEUED).await;
+    let message = Message::new()
+        .subject(subject)
+        .html(html)
+        .with(crate::mail::ReportRejection);
+    mail::to(to).send(logged(message, log)).await?;
     Ok(())
+}
+
+fn logged(message: Message, log: Option<mail_log::Logged>) -> Message {
+    match log {
+        Some(log) => message.with(log),
+        None => message,
+    }
 }

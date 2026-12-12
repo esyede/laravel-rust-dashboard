@@ -95,6 +95,7 @@
     "billing_invoices": "Tagihan",
     "billing_channels": "Channel pembayaran",
     "failed_jobs": "Job gagal",
+    "mail_logs": "Email",
     "logs_group": "Log",
     "backups": "Backup"
   },
@@ -317,7 +318,8 @@
       "log": "Tanggal log",
       "received": "Tanggal diterima",
       "submitted": "Tanggal dikirim",
-      "suppressed": "Tanggal diblokir"
+      "suppressed": "Tanggal diblokir",
+      "sent": "Dikirim"
     },
     "any": ":field: semua"
   },
@@ -636,6 +638,10 @@
     "alerts_queue_stuck_minutes": {
       "label": "Antrean dianggap macet setelah (menit)",
       "help": "Beri peringatan bila job uji yang dikirim ke antrean belum dijalankan setelah selama ini: tidak ada worker, atau worker terlalu tertinggal. Berlaku untuk semua driver antrean yang menyimpan job."
+    },
+    "prune_mail_logs_days": {
+      "label": "Log email (hari)",
+      "help": "Catatan email terkirim yang lebih lama dari ini dihapus; 0 = simpan selamanya. Sebulan cukup untuk kebanyakan pertanyaan \"emailnya tidak masuk\"."
     }
   },
   "timezone": {

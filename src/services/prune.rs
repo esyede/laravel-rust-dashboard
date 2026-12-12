@@ -47,6 +47,14 @@ pub async fn prune() -> laravel::Result<BTreeMap<&'static str, u64>> {
         );
     }
 
+    let days = settings.int("prune.mail_logs_days");
+    if days > 0 {
+        result.insert(
+            "mail_logs",
+            in_batches("mail_logs", col("created_at").lt(ago(days * 86_400))).await?,
+        );
+    }
+
     let days = settings.int("prune.payment_events_days");
     if days > 0 {
         result.insert(

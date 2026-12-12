@@ -254,7 +254,9 @@
     "devices_revoked": "User sudah dikeluarkan dari semua perangkat.",
     "edit_action": "Ubah",
     "field_timezone": "Zona waktu",
-    "timezone_follow": "Ikuti aplikasi"
+    "timezone_follow": "Ikuti aplikasi",
+    "mail_history": "Email terkirim",
+    "mail_history_link": "Log email"
   },
   "teams": {
     "title": "Tim",
@@ -504,5 +506,26 @@
     "delete_title": "Hapus job gagal ini?",
     "delete_body": ":job tidak akan dijalankan lagi.",
     "deleted": "Job gagal dihapus."
+  },
+  "mail_logs": {
+    "title": "Log email",
+    "subtitle": "Setiap email yang dikirim aplikasi, dan nasibnya.",
+    "search_placeholder": "Cari alamat, subjek atau template",
+    "any_status": "Semua status",
+    "empty": "Belum ada email",
+    "empty_body": "Email masuk ke sini saat aplikasi mengantrekannya.",
+    "column_recipient": "Kepada",
+    "column_subject": "Subjek",
+    "column_status": "Status",
+    "column_created": "Diantrekan",
+    "attempts": "setelah :count percobaan",
+    "error": "Jawaban server",
+    "status": {
+      "queued": "Diantrekan",
+      "sent": "Terkirim",
+      "failed": "Gagal",
+      "suppressed": "Di-suppress",
+      "refused": "Ditolak"
+    }
   }
 }

@@ -29,6 +29,7 @@ pub mod kyc_reviews;
 pub mod log_downloads;
 pub mod log_selections;
 pub mod logs;
+pub mod mail_logs;
 pub mod mail_suppressions;
 pub mod mail_tests;
 pub mod news;

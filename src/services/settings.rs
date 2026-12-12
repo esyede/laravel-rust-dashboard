@@ -133,6 +133,7 @@ pub const RETENTION: &[Field] = &[
     int("prune.failed_jobs_days", "retention", "30", 0, 3650).env("PRUNE_FAILED_JOBS_DAYS"),
     int("prune.activity_logs_days", "retention", "365", 0, 3650).env("PRUNE_ACTIVITY_LOGS_DAYS"),
     int("prune.payment_events_days", "retention", "365", 0, 3650).env("PRUNE_PAYMENT_EVENTS_DAYS"),
+    int("prune.mail_logs_days", "retention", "30", 0, 3650).env("PRUNE_MAIL_LOGS_DAYS"),
 ];
 
 /// The TriPay gateway's settings.

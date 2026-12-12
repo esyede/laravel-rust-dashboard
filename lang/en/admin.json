@@ -254,7 +254,9 @@
     "devices_revoked": "The user was signed out of every device.",
     "edit_action": "Edit",
     "field_timezone": "Timezone",
-    "timezone_follow": "Same as the app"
+    "timezone_follow": "Same as the app",
+    "mail_history": "Mail sent",
+    "mail_history_link": "Email log"
   },
   "teams": {
     "title": "Teams",
@@ -504,5 +506,26 @@
     "delete_title": "Delete this failed job?",
     "delete_body": ":job will not run again.",
     "deleted": "Failed job deleted."
+  },
+  "mail_logs": {
+    "title": "Email log",
+    "subtitle": "Every mail the app sent, and what became of it.",
+    "search_placeholder": "Search address, subject or template",
+    "any_status": "Any status",
+    "empty": "No mail yet",
+    "empty_body": "A mail lands here when the app queues it.",
+    "column_recipient": "To",
+    "column_subject": "Subject",
+    "column_status": "Status",
+    "column_created": "Queued",
+    "attempts": "after :count attempts",
+    "error": "Server reply",
+    "status": {
+      "queued": "Queued",
+      "sent": "Sent",
+      "failed": "Failed",
+      "suppressed": "Suppressed",
+      "refused": "Refused"
+    }
   }
 }

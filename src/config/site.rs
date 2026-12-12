@@ -77,6 +77,8 @@ pub struct SettingEnv {
     pub prune_activity_logs_days: Option<String>,
     #[env("PRUNE_PAYMENT_EVENTS_DAYS")]
     pub prune_payment_events_days: Option<String>,
+    #[env("PRUNE_MAIL_LOGS_DAYS")]
+    pub prune_mail_logs_days: Option<String>,
     #[env("PRUNE_NOTIFICATIONS_DAYS")]
     pub prune_notifications_days: Option<String>,
     #[env("TURNSTILE_SITE_KEY")]
@@ -132,6 +134,7 @@ impl SettingEnv {
             "PRUNE_FAILED_JOBS_DAYS" => &self.prune_failed_jobs_days,
             "PRUNE_ACTIVITY_LOGS_DAYS" => &self.prune_activity_logs_days,
             "PRUNE_PAYMENT_EVENTS_DAYS" => &self.prune_payment_events_days,
+            "PRUNE_MAIL_LOGS_DAYS" => &self.prune_mail_logs_days,
             "PRUNE_NOTIFICATIONS_DAYS" => &self.prune_notifications_days,
             "TURNSTILE_SITE_KEY" => &self.turnstile_site_key,
             "TURNSTILE_SECRET_KEY" => &self.turnstile_secret_key,

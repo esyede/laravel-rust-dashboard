@@ -1,0 +1,53 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% from "components.time" import when %}
+{% from "components.lists" import filter_bar, filter_search, filter_select, date_range, pager as list_pager, empty_state %}
+{% block title %}{{ t('admin.mail_logs.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.mail_logs.title')]]) }}{% endblock %}
+{% block heading %}{{ t('admin.mail_logs.title') }} <small>{{ t('admin.mail_logs.subtitle') }}</small>{% endblock %}
+{% block content %}
+{% set tones = {'queued': 'label-default', 'sent': 'label-success', 'failed': 'label-warning', 'suppressed': 'label-default', 'refused': 'label-danger'} %}
+{% set ns = namespace(options=[['', t('admin.mail_logs.any_status')]]) %}
+{% for state in statuses %}{% set ns.options = ns.options + [[state, t('admin.mail_logs.status.' ~ state)]] %}{% endfor %}
+<div class="box">
+    {% call filter_bar('/admin/mail-logs', active, per_page) %}
+            {{ filter_search('q', filters.q, t('admin.mail_logs.search_placeholder')) }}
+            {{ filter_select('status', t('admin.mail_logs.column_status'), ns.options, filters.status) }}
+            {{ date_range('sent', filters.from, filters.to) }}
+        {% endcall %}
+    <div class="box-body no-padding">
+        {% if not rows %}
+        {{ empty_state('envelope', t('admin.mail_logs.empty'), t('admin.mail_logs.empty_body')) }}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table table-hover" data-mail-logs>
+                <thead>
+                    <tr>
+                        <th>{{ t('admin.mail_logs.column_recipient') }}</th>
+                        <th>{{ t('admin.mail_logs.column_subject') }}</th>
+                        <th>{{ t('admin.mail_logs.column_status') }}</th>
+                        <th class="hidden-xs">{{ t('admin.mail_logs.column_created') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr data-mail-log="{{ row.id }}">
+                        <td><strong>{{ row.recipient }}</strong></td>
+                        <td>{{ row.subject }}<br><small class="text-muted text-mono">{{ row.template }}</small></td>
+                        <td>
+                            <span class="label {{ tones[row.status] or 'label-default' }}" data-mail-status="{{ row.status }}">{{ t('admin.mail_logs.status.' ~ row.status) }}</span>
+                            {% if row.attempts > 1 %}<small class="text-muted">{{ t('admin.mail_logs.attempts', count=row.attempts) }}</small>{% endif %}
+                            {% if row.sent_at %}<br><small class="text-muted">{{ when(row.sent_at, tz, '%Y-%m-%d %H:%M') }}</small>{% endif %}
+                            {% if row.error %}<details class="event-details"><summary class="text-muted small">{{ t('admin.mail_logs.error') }}</summary><pre class="small">{{ row.error }}</pre></details>{% endif %}
+                        </td>
+                        <td class="hidden-xs text-muted text-mono">{{ when(row.created_at, tz, '%Y-%m-%d %H:%M') }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager, 'sent', filters.from, filters.to) }}</div>
+</div>
+{% endblock %}

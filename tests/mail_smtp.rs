@@ -2,6 +2,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use app::mail::ReportRejection;
+use app::models::MailLog;
+use app::services::mail_log;
 use app::services::{mail_suppressions, settings};
 use laravel::mail::{self, Message};
 use laravel::testing::prelude::*;
@@ -129,5 +131,46 @@ async fn a_policy_refusal_keeps_the_address(_app: Application) -> laravel::Resul
             .is_err()
     );
     assert!(!mail_suppressions::suppressed("taylor@example.com").await?);
+    Ok(())
+}
+
+/// Sends a logged mail to `to` through smtp; answers its log row.
+async fn deliver(to: &str) -> laravel::Result<(laravel::Result<()>, MailLog)> {
+    let log = mail_log::open("mail.test", to, "Hello", mail_log::status::QUEUED)
+        .await
+        .expect("logged");
+    let id = log.id;
+    let sent = mail::mailer("smtp").to(to).send(hello().with(log)).await.map(|_| ());
+    Ok((sent, MailLog::find(id).await?.expect("row")))
+}
+
+#[laravel::test]
+async fn each_delivery_moves_the_mail_log_on(_app: Application) -> laravel::Result<()> {
+    let (port, _) = server("250 OK").await?;
+    point_mail_at(port).await?;
+    let (_, sent) = deliver("taylor@example.com").await?;
+    assert_eq!((sent.status.as_str(), sent.attempts), ("sent", 1));
+    assert!(sent.sent_at.is_some() && sent.error.is_none());
+
+    let (port, _) = server("550 5.1.1 User unknown").await?;
+    point_mail_at(port).await?;
+    let (_, refused) = deliver("ghost@example.com").await?;
+    assert_eq!(refused.status, "refused");
+    assert!(
+        refused
+            .error
+            .as_deref()
+            .is_some_and(|error| error.contains("550 5.1.1"))
+    );
+    let (_, suppressed) = deliver("ghost@example.com").await?;
+    assert_eq!(suppressed.status, "suppressed");
+
+    // Nobody listens on the port: the queue will try again.
+    let closed = TcpListener::bind("127.0.0.1:0").await?.local_addr()?.port();
+    point_mail_at(closed).await?;
+    let (sent, failed) = deliver("taylor@example.com").await?;
+    assert!(sent.is_err());
+    assert_eq!((failed.status.as_str(), failed.attempts), ("failed", 1));
+    assert!(failed.error.is_some());
     Ok(())
 }

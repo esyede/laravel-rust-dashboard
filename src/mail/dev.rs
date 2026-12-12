@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use laravel::mail::{Email, SentMessage, Transport};
 
+use crate::services::mail_log::{self, Outcome};
+
 pub struct DevMailTransport {
     pub dir: PathBuf,
 }
@@ -12,14 +14,20 @@ pub struct DevMailTransport {
 impl Transport for DevMailTransport {
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
         let to: Vec<String> = email.to().iter().map(ToString::to_string).collect();
-        let path = store(
+        let stored = store(
             &self.dir,
             &to.join(","),
             email.subject(),
             email.html().unwrap_or_default(),
-        )?;
-        tracing::info!(path = %path.display(), "dev mail stored");
-        Ok(SentMessage::new(path.display().to_string()))
+        );
+        match &stored {
+            Ok(path) => {
+                tracing::info!(path = %path.display(), "dev mail stored");
+                mail_log::record(email, Outcome::Sent).await;
+            }
+            Err(error) => mail_log::record(email, Outcome::Failed(&error.to_string())).await,
+        }
+        Ok(SentMessage::new(stored?.display().to_string()))
     }
 }
 
