@@ -83,6 +83,8 @@ pub struct Invoice {
     pub total_amount: u64,
     pub instructions: Option<String>,
     pub transaction_expires_at: Option<Timestamp>,
+    /// When the heartbeat last asked the gateway about the open payment.
+    pub gateway_checked_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

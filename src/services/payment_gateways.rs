@@ -1,6 +1,6 @@
 //! Payment gateways. Billing talks to them only through `Gateway`: list
-//! channels, open a payment and read a signed callback. TriPay is the one
-//! gateway today.
+//! channels, open a payment, read a signed callback and ask a payment's
+//! status. TriPay is the one gateway today.
 
 use std::time::Duration;
 
@@ -149,6 +149,11 @@ impl Gateway {
         Ok(Tripay::load().await?.parse_callback(body, header))
     }
 
+    /// Asks the gateway where a payment stands, with its raw answer.
+    pub async fn transaction(self, reference: &str) -> laravel::Result<Result<(PaymentUpdate, String), Error>> {
+        Tripay::load().await?.transaction(reference).await
+    }
+
     /// Checks the credentials with a harmless call.
     pub async fn test(self) -> laravel::Result<Result<(), Error>> {
         Ok(Tripay::load().await?.fetch_channels().await?.map(|_| ()))
@@ -223,6 +228,21 @@ struct TripayTransaction {
     expired_time: i64,
     #[serde(default)]
     instructions: Vec<Instruction>,
+}
+
+#[derive(Deserialize)]
+struct TripayDetail {
+    #[serde(default)]
+    reference: String,
+    merchant_ref: Option<String>,
+    /// The order items' total: the customer's fee comes on top.
+    #[serde(default)]
+    amount: u64,
+    #[serde(default)]
+    fee_customer: u64,
+    #[serde(default)]
+    status: String,
+    paid_at: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -376,6 +396,31 @@ impl Tripay {
             expires_at: transaction.expired_time,
             instructions: transaction.instructions,
         }))
+    }
+
+    async fn transaction(&self, reference: &str) -> laravel::Result<Result<(PaymentUpdate, String), Error>> {
+        if !self.configured() {
+            return Ok(Err(Error::NotConfigured));
+        }
+        let request = client::get(format!("{}/transaction/detail", self.base_url())).query([("reference", reference)]);
+        let data = match self.call(request).await? {
+            Ok(data) => data,
+            Err(error) => return Ok(Err(error)),
+        };
+        let raw = data.to_string();
+        let detail: TripayDetail = match serde_json::from_value(data) {
+            Ok(detail) => detail,
+            Err(error) => return Ok(Err(Error::Request(error.to_string()))),
+        };
+        let update = PaymentUpdate {
+            reference: detail.reference,
+            merchant_ref: detail.merchant_ref.unwrap_or_default(),
+            status: detail.status.to_uppercase(),
+            total_amount: detail.amount + detail.fee_customer,
+            fee_customer: detail.fee_customer,
+            paid_at: detail.paid_at.unwrap_or(0),
+        };
+        Ok(Ok((update, raw)))
     }
 
     fn parse_callback(

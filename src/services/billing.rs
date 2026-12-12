@@ -716,6 +716,47 @@ pub async fn handle_callback(
     settled
 }
 
+/// Asks the gateway where the invoice's current payment stands and applies
+/// the answer as its callback would have: catches a lost callback. Answers
+/// what billing made of it (an `outcome`).
+pub async fn sync_invoice(invoice: &Invoice) -> laravel::Result<Result<&'static str, Error>> {
+    let (Some(gateway), Some(reference)) = (
+        invoice.gateway.as_deref().and_then(Gateway::find),
+        invoice.gateway_reference.as_deref(),
+    ) else {
+        return Ok(Err(Error::Invoice));
+    };
+    if !gateway.configured().await? {
+        return Ok(Err(Error::Gateway(payment_gateways::Error::NotConfigured)));
+    }
+    db::table("invoices")
+        .filter(col("id").eq(invoice.id))
+        .update(values! { gateway_checked_at: now() })
+        .await?;
+    let mut record = Record::new(gateway.name(), SYNC);
+    record.invoice_id = Some(invoice.id);
+    record.reference = Some(reference.to_string());
+    let (update, raw) = match gateway.transaction(reference).await? {
+        Ok(found) => found,
+        Err(error) => {
+            record.message = Some(format!("{error:?}"));
+            record.save().await;
+            return Ok(Err(Error::Gateway(error)));
+        }
+    };
+    record.payload = Some(clip(&raw, PAYLOAD_MAX));
+    let settled = settle(gateway.name(), &update, &mut record).await;
+    if let Err(error) = &settled {
+        record.outcome = outcome::FAILED;
+        record.message = Some(error.to_string());
+    }
+    let answer = record.outcome;
+    record.save().await;
+    // An unknown invoice or a wrong amount is the answer, already recorded.
+    let _ = settled?;
+    Ok(Ok(answer))
+}
+
 /// Applies what the gateway reported about a payment to its invoice, noting
 /// the outcome on the record.
 async fn settle(
@@ -1070,17 +1111,23 @@ async fn notify_paid(invoice: &Invoice) -> laravel::Result<()> {
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct RunResult {
+    /// Open payments asked about at the gateway.
+    pub checked: u64,
     pub renewals: u64,
     pub reminders: u64,
     pub expired: u64,
     pub ended: u64,
 }
 
-/// Issues renewal invoices, sends reminders, expires unpaid invoices and
-/// announces lapsed plans (`billing:run`, every five minutes). A failing step
-/// or row is logged and the rest still runs.
+/// Checks open payments at the gateway, issues renewal invoices, sends
+/// reminders, expires unpaid invoices and announces lapsed plans
+/// (`billing:run`, every five minutes). A failing step or row is logged and
+/// the rest still runs.
 pub async fn run() -> laravel::Result<RunResult> {
     let mut result = RunResult::default();
+    // Before the billing switch, as callbacks are: a payment made before it
+    // was switched off still counts.
+    result.checked = reconcile().await;
     let settings = Settings::load().await?;
     if !settings.feature("billing") {
         return Ok(result);
@@ -1164,6 +1211,35 @@ pub async fn run() -> laravel::Result<RunResult> {
         }
     }
     Ok(result)
+}
+
+/// How many open payments one run asks about: each is a gateway request.
+const RECONCILE_BATCH: u64 = 20;
+
+/// Asks the gateway about open payments whose callback may have been lost:
+/// opened a while ago, not asked about lately, from the last week.
+async fn reconcile() -> u64 {
+    let now = now();
+    let open = Invoice::query()
+        .filter(Invoice::gateway_reference.is_not_null() & Invoice::gateway_status.eq(payment_gateways::PENDING))
+        .filter(Invoice::status.ne(PAID) & Invoice::created_at.gt(now - days(7)))
+        .filter(Invoice::updated_at.lt(now - SignedDuration::from_mins(10)))
+        .filter(
+            Invoice::gateway_checked_at.is_null() | Invoice::gateway_checked_at.lt(now - SignedDuration::from_mins(15)),
+        )
+        .order_by(Invoice::id)
+        .limit(RECONCILE_BATCH)
+        .get()
+        .await;
+    let mut checked = 0;
+    for invoice in logged("open payments", open) {
+        match sync_invoice(&invoice).await {
+            Ok(Ok(_)) => checked += 1,
+            Ok(Err(error)) => tracing::warn!(?error, invoice = %invoice.number, "billing run: payment status"),
+            Err(error) => tracing::error!(%error, invoice = %invoice.number, "billing run: payment status"),
+        }
+    }
+    checked
 }
 
 fn logged<T>(step: &str, rows: laravel::Result<Vec<T>>) -> Vec<T> {

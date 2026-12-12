@@ -575,3 +575,40 @@ async fn every_word_from_the_gateway_is_recorded(app: Application) -> laravel::R
     );
     Ok(())
 }
+
+fn detail(status: &str) -> serde_json::Value {
+    json!({ "success": true, "message": "", "data": {
+        "reference": "T0001REF1", "merchant_ref": "", "status": status,
+        "amount": 150_000, "fee_customer": 4250, "paid_at": 1_700_000_000,
+    }})
+}
+
+#[laravel::test]
+async fn the_heartbeat_catches_a_lost_callback(_app: Application) -> laravel::Result<()> {
+    let (owner, team, pro) = setup().await?;
+    let http = client::fake()
+        .with("tripay.co.id/api-sandbox/transaction/create", transaction())
+        .with("tripay.co.id/api-sandbox/transaction/detail*", detail("PAID"));
+    let invoice = billing::checkout(&owner, &team, pro.id, "monthly")
+        .await?
+        .unwrap()
+        .unwrap();
+    billing::pay(&owner, &team, &invoice, "BRIVA").await?.unwrap();
+
+    // A payment opened moments ago is left to its callback.
+    assert_eq!(billing::run().await?.checked, 0);
+    let opened: Timestamp = laravel::now().timestamp() - SignedDuration::from_mins(20);
+    db::table("invoices")
+        .filter(col("id").eq(invoice.id))
+        .update(values! { updated_at: opened })
+        .await?;
+    assert_eq!(billing::run().await?.checked, 1);
+    http.assert_sent(|request| request.url().contains("reference=T0001REF1"));
+
+    let paid = Invoice::find(invoice.id).await?.unwrap();
+    assert_eq!((paid.status.as_str(), paid.total_amount), ("paid", 154_250));
+    assert_eq!(billing::status(&team).await?.state, billing::ACTIVE);
+    assert_eq!(events_of(&invoice).await?, ["checkout:opened", "sync:paid"]);
+    assert_eq!(billing::run().await?.checked, 0);
+    Ok(())
+}
