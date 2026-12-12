@@ -13,6 +13,7 @@ pub mod content;
 pub mod devices;
 pub mod email_domain;
 pub mod entitlements;
+pub mod failed_jobs;
 pub mod gdrive;
 pub mod instances;
 pub mod invitations;

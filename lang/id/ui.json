@@ -94,6 +94,7 @@
     "billing_subscriptions": "Langganan",
     "billing_invoices": "Tagihan",
     "billing_channels": "Channel pembayaran",
+    "failed_jobs": "Job gagal",
     "logs_group": "Log",
     "backups": "Backup"
   },

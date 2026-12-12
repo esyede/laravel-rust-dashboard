@@ -1,0 +1,75 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% from "components.widgets" import kpi %}
+{% from "components.time" import when %}
+{% from "components.lists" import filter_bar, filter_search, pager as list_pager, empty_state, row_delete %}
+{% block title %}{{ t('admin.failed_jobs.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.failed_jobs.title')]]) }}{% endblock %}
+{% block heading %}{{ t('admin.failed_jobs.title') }} <small>{{ t('admin.failed_jobs.subtitle') }}</small>{% endblock %}
+{% block content %}
+<div class="row row-equal" data-queue-depth>
+    <div class="col-sm-3 col-xs-6">{{ kpi('pending', t('admin.failed_jobs.pending'), depth.pending if depth else '—', t('admin.failed_jobs.pending_hint'), 'list-ul', 'info') }}</div>
+    <div class="col-sm-3 col-xs-6">{{ kpi('delayed', t('admin.failed_jobs.delayed'), depth.delayed if depth else '—', t('admin.failed_jobs.delayed_hint'), 'clock-o', 'gray') }}</div>
+    <div class="col-sm-3 col-xs-6">{{ kpi('reserved', t('admin.failed_jobs.reserved'), depth.reserved if depth else '—', t('admin.failed_jobs.reserved_hint'), 'refresh', 'success') }}</div>
+    <div class="col-sm-3 col-xs-6">{{ kpi('failed', t('admin.failed_jobs.failed'), failed, t('admin.failed_jobs.failed_hint'), 'exclamation-triangle', 'danger' if failed else 'gray') }}</div>
+</div>
+{% if depth and depth.oldest %}<p class="text-muted small">{{ t('admin.failed_jobs.oldest') }} {{ when(depth.oldest, tz, '%Y-%m-%d %H:%M') }}</p>{% endif %}
+<div class="box">
+    {% call filter_bar('/admin/failed-jobs', active, per_page) %}
+            {{ filter_search('q', filters.q, t('admin.failed_jobs.search_placeholder')) }}
+        {% endcall %}
+    <div class="box-body no-padding">
+        {% if not rows %}
+        {{ empty_state('check', t('admin.failed_jobs.empty'), t('admin.failed_jobs.empty_body')) }}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table table-hover" data-failed-jobs>
+                <thead>
+                    <tr>
+                        <th>{{ t('admin.failed_jobs.column_job') }}</th>
+                        <th>{{ t('admin.failed_jobs.column_error') }}</th>
+                        <th class="hidden-xs">{{ t('admin.failed_jobs.column_failed') }}</th>
+                        <th style="width:1%"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in rows %}
+                    <tr data-failed-job="{{ row.id }}">
+                        <td><strong class="text-mono">{{ row.name }}</strong><br><small class="text-muted text-mono">{{ row.queue }}</small></td>
+                        <td>
+                            <small>{{ row.summary }}</small>
+                            <details class="event-details">
+                                <summary class="text-muted small">{{ t('admin.failed_jobs.details') }}</summary>
+                                <p class="small text-muted text-mono no-margin">{{ row.job_id }}</p>
+                                <pre class="small">{{ row.error }}</pre>
+                                {% if not row.retryable %}<p class="small">{{ t('admin.failed_jobs.console_hint') }} <code>laravel queue:retry {{ row.job_id }}</code></p>{% endif %}
+                            </details>
+                        </td>
+                        <td class="hidden-xs text-muted text-mono">{{ when(row.failed_at, tz, '%Y-%m-%d %H:%M') }}</td>
+                        <td class="text-right" style="white-space:nowrap">
+                            {% if row.retryable %}
+                            <form method="post" action="/admin/failed-jobs/{{ row.id }}/retry" class="inline-form">
+                                {{ csrf_field() }}
+                                <button type="submit" class="btn btn-default btn-xs" data-retry><i class="fa fa-refresh"></i> {{ t('admin.failed_jobs.retry') }}</button>
+                            </form>
+                            {% endif %}
+                            {{ row_delete(t('admin.failed_jobs.delete'), '/admin/failed-jobs/' ~ row.id, t('admin.failed_jobs.delete_title'), t('admin.failed_jobs.delete_body', job=row.name)) }}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">
+        {% if failed %}
+        <form method="post" action="/admin/failed-jobs/retry-all" class="inline-form pull-right" hx-confirm="{{ t('admin.failed_jobs.retry_all_confirm') }}" data-confirm-title="{{ t('admin.failed_jobs.retry_all') }}" data-confirm-label="{{ t('admin.failed_jobs.retry_all') }}" hx-disinherit="*">
+            {{ csrf_field() }}
+            <button type="submit" class="btn btn-default btn-sm" data-retry-all><i class="fa fa-refresh"></i> {{ t('admin.failed_jobs.retry_all') }}</button>
+        </form>
+        {% endif %}
+        {{ list_pager(pager) }}
+    </div>
+</div>
+{% endblock %}

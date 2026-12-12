@@ -159,7 +159,10 @@ pub fn admin(path: &str, features: &HashMap<&str, bool>, kyc_pending: i64) -> Ve
     } else {
         Vec::new()
     };
-    let mut logs = vec![item(path, "/admin/activity-logs", "ui.admin.activity_logs", "circle-o")];
+    let mut logs = vec![
+        item(path, "/admin/activity-logs", "ui.admin.activity_logs", "circle-o"),
+        item(path, "/admin/failed-jobs", "ui.admin.failed_jobs", "circle-o"),
+    ];
     if enabled("log_viewer") {
         logs.push(item(path, "/admin/logs", "ui.admin.logs", "circle-o"));
     }

@@ -3,11 +3,12 @@ use laravel::prelude::*;
 
 use crate::http::handlers::admin::{
     activity_logs, auth, backup_disk_tests, backup_downloads, backups, banner_images, banners, billing_grants,
-    billing_invoices, billing_plans, billing_subscriptions, dashboard, feature_settings, features, gateway_settings,
-    gateway_tests, gdrive_clients, gdrive_connections, impersonations, invoice_cancellations, invoice_payments,
-    invoice_syncs, kyc, kyc_files, kyc_reviews, log_downloads, log_selections, logs, mail_suppressions, mail_tests,
-    news, news_images, payment_channel_imports, payment_channel_toggles, payment_channels, settings, team_options,
-    teams, user_data_exports, user_device_sign_outs, user_exports, user_suspensions, users,
+    billing_invoices, billing_plans, billing_subscriptions, dashboard, failed_job_bulk_retries, failed_job_retries,
+    failed_jobs, feature_settings, features, gateway_settings, gateway_tests, gdrive_clients, gdrive_connections,
+    impersonations, invoice_cancellations, invoice_payments, invoice_syncs, kyc, kyc_files, kyc_reviews, log_downloads,
+    log_selections, logs, mail_suppressions, mail_tests, news, news_images, payment_channel_imports,
+    payment_channel_toggles, payment_channels, settings, team_options, teams, user_data_exports, user_device_sign_outs,
+    user_exports, user_suspensions, users,
 };
 use crate::http::handlers::two_factor_settings;
 use crate::http::middleware::{
@@ -146,6 +147,10 @@ pub fn routes(route: &mut Router) {
             route.patch("/admin/features/{feature}/settings", feature_settings::update);
             route.post("/admin/features/{feature}/settings", feature_settings::update);
             route.get("/admin/activity-logs", activity_logs::index);
+            route.get("/admin/failed-jobs", failed_jobs::index);
+            route.post("/admin/failed-jobs/retry-all", failed_job_bulk_retries::store);
+            route.post("/admin/failed-jobs/{job}/retry", failed_job_retries::store);
+            route.delete("/admin/failed-jobs/{job}", failed_jobs::destroy);
             route.middleware(feature("backup")).group(|route| {
                 route.get("/admin/backups", backups::index);
                 route.post("/admin/backups", backups::store);

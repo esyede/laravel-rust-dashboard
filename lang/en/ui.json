@@ -94,6 +94,7 @@
     "billing_subscriptions": "Subscriptions",
     "billing_invoices": "Invoices",
     "billing_channels": "Payment channels",
+    "failed_jobs": "Failed jobs",
     "logs_group": "Logs",
     "backups": "Backups"
   },
