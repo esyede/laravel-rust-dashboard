@@ -133,7 +133,7 @@
       },
       "queue_stuck": {
         "title": "The queue is not moving",
-        "body": "{1} 1 job waits longer than it should; check the queue worker.|[2,*] :count jobs wait longer than they should; check the queue worker.",
+        "body": "{1} A test job has waited 1 minute for a worker; check the queue worker.|[2,*] A test job has waited :count minutes for a worker; check the queue worker.",
         "action": "See the queue"
       },
       "payments_refused": {

@@ -133,7 +133,7 @@
       },
       "queue_stuck": {
         "title": "Antrean tidak berjalan",
-        "body": "{1} 1 job menunggu terlalu lama; periksa worker antrean.|[2,*] :count job menunggu terlalu lama; periksa worker antrean.",
+        "body": "{1} Job uji sudah menunggu worker 1 menit; periksa worker antrean.|[2,*] Job uji sudah menunggu worker :count menit; periksa worker antrean.",
         "action": "Lihat antrean"
       },
       "payments_refused": {

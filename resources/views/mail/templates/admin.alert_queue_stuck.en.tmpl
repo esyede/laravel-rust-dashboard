@@ -1,6 +1,6 @@
 Subject: The queue on {{app}} is not moving
 
 <h1 style="margin: 0 0 16px; font-size: 20px; color: #18181b;">The queue is not moving</h1>
-<p><strong>{{count}}</strong> job(s) wait on the queue, and the oldest has waited longer than it should. Mail and other background work are held up.</p>
-<p>Check that the queue worker runs (<code>laravel queue:work</code>) and has not crashed.</p>
+<p>A test job sent to the queue <strong>{{count}} minutes</strong> ago has not run yet: no worker is taking jobs, or the queue is too far behind. Mail and other background work are held up.</p>
+<p>Check that the queue worker runs (<code>laravel queue:work</code>) and has not crashed, or add workers if the queue is only slow.</p>
 <p><a href="{{link}}" style="display:inline-block;padding:10px 20px;background:#2563eb;color:#ffffff;border-radius:6px;text-decoration:none;">See the queue</a></p>

@@ -635,7 +635,7 @@
     },
     "alerts_queue_stuck_minutes": {
       "label": "Queue stuck after (minutes)",
-      "help": "Alert when the oldest waiting job has waited longer than this."
+      "help": "Alert when a test job sent to the queue has not run after this long: no worker, or one too far behind. Works with every queue driver that keeps jobs."
     }
   },
   "timezone": {

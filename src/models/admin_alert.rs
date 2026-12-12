@@ -11,3 +11,13 @@ pub struct AdminAlert {
     pub count: u64,
     pub created_at: Option<Timestamp>,
 }
+
+/// The test job last sent to a queue, and when a worker ran it.
+#[model]
+pub struct QueueHeartbeat {
+    pub id: u64,
+    pub connection: String,
+    pub queue: String,
+    pub sent_at: Timestamp,
+    pub seen_at: Option<Timestamp>,
+}

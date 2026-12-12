@@ -106,14 +106,25 @@ pub async fn retry_all() -> laravel::Result<(u64, u64)> {
     Ok((retried, skipped))
 }
 
+/// The default connection and its queue, when it keeps jobs (`sync` runs
+/// them at once, `discard` drops them).
+pub fn default_queue() -> Option<(String, String)> {
+    let connection = queue::manager().default_connection().to_string();
+    let name = match laravel::config().queue.connections.get(&connection)? {
+        ConnectionConfig::Database(config) => config.queue.clone(),
+        ConnectionConfig::Redis(config) => config.queue.clone(),
+        ConnectionConfig::Sqs(config) => config.queue.clone(),
+        ConnectionConfig::Cloud(config) => config.connection.queue.clone(),
+        ConnectionConfig::Custom(config) => config.queue.clone(),
+        _ => return None,
+    };
+    Some((connection, name))
+}
+
 /// How many jobs wait on the default queue (`None`: the driver cannot say).
 pub async fn depth() -> laravel::Result<Option<QueueSizes>> {
-    let manager = queue::manager();
-    let connection = manager.default_connection().to_string();
-    let name = match laravel::config().queue.connections.get(&connection) {
-        Some(ConnectionConfig::Database(config)) => config.queue.clone(),
-        Some(ConnectionConfig::Redis(config)) => config.queue.clone(),
-        _ => return Ok(None),
+    let Some((connection, name)) = default_queue() else {
+        return Ok(None);
     };
-    manager.sizes(&connection, &name).await
+    queue::manager().sizes(&connection, &name).await
 }

@@ -1,4 +1,4 @@
-use app::models::{Admin, FailedJob, PaymentEvent};
+use app::models::{Admin, FailedJob, PaymentEvent, QueueHeartbeat};
 use app::services::{admin_alerts, settings};
 use laravel::db::{self, values};
 use laravel::mail::{self, Message};
@@ -95,17 +95,31 @@ fn app_with_database_queue() -> Application {
 
 #[laravel::test(app = app_with_database_queue)]
 async fn a_queue_nobody_works_is_reported(app: Application) -> laravel::Result<()> {
-    admin("root@example.com", false).await?;
+    let root = admin("root@example.com", false).await?;
     let mail = mail::fake();
-    let now = laravel::now().timestamp();
-    db::table("jobs")
-        .insert(values! { queue: "default", payload: "{}", attempts: 0, available_at: now, created_at: now })
-        .await?;
-    assert!(admin_alerts::check().await?.is_empty(), "a fresh job is fine");
+    assert!(admin_alerts::check().await?.is_empty());
+    let beat = QueueHeartbeat::query().first().await?.expect("a test job is sent");
+    assert_eq!((beat.connection.as_str(), beat.queue.as_str()), ("database", "default"));
+    assert_eq!(db::table("jobs").count().await?, 1, "it waits on the queue");
 
-    app.travel(20.minutes());
+    app.travel(10.minutes());
+    assert!(admin_alerts::check().await?.is_empty(), "not late yet");
+    app.travel(10.minutes());
     assert_eq!(admin_alerts::check().await?, [admin_alerts::kind::QUEUE_STUCK]);
-    mail.assert_sent_where::<Message>(|sent| sent.subject().contains("not moving"));
+    mail.assert_sent_where::<Message>(|sent| sent.html().is_some_and(|html| html.contains("20 minutes")));
+    app.get("/admin/dashboard")
+        .acting_as(&root)
+        .await
+        .assert_see("A test job has waited 20 minutes for a worker");
+
+    // A worker runs it: the next check sends a fresh one and stays quiet.
+    app.job(admin_alerts::Heartbeat { id: beat.id })
+        .await
+        .assert_succeeded();
+    app.travel(2.hours());
+    assert!(admin_alerts::check().await?.is_empty());
+    let fresh = QueueHeartbeat::find(beat.id).await?.expect("kept");
+    assert!(fresh.seen_at.is_none() && fresh.sent_at > beat.sent_at);
     Ok(())
 }
 

@@ -635,7 +635,7 @@
     },
     "alerts_queue_stuck_minutes": {
       "label": "Antrean dianggap macet setelah (menit)",
-      "help": "Beri peringatan saat job tertua yang menunggu sudah menunggu lebih lama dari ini."
+      "help": "Beri peringatan bila job uji yang dikirim ke antrean belum dijalankan setelah selama ini: tidak ada worker, atau worker terlalu tertinggal. Berlaku untuk semua driver antrean yang menyimpan job."
     }
   },
   "timezone": {

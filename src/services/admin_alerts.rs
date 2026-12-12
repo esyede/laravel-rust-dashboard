@@ -3,10 +3,11 @@
 //! waits out a cooldown, so a storm is one mail, and the next mail counts
 //! everything since the last one.
 
-use laravel::model::create;
+use laravel::model::{create, update};
+use laravel::queue::{Queueable, job};
 use laravel::time::{SignedDuration, Timestamp};
 
-use crate::models::{Admin, AdminAlert, FailedJob, PaymentEvent};
+use crate::models::{Admin, AdminAlert, FailedJob, PaymentEvent, QueueHeartbeat};
 use crate::services::settings::Settings;
 use crate::services::{billing, failed_jobs, mail, mail_suppressions};
 
@@ -53,13 +54,7 @@ pub async fn check() -> laravel::Result<Vec<&'static str>> {
 async fn measure(kind: &str, since: Timestamp, now: Timestamp, settings: &Settings) -> laravel::Result<u64> {
     match kind {
         kind::FAILED_JOBS => FailedJob::query().filter(FailedJob::failed_at.gt(since)).count().await,
-        kind::QUEUE_STUCK => {
-            let late = now - SignedDuration::from_mins(settings.int("alerts.queue_stuck_minutes"));
-            let depth = failed_jobs::depth().await?;
-            Ok(depth
-                .filter(|sizes| sizes.oldest_pending.is_some_and(|oldest| oldest < late))
-                .map_or(0, |sizes| sizes.pending))
-        }
+        kind::QUEUE_STUCK => queue_stuck(now, settings).await,
         _ => {
             let refused = [billing::outcome::AMOUNT, billing::outcome::SIGNATURE];
             PaymentEvent::query()
@@ -67,6 +62,63 @@ async fn measure(kind: &str, since: Timestamp, now: Timestamp, settings: &Settin
                 .count()
                 .await
         }
+    }
+}
+
+/// How many minutes the queue's test job has waited, once that is longer
+/// than allowed. Sends a fresh one when the last has run: a test job tells
+/// whether a worker takes jobs whatever the driver, where only some can
+/// count their jobs or date the oldest.
+async fn queue_stuck(now: Timestamp, settings: &Settings) -> laravel::Result<u64> {
+    let Some((connection, queue)) = failed_jobs::default_queue() else {
+        return Ok(0);
+    };
+    let beat = QueueHeartbeat::query()
+        .filter(QueueHeartbeat::connection.eq(&connection) & QueueHeartbeat::queue.eq(&queue))
+        .first()
+        .await?;
+    match beat {
+        Some(beat) if beat.seen_at.is_none() => {
+            let waited = (now - beat.sent_at).as_mins().max(0) as u64;
+            let allowed = settings.int("alerts.queue_stuck_minutes") as u64;
+            Ok(if waited >= allowed { waited } else { 0 })
+        }
+        Some(beat) => {
+            update!(QueueHeartbeat::query().filter(QueueHeartbeat::id.eq(beat.id)) {
+                sent_at: now,
+                seen_at: None
+            })
+            .await?;
+            Heartbeat { id: beat.id }.dispatch().await?;
+            Ok(0)
+        }
+        None => {
+            let beat = create!(QueueHeartbeat {
+                connection: &connection,
+                queue: &queue,
+                sent_at: now
+            })
+            .await?;
+            Heartbeat { id: beat.id }.dispatch().await?;
+            Ok(0)
+        }
+    }
+}
+
+/// The queue's test job: running it is the proof a worker takes jobs.
+#[derive(Queueable)]
+pub struct Heartbeat {
+    pub id: u64,
+}
+
+#[job(name = "app.queue_heartbeat")]
+impl Heartbeat {
+    async fn handle(self) -> laravel::Result<()> {
+        update!(QueueHeartbeat::query().filter(QueueHeartbeat::id.eq(self.id)) {
+            seen_at: laravel::now()
+        })
+        .await?;
+        Ok(())
     }
 }
 

@@ -13,7 +13,7 @@ mod user;
 
 pub use activity_log::ActivityLog;
 pub use admin::Admin;
-pub use admin_alert::AdminAlert;
+pub use admin_alert::{AdminAlert, QueueHeartbeat};
 pub use auth_token::{AdminAuthToken, AuthToken};
 pub use billing::{Invoice, PaymentChannel, PaymentEvent, Plan, Subscription};
 pub use content::{Banner, News, NewsRead};
