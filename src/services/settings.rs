@@ -276,6 +276,16 @@ pub const FEATURES: &[Feature] = &[
     feature("impersonation", "features.impersonation", "admin", &[]),
     feature("log_viewer", "features.log_viewer", "admin", &[]),
     feature(
+        "mcp",
+        "features.mcp",
+        "admin",
+        &[
+            int("mcp.token_days", "mcp", "90", 1, 365),
+            int("mcp.rate_per_minute", "mcp", "60", 1, 1000),
+        ],
+    )
+    .off(),
+    feature(
         "alerts",
         "features.alerts",
         "admin",

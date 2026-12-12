@@ -178,6 +178,9 @@ pub fn admin(path: &str, features: &HashMap<&str, bool>, kyc_pending: i64) -> Ve
     if enabled("backup") {
         system.push(item(path, "/admin/backups", "ui.admin.backups", "archive"));
     }
+    if enabled("mcp") {
+        system.push(item(path, "/admin/mcp", "ui.admin.mcp", "terminal"));
+    }
     system.push(group("ui.admin.logs_group", "file-text-o", logs));
     vec![
         NavGroup {

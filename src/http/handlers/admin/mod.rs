@@ -32,6 +32,7 @@ pub mod logs;
 pub mod mail_logs;
 pub mod mail_suppressions;
 pub mod mail_tests;
+pub mod mcp_tokens;
 pub mod news;
 pub mod news_images;
 pub mod payment_channel_imports;

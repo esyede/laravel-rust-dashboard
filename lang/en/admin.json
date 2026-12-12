@@ -527,5 +527,34 @@
       "suppressed": "Suppressed",
       "refused": "Refused"
     }
+  },
+  "mcp": {
+    "title": "AI access (MCP)",
+    "subtitle": "Let an AI client read the panel's data, read-only.",
+    "tokens": "Your tokens",
+    "tokens_hint": "Each works until it expires or you revoke it. Every lookup is in the activity log.",
+    "empty": "No tokens yet",
+    "empty_body": "Create one, then give it to your AI client.",
+    "column_name": "Name",
+    "column_last_used": "Last used",
+    "column_expires": "Expires",
+    "never": "Never",
+    "expired": "Expired",
+    "revoke": "Revoke",
+    "revoke_title": "Revoke this token?",
+    "revoke_body": ":name stops working at once.",
+    "new": "New token",
+    "name_placeholder": "e.g. Claude on my laptop",
+    "new_hint": "It can read members, teams, invoices, mail, failed jobs and the audit log, never change them. Treat it like a password.",
+    "create": "Create token",
+    "raw_title": "Copy your token now",
+    "raw_warning": "It is shown this once. Anyone holding it can read the panel's data until it expires or you revoke it.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "connect_hint": "To add it to Claude Code:",
+    "endpoint": "Endpoint",
+    "endpoint_hint": "Streamable HTTP; send the token as Authorization: Bearer.",
+    "created": "Token created.",
+    "revoked": "Token revoked."
   }
 }

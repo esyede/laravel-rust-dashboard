@@ -6,9 +6,9 @@ use crate::http::handlers::admin::{
     billing_invoices, billing_plans, billing_subscriptions, dashboard, failed_job_bulk_retries, failed_job_retries,
     failed_jobs, feature_settings, features, gateway_settings, gateway_tests, gdrive_clients, gdrive_connections,
     impersonations, invoice_cancellations, invoice_payments, invoice_syncs, kyc, kyc_files, kyc_reviews, log_downloads,
-    log_selections, logs, mail_logs, mail_suppressions, mail_tests, news, news_images, payment_channel_imports,
-    payment_channel_toggles, payment_channels, settings, team_options, teams, user_data_exports, user_device_sign_outs,
-    user_exports, user_suspensions, users,
+    log_selections, logs, mail_logs, mail_suppressions, mail_tests, mcp_tokens, news, news_images,
+    payment_channel_imports, payment_channel_toggles, payment_channels, settings, team_options, teams,
+    user_data_exports, user_device_sign_outs, user_exports, user_suspensions, users,
 };
 use crate::http::handlers::two_factor_settings;
 use crate::http::middleware::{
@@ -157,6 +157,11 @@ pub fn routes(route: &mut Router) {
                 route.post("/admin/backups", backups::store);
                 route.get("/admin/backups/{backup}/download", backup_downloads::show);
                 route.delete("/admin/backups/{backup}", backups::destroy);
+            });
+            route.middleware(feature("mcp")).group(|route| {
+                route.get("/admin/mcp", mcp_tokens::index);
+                route.post("/admin/mcp", mcp_tokens::store);
+                route.delete("/admin/mcp/{token}", mcp_tokens::destroy);
             });
             route.middleware(feature("log_viewer")).group(|route| {
                 route.get("/admin/logs", logs::index);

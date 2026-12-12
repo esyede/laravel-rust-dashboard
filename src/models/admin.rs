@@ -48,3 +48,16 @@ impl Authenticatable for Admin {
         None
     }
 }
+
+/// A token an admin gave an AI client to read the panel over MCP.
+#[model]
+pub struct AdminMcpToken {
+    pub id: u64,
+    pub admin_id: u64,
+    pub name: String,
+    #[serde(skip)]
+    pub token_hash: String,
+    pub last_used_at: Option<Timestamp>,
+    pub expires_at: Timestamp,
+    pub created_at: Timestamp,
+}

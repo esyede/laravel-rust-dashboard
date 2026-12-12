@@ -26,6 +26,7 @@ pub mod kyc;
 pub mod legal;
 pub mod live_reload;
 pub mod locale;
+pub mod mcp;
 pub mod member_options;
 pub mod members;
 pub mod news;

@@ -25,6 +25,8 @@ pub mod login_guard;
 pub mod mail;
 pub mod mail_log;
 pub mod mail_suppressions;
+pub mod mcp;
+pub mod mcp_tokens;
 pub mod notifications;
 pub mod passkeys;
 pub mod payment_gateways;

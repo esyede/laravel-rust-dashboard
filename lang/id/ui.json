@@ -97,7 +97,8 @@
     "failed_jobs": "Job gagal",
     "mail_logs": "Email",
     "logs_group": "Log",
-    "backups": "Backup"
+    "backups": "Backup",
+    "mcp": "Akses AI (MCP)"
   },
   "features": {
     "subtitle": "Nyalakan atau matikan modul opsional",
@@ -149,6 +150,10 @@
       "log_viewer": {
         "name": "Penampil log server",
         "description": "Lihat, unduh, dan hapus file log server di panel admin."
+      },
+      "mcp": {
+        "name": "Akses AI (MCP)",
+        "description": "Admin memberi klien AI (Claude dan lainnya) token untuk mencari member, tim, tagihan, email, job gagal dan log aktivitas, hanya-baca, lewat Model Context Protocol."
       },
       "alerts": {
         "name": "Peringatan admin",
@@ -642,6 +647,14 @@
     "prune_mail_logs_days": {
       "label": "Log email (hari)",
       "help": "Catatan email terkirim yang lebih lama dari ini dihapus; 0 = simpan selamanya. Sebulan cukup untuk kebanyakan pertanyaan \"emailnya tidak masuk\"."
+    },
+    "mcp_token_days": {
+      "label": "Masa berlaku token (hari)",
+      "help": "Token MCP baru berhenti berfungsi setelah sekian hari."
+    },
+    "mcp_rate_per_minute": {
+      "label": "Permintaan per menit",
+      "help": "Per token; lewat dari itu klien AI diminta menunggu."
     }
   },
   "timezone": {

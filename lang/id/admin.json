@@ -527,5 +527,34 @@
       "suppressed": "Di-suppress",
       "refused": "Ditolak"
     }
+  },
+  "mcp": {
+    "title": "Akses AI (MCP)",
+    "subtitle": "Izinkan klien AI membaca data panel, hanya-baca.",
+    "tokens": "Token Anda",
+    "tokens_hint": "Masing-masing berlaku sampai kedaluwarsa atau Anda cabut. Setiap pencarian tercatat di log aktivitas.",
+    "empty": "Belum ada token",
+    "empty_body": "Buat satu, lalu berikan ke klien AI Anda.",
+    "column_name": "Nama",
+    "column_last_used": "Terakhir dipakai",
+    "column_expires": "Kedaluwarsa",
+    "never": "Belum pernah",
+    "expired": "Kedaluwarsa",
+    "revoke": "Cabut",
+    "revoke_title": "Cabut token ini?",
+    "revoke_body": ":name langsung berhenti berfungsi.",
+    "new": "Token baru",
+    "name_placeholder": "mis. Claude di laptop saya",
+    "new_hint": "Token ini bisa membaca member, tim, tagihan, email, job gagal dan log aktivitas, tidak pernah mengubahnya. Perlakukan seperti kata sandi.",
+    "create": "Buat token",
+    "raw_title": "Salin token Anda sekarang",
+    "raw_warning": "Token hanya ditampilkan sekali ini. Siapa pun yang memegangnya bisa membaca data panel sampai kedaluwarsa atau Anda cabut.",
+    "copy": "Salin",
+    "copied": "Tersalin",
+    "connect_hint": "Untuk menambahkannya ke Claude Code:",
+    "endpoint": "Endpoint",
+    "endpoint_hint": "Streamable HTTP; kirim token sebagai Authorization: Bearer.",
+    "created": "Token dibuat.",
+    "revoked": "Token dicabut."
   }
 }

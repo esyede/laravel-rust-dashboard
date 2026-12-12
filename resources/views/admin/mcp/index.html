@@ -1,0 +1,86 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% from "components.time" import when %}
+{% from "components.lists" import empty_state, row_delete %}
+{% block title %}{{ t('admin.mcp.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.mcp.title')]]) }}{% endblock %}
+{% block heading %}{{ t('admin.mcp.title') }} <small>{{ t('admin.mcp.subtitle') }}</small>{% endblock %}
+{% block content %}
+{% if raw_token %}
+<div class="alert alert-warning" x-data="{ copied: false }">
+    <h4>{{ t('admin.mcp.raw_title') }}</h4>
+    <p>{{ t('admin.mcp.raw_warning') }}</p>
+    <div class="input-group">
+        <input type="text" class="form-control text-mono" readonly value="{{ raw_token }}" data-mcp-token x-ref="token" x-on:focus="$el.select()">
+        <span class="input-group-btn">
+            <button type="button" class="btn btn-warning" x-on:click="navigator.clipboard.writeText($refs.token.value).then(() => copied = true)">
+                <i class="fa fa-copy"></i>
+                <span x-show="!copied">{{ t('admin.mcp.copy') }}</span>
+                <span x-show="copied" x-cloak>{{ t('admin.mcp.copied') }}</span>
+            </button>
+        </span>
+    </div>
+    <p style="margin:12px 0 4px">{{ t('admin.mcp.connect_hint') }}</p>
+    <pre class="small no-margin" data-mcp-command>claude mcp add --transport http admin-panel {{ endpoint }} --header "Authorization: Bearer {{ raw_token }}"</pre>
+</div>
+{% endif %}
+<div class="row">
+    <div class="col-md-8">
+        <div class="box">
+            <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('admin.mcp.tokens') }}</h3><p class="box-subtitle">{{ t('admin.mcp.tokens_hint') }}</p></div></div>
+            <div class="box-body no-padding">
+                {% if not rows %}
+                {{ empty_state('key', t('admin.mcp.empty'), t('admin.mcp.empty_body')) }}
+                {% else %}
+                <div class="table-responsive">
+                    <table class="table table-hover" data-mcp-tokens>
+                        <thead>
+                            <tr>
+                                <th>{{ t('admin.mcp.column_name') }}</th>
+                                <th class="hidden-xs">{{ t('admin.mcp.column_last_used') }}</th>
+                                <th>{{ t('admin.mcp.column_expires') }}</th>
+                                <th style="width:1%"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in rows %}
+                            <tr data-mcp-token-row="{{ row.token.id }}">
+                                <td><strong>{{ row.token.name }}</strong><br><small class="text-muted">{{ when(row.token.created_at, tz, '%Y-%m-%d %H:%M') }}</small></td>
+                                <td class="hidden-xs text-muted">{% if row.token.last_used_at %}{{ when(row.token.last_used_at, tz, '%Y-%m-%d %H:%M') }}{% else %}{{ t('admin.mcp.never') }}{% endif %}</td>
+                                <td>{% if row.expired %}<span class="label label-default">{{ t('admin.mcp.expired') }}</span>{% else %}<span class="text-mono">{{ when(row.token.expires_at, tz, '%Y-%m-%d') }}</span>{% endif %}</td>
+                                <td class="text-right">{{ row_delete(t('admin.mcp.revoke'), '/admin/mcp/' ~ row.token.id, t('admin.mcp.revoke_title'), t('admin.mcp.revoke_body', name=row.token.name)) }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="box">
+            <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('admin.mcp.new') }}</h3></div></div>
+            <form method="post" action="/admin/mcp">
+                {{ csrf_field() }}
+                <div class="box-body">
+                    <div class="form-group{% if errors.name %} has-error{% endif %}">
+                        <label for="mcp-name">{{ t('admin.mcp.column_name') }}</label>
+                        <input type="text" id="mcp-name" name="name" class="form-control" maxlength="100" required placeholder="{{ t('admin.mcp.name_placeholder') }}">
+                        {% if errors.name %}<p class="help-block">{{ t(errors.name) }}</p>{% endif %}
+                    </div>
+                    <p class="text-muted small no-margin">{{ t('admin.mcp.new_hint') }}</p>
+                </div>
+                <div class="box-footer"><button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-key"></i> {{ t('admin.mcp.create') }}</button></div>
+            </form>
+        </div>
+        <div class="box">
+            <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('admin.mcp.endpoint') }}</h3></div></div>
+            <div class="box-body">
+                <pre class="small" data-mcp-endpoint>{{ endpoint }}</pre>
+                <p class="text-muted small no-margin">{{ t('admin.mcp.endpoint_hint') }}</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

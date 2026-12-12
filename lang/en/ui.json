@@ -97,7 +97,8 @@
     "failed_jobs": "Failed jobs",
     "mail_logs": "Email",
     "logs_group": "Logs",
-    "backups": "Backups"
+    "backups": "Backups",
+    "mcp": "AI access (MCP)"
   },
   "features": {
     "subtitle": "Switch optional modules on or off",
@@ -149,6 +150,10 @@
       "log_viewer": {
         "name": "Server log viewer",
         "description": "Browse, download and delete server log files in the admin panel."
+      },
+      "mcp": {
+        "name": "AI access (MCP)",
+        "description": "Admins give an AI client (Claude and others) a token to look up members, teams, invoices, mail, failed jobs and the audit log, read-only, over the Model Context Protocol."
       },
       "alerts": {
         "name": "Admin alerts",
@@ -642,6 +647,14 @@
     "prune_mail_logs_days": {
       "label": "Mail log (days)",
       "help": "Records of sent mail older than this are deleted; 0 = keep forever. A month covers most \"the mail never came\" questions."
+    },
+    "mcp_token_days": {
+      "label": "Token lifetime (days)",
+      "help": "A new MCP token stops working after this many days."
+    },
+    "mcp_rate_per_minute": {
+      "label": "Requests per minute",
+      "help": "Per token; past it the AI client is told to wait."
     }
   },
   "timezone": {
