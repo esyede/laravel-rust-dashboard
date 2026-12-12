@@ -43,6 +43,8 @@
     "billing_rules_changed": "mengubah aturan tagihan",
     "billing_granted": "memberi paket ke tim",
     "billing_ended": "mengakhiri langganan tim",
+    "invoice_marked_paid": "menandai invoice lunas secara manual",
+    "invoice_canceled": "membatalkan invoice",
     "channel_created": "menambahkan channel pembayaran",
     "channel_updated": "mengubah channel pembayaran",
     "channel_rerouted": "memindahkan channel pembayaran ke provider lain",

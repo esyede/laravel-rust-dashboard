@@ -920,6 +920,47 @@ async fn mark_paid(invoice: &Invoice, payment: Settlement<'_>) -> laravel::Resul
     })
 }
 
+/// The `gateway` of an invoice an admin marked paid by hand.
+pub const MANUAL: &str = "manual";
+
+/// An admin records a payment made outside the gateway (an unpaid or expired
+/// invoice). Answers an `outcome`: `paid`, or `superseded` when a newer
+/// invoice already set the plan.
+pub async fn mark_paid_by_hand(invoice: &Invoice, reason: &str) -> laravel::Result<Result<&'static str, Error>> {
+    if !matches!(invoice.status.as_str(), UNPAID | EXPIRED) {
+        return Ok(Err(Error::Invoice));
+    }
+    let settlement = Settlement {
+        gateway: MANUAL,
+        reference: MANUAL,
+        fee: 0,
+        total: invoice.amount,
+        paid_at: 0,
+    };
+    let answer = mark_paid(invoice, settlement).await?;
+    let mut record = Record::new(MANUAL, ADMIN);
+    record.invoice_id = Some(invoice.id);
+    record.status = Some(payment_gateways::PAID.into());
+    record.total_amount = invoice.amount;
+    record.outcome = answer;
+    record.message = Some(reason.to_string());
+    record.save().await;
+    Ok(match answer {
+        outcome::PAID | outcome::SUPERSEDED => Ok(answer),
+        _ => Err(Error::Invoice),
+    })
+}
+
+/// An admin cancels an unpaid invoice. A payment it opened stays open at the
+/// gateway; paying it still settles the invoice.
+pub async fn void_invoice(invoice: &Invoice) -> laravel::Result<Result<(), Error>> {
+    let canceled = db::table("invoices")
+        .filter(col("id").eq(invoice.id) & col("status").eq(UNPAID))
+        .update(values! { status: CANCELED, updated_at: now() })
+        .await?;
+    Ok(if canceled == 0 { Err(Error::Invoice) } else { Ok(()) })
+}
+
 /// Extends (same plan, still paid) or starts the paid period.
 async fn apply(invoice: &Invoice, grace: i64) -> laravel::Result<()> {
     let sub = locked_subscription(invoice.team_id).await?;

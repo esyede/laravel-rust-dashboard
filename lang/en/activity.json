@@ -43,6 +43,8 @@
     "billing_rules_changed": "changed the billing rules",
     "billing_granted": "gave a team a plan",
     "billing_ended": "ended a team's subscription",
+    "invoice_marked_paid": "marked an invoice paid by hand",
+    "invoice_canceled": "cancelled an invoice",
     "channel_created": "added a payment channel",
     "channel_updated": "edited a payment channel",
     "channel_rerouted": "moved a payment channel to another provider",

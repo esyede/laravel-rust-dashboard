@@ -1,4 +1,5 @@
-//! `/admin/billing/invoices`: every team's invoices.
+//! `/admin/billing/invoices`: every team's invoices, and one with its
+//! payment timeline.
 
 use std::collections::HashMap;
 
@@ -7,7 +8,10 @@ use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::models::{Admin, Invoice, Team};
+use crate::http::handlers::billing::invoice_row;
+use crate::models::{Admin, Invoice, PaymentEvent, Team};
+use crate::services::billing;
+use crate::services::payment_gateways::Gateway;
 use crate::services::plans;
 use crate::support::paging;
 
@@ -55,6 +59,7 @@ pub async fn index(
             json!({
                 "number": row.number, "plan_name": row.plan_name, "period": row.period, "status": row.status,
                 "amount": plans::idr(row.amount), "created_at": row.created_at,
+                "url": format!("/admin/billing/invoices/{}", row.id),
                 "team": teams.get(&row.team_id), "team_url": format!("/admin/teams/{}", row.team_id),
             })
         })
@@ -65,4 +70,48 @@ pub async fn index(
         data! { rows, pager, filters, active, per_page => paging::per_page(filters.per_page) },
     )
     .into_response())
+}
+
+/// How much of an invoice's history the page lists, newest first.
+const EVENTS_SHOWN: u64 = 200;
+
+pub async fn show(Authenticated(_admin): Authenticated<Admin>, Params(id): Params<u64>) -> laravel::Result<Response> {
+    let invoice = find(id).await?;
+    let team = Team::find(invoice.team_id).await?;
+    let events: Vec<Value> = PaymentEvent::query()
+        .filter(PaymentEvent::invoice_id.eq(invoice.id))
+        .order_by(PaymentEvent::id.desc())
+        .limit(EVENTS_SHOWN)
+        .get()
+        .await?
+        .into_iter()
+        .map(|event| {
+            json!({
+                "created_at": event.created_at, "source": event.source, "outcome": event.outcome,
+                "status": event.status, "reference": event.reference, "merchant_ref": event.merchant_ref,
+                "total": (event.total_amount > 0).then(|| plans::idr(event.total_amount)),
+                "message": event.message, "ip": event.ip, "payload": event.payload,
+            })
+        })
+        .collect();
+    let payment = json!({
+        "gateway": invoice.gateway, "reference": invoice.gateway_reference, "merchant_ref": invoice.gateway_merchant_ref,
+        "status": invoice.gateway_status, "attempts": invoice.attempts, "checked_at": invoice.gateway_checked_at,
+    });
+    let syncable = invoice.gateway_reference.is_some() && invoice.gateway.as_deref().and_then(Gateway::find).is_some();
+    let payable = matches!(invoice.status.as_str(), billing::UNPAID | billing::EXPIRED);
+    let cancelable = invoice.status == billing::UNPAID;
+    let row = invoice_row(invoice.team_id, &invoice);
+    Ok(view(
+        "admin.billing.invoice",
+        data! { invoice => row, id, team, payment, events, syncable, payable, cancelable },
+    )
+    .into_response())
+}
+
+pub async fn find(id: u64) -> laravel::Result<Invoice> {
+    match Invoice::find(id).await? {
+        Some(invoice) => Ok(invoice),
+        None => laravel::abort!(404),
+    }
 }

@@ -612,3 +612,102 @@ async fn the_heartbeat_catches_a_lost_callback(_app: Application) -> laravel::Re
     assert_eq!(billing::run().await?.checked, 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn admins_follow_an_invoice_and_settle_it(app: Application) -> laravel::Result<()> {
+    let (owner, team, pro) = setup().await?;
+    let admin = admin().await?;
+    let _http = client::fake()
+        .with("tripay.co.id/api-sandbox/transaction/create", transaction())
+        .with("tripay.co.id/api-sandbox/transaction/detail*", detail("UNPAID"));
+    let invoice = billing::checkout(&owner, &team, pro.id, "monthly")
+        .await?
+        .unwrap()
+        .unwrap();
+    billing::pay(&owner, &team, &invoice, "BRIVA").await?.unwrap();
+    let page = format!("/admin/billing/invoices/{}", invoice.id);
+
+    app.get("/admin/billing/invoices")
+        .acting_as(&admin)
+        .await
+        .assert_see(&format!(r#"href="{page}""#));
+    app.get(&page)
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("T0001REF1")
+        .assert_see(r#"data-event="opened""#)
+        .assert_see("data-sync")
+        .assert_see("data-mark-paid");
+
+    app.post(format!("{page}/sync"))
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to(&page)
+        .assert_session_has("flash.success", "billing.admin.synced");
+    assert_eq!(events_of(&invoice).await?, ["checkout:opened", "sync:pending"]);
+
+    app.post(format!("{page}/payment"))
+        .acting_as(&admin)
+        .form([("reason", " ")])
+        .await
+        .assert_session_has("flash.error", "billing.admin.reason_required");
+    app.post(format!("{page}/payment"))
+        .acting_as(&admin)
+        .form([("reason", "BCA transfer 12/12")])
+        .await
+        .assert_session_has("flash.success", "billing.admin.marked_paid");
+    let paid = Invoice::find(invoice.id).await?.unwrap();
+    assert_eq!(
+        (paid.status.as_str(), paid.gateway.as_deref()),
+        ("paid", Some(billing::MANUAL))
+    );
+    assert_eq!(billing::status(&team).await?.state, billing::ACTIVE);
+    app.assert_database_has(
+        "payment_events",
+        json!({ "invoice_id": invoice.id, "source": "admin", "outcome": "paid", "message": "BCA transfer 12/12" }),
+    )
+    .await;
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "admin.invoice_marked_paid", "subject_id": team.id }),
+    )
+    .await;
+
+    // The gateway payment left open is paid too: a duplicate to refund.
+    callback(
+        &app,
+        json!({ "reference": "T0001REF1", "merchant_ref": format!("{}-1", invoice.number), "status": "PAID",
+                "total_amount": 154_250, "fee_customer": 4250 }),
+    )
+    .await
+    .assert_ok();
+    assert_eq!(
+        events_of(&invoice).await?.last().map(String::as_str),
+        Some("callback:duplicate")
+    );
+    app.post(format!("{page}/payment"))
+        .acting_as(&admin)
+        .form([("reason", "again")])
+        .await
+        .assert_session_has("flash.error", "billing.errors.invoice_closed");
+
+    let renewal = billing::checkout(&owner, &team, pro.id, "yearly")
+        .await?
+        .unwrap()
+        .unwrap();
+    app.post(format!("/admin/billing/invoices/{}/sync", renewal.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.error", "billing.errors.invoice_closed");
+    app.post(format!("/admin/billing/invoices/{}/cancel", renewal.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.success", "billing.admin.voided");
+    assert_eq!(Invoice::find(renewal.id).await?.unwrap().status, billing::CANCELED);
+    app.post(format!("/admin/billing/invoices/{}/cancel", renewal.id))
+        .acting_as(&admin)
+        .await
+        .assert_session_has("flash.error", "billing.errors.invoice_closed");
+    Ok(())
+}

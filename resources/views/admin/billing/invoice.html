@@ -1,0 +1,120 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% from "components.time" import when %}
+{% from "components.lists" import empty_state %}
+{% set inv = invoice %}
+{% block title %}{{ inv.number }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.invoices_title'), '/admin/billing/invoices'], [inv.number]]) }}{% endblock %}
+{% block heading %}{{ inv.number }}{% if team %} <small><a href="/admin/teams/{{ team.id }}">{{ team.name }}</a></small>{% endif %}{% endblock %}
+{% block content %}
+<div class="row" data-admin-invoice="{{ id }}">
+    <div class="col-lg-4 col-lg-push-8">
+        <div class="box">
+            <div class="box-header with-border"><h3 class="box-title">{{ t('billing.invoice.details') }}</h3></div>
+            <div class="box-body no-padding">{% include "billing.invoice_status" %}</div>
+        </div>
+        <div class="box">
+            <div class="box-header with-border"><h3 class="box-title">{{ t('billing.admin.payment_title') }}</h3></div>
+            <div class="box-body no-padding">
+                <ul class="list-group no-margin" data-payment>
+                    <li class="list-group-item">{{ t('billing.admin.gateway') }} <span class="pull-right">{{ payment.gateway or '—' }}</span></li>
+                    <li class="list-group-item">{{ t('billing.admin.reference') }} <span class="pull-right text-mono">{{ payment.reference or '—' }}</span></li>
+                    <li class="list-group-item">{{ t('billing.admin.merchant_ref') }} <span class="pull-right text-mono">{{ payment.merchant_ref or '—' }}</span></li>
+                    <li class="list-group-item">{{ t('billing.admin.gateway_status') }} <span class="pull-right text-mono">{{ payment.status or '—' }}</span></li>
+                    <li class="list-group-item">{{ t('billing.admin.attempts') }} <span class="pull-right text-mono">{{ payment.attempts }}</span></li>
+                    {% if inv.tx_expires_at %}<li class="list-group-item">{{ t('billing.admin.tx_expires') }} <span class="pull-right text-mono">{{ when(inv.tx_expires_at, tz, '%d-%m-%Y %H:%M') }}</span></li>{% endif %}
+                    {% if payment.checked_at %}<li class="list-group-item">{{ t('billing.admin.checked_at') }} <span class="pull-right text-mono">{{ when(payment.checked_at, tz, '%d-%m-%Y %H:%M') }}</span></li>{% endif %}
+                </ul>
+            </div>
+            {% if syncable or payable or cancelable %}
+            <div class="box-footer">
+                {% if syncable %}
+                <form method="post" action="/admin/billing/invoices/{{ id }}/sync" class="inline-form">
+                    {{ csrf_field() }}
+                    <button type="submit" class="btn btn-default btn-sm" data-sync><i class="fa fa-refresh"></i> {{ t('billing.admin.sync') }}</button>
+                </form>
+                {% endif %}
+                {% if payable %}
+                <button type="button" class="btn btn-success btn-sm" x-data x-on:click.prevent="AdminLTE.openModal('#mark-paid-modal')" data-mark-paid><i class="fa fa-check"></i> {{ t('billing.admin.mark_paid') }}</button>
+                {% endif %}
+                {% if cancelable %}
+                <button type="button" class="btn btn-link text-danger btn-sm" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {"verb": "POST", "url": "/admin/billing/invoices/" ~ id ~ "/cancel", "title": t("billing.admin.void_title"), "body": t("billing.admin.void_body"), "label": t("billing.admin.void")}|tojson }})' data-void>{{ t('billing.admin.void') }}</button>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="col-lg-8 col-lg-pull-4">
+        <div class="box">
+            <div class="box-header with-border">
+                <div class="box-heading"><h3 class="box-title">{{ t('billing.admin.events_title') }}</h3><p class="box-subtitle">{{ t('billing.admin.events_desc') }}</p></div>
+            </div>
+            <div class="box-body no-padding">
+                {% if not events %}{{ empty_state('clock-o', t('billing.admin.no_events')) }}{% else %}
+                <div class="table-responsive">
+                    <table class="table" data-events>
+                        <thead>
+                            <tr>
+                                <th>{{ t('billing.admin.event_when') }}</th>
+                                <th>{{ t('billing.admin.event_source') }}</th>
+                                <th>{{ t('billing.admin.event_outcome') }}</th>
+                                <th class="text-right">{{ t('billing.invoice.amount') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for event in events %}
+                            <tr data-event="{{ event.outcome }}">
+                                <td class="text-mono text-muted">{{ when(event.created_at, tz, '%d-%m-%Y %H:%M:%S') }}</td>
+                                <td>{{ t('billing.admin.sources.' ~ event.source) }}{% if event.status %} <small class="text-mono text-muted">{{ event.status }}</small>{% endif %}</td>
+                                <td>
+                                    <span class="label {{ {'paid': 'label-success', 'opened': 'label-info', 'pending': 'label-default', 'closed': 'label-default', 'repeated': 'label-default', 'ignored': 'label-default'}[event.outcome] or 'label-danger' }}">{{ t('billing.admin.outcomes.' ~ event.outcome) }}</span>
+                                    {% if event.reference or event.merchant_ref or event.ip or event.message or event.payload %}
+                                    <details class="event-details">
+                                        <summary class="text-muted small">{{ t('billing.admin.event_details') }}</summary>
+                                        <dl class="small no-margin">
+                                            {% if event.reference %}<dt>{{ t('billing.admin.reference') }}</dt><dd class="text-mono">{{ event.reference }}</dd>{% endif %}
+                                            {% if event.merchant_ref %}<dt>{{ t('billing.admin.merchant_ref') }}</dt><dd class="text-mono">{{ event.merchant_ref }}</dd>{% endif %}
+                                            {% if event.ip %}<dt>IP</dt><dd class="text-mono">{{ event.ip }}</dd>{% endif %}
+                                            {% if event.message %}<dt>{{ t('billing.admin.event_message') }}</dt><dd>{{ event.message }}</dd>{% endif %}
+                                            {% if event.payload %}<dt>{{ t('billing.admin.event_payload') }}</dt><dd><pre class="small">{{ event.payload }}</pre></dd>{% endif %}
+                                        </dl>
+                                    </details>
+                                    {% endif %}
+                                </td>
+                                <td class="text-right text-mono">{{ event.total or '' }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% if payable %}
+<div class="modal" id="mark-paid-modal" tabindex="-1" aria-hidden="true" aria-labelledby="mark-paid-modal-title">
+    <div class="modal-dialog">
+        <form class="modal-content" method="post" action="/admin/billing/invoices/{{ id }}/payment">
+            {{ csrf_field() }}
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                <h4 class="modal-title" id="mark-paid-modal-title"><i class="fa fa-check"></i> {{ t('billing.admin.mark_paid_title') }}</h4>
+            </div>
+            <div class="modal-body">
+                <p>{{ t('billing.admin.mark_paid_body') }}</p>
+                <div class="form-group">
+                    <label for="mark-paid-reason">{{ t('billing.admin.reason') }}</label>
+                    <input type="text" id="mark-paid-reason" name="reason" maxlength="255" required class="form-control">
+                    <p class="help-block">{{ t('billing.admin.reason_help') }}</p>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('banners.admin.cancel') }}</button>
+                <button type="submit" class="btn btn-success">{{ t('billing.admin.mark_paid') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
