@@ -81,7 +81,7 @@
             <tbody>
                 {% for invitation in pending %}
                 <tr data-invitation="{{ invitation.id }}">
-                    <td>{{ invitation.email }}{% if invitation.expired %} <span class="label label-danger">{{ t('team.members.expired') }}</span>{% endif %}</td>
+                    <td><span class="activity-actor"><span class="activity-avatar{{ ' activity-avatar-muted' if invitation.expired else '' }}" aria-hidden="true"><i class="fa fa-envelope"></i></span>{{ invitation.email }}</span>{% if invitation.expired %} <span class="label label-danger">{{ t('team.members.expired') }}</span>{% endif %}</td>
                     <td class="text-muted">{{ t('team.roles.' ~ invitation.role) }}</td>
                     <td class="text-right">
                         {% if invitation.can_manage %}

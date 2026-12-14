@@ -1,7 +1,7 @@
 {% extends "layouts.app" %}
 {% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_search, filter_select, filter_remote_select, date_range, pager as list_pager, empty_state %}
-{% from "components.activity" import action_label %}
+{% from "components.activity" import action_label, action_icon %}
 {% macro category_label(name) %}{% set label = t('admin.activity.categories.' ~ name) %}{{ name if label == 'admin.activity.categories.' ~ name else label }}{% endmacro %}
 {% macro facet(name, href, label, count, active) %}<a href="{{ href }}" class="list-group-item{% if active %} active{% endif %}" data-facet="{{ name }}" data-count="{{ count }}">{{ label }} <span class="label label-default">{{ count }}</span></a>{% endmacro %}
 {% block title %}{{ t('admin.activity.title') }} · {{ app_name }}{% endblock %}
@@ -69,15 +69,21 @@
                         <tr>
                             <td class="text-mono text-muted" style="white-space:nowrap"><time datetime="{{ row.created_at }}">{{ row.created_at|date("%Y-%m-%d %H:%M:%S", tz=tz) }}</time></td>
                             <td>
-                                <span class="label label-{{ 'warning' if row.actor_type == 'admin' else ('default' if row.actor_type == 'system' else 'info') }}" data-actor="{{ row.actor_type }}">{{ t('admin.activity.actor_' ~ row.actor_type) }}</span>
-                                {% if row.actor_name %}
-                                {% if row.actor_type == 'user' and row.actor_id %}
-                                <a href="{{ links.user }}" title="{{ t('admin.activity.filter_by_user') }}" data-filter-user="{{ row.actor_id }}">{{ row.actor_name }}</a>
-                                <a href="/admin/users/{{ row.actor_id }}" class="text-muted" title="{{ t('admin.activity.open_user') }}" aria-label="{{ t('admin.activity.open_user') }}"><i class="fa fa-external-link"></i></a>
-                                {% else %}{{ row.actor_name }}{% endif %}
-                                {% endif %}
+                                {% set kind = t('admin.activity.actor_' ~ row.actor_type) %}
+                                <span class="activity-actor">
+                                    <span class="activity-avatar activity-avatar-{{ row.actor_type }}" data-actor="{{ row.actor_type }}" title="{{ kind }}">{% if row.actor_type == 'admin' %}<i class="fa fa-shield"></i>{% elif row.actor_type == 'system' %}<i class="fa fa-cog"></i>{% else %}{{ (row.actor_name or kind)|initials }}{% endif %}</span>
+                                    <span>
+                                        {% if row.actor_type == 'user' and row.actor_id and row.actor_name %}
+                                        <a href="{{ links.user }}" title="{{ t('admin.activity.filter_by_user') }}" data-filter-user="{{ row.actor_id }}">{{ row.actor_name }}</a>
+                                        <a href="/admin/users/{{ row.actor_id }}" class="text-muted" title="{{ t('admin.activity.open_user') }}" aria-label="{{ t('admin.activity.open_user') }}"><i class="fa fa-external-link"></i></a>
+                                        {% else %}{{ row.actor_name or kind }}{% endif %}
+                                        {% if row.actor_name %}<br><small class="text-muted">{{ kind }}</small>{% endif %}
+                                    </span>
+                                </span>
                             </td>
-                            <td>{{ action_label(row.action) }}<br><small class="text-mono text-muted" data-action="{{ row.action }}">{{ row.action }}</small></td>
+                            <td>
+                                <span class="activity-action"><i class="fa fa-{{ action_icon(row.action)|trim }}"></i><span>{{ action_label(row.action) }}<br><small class="text-mono text-muted" data-action="{{ row.action }}">{{ row.action }}</small></span></span>
+                            </td>
                             <td class="hidden-xs text-mono text-muted" data-subject-cell>{% if row.subject_type %}<small>{{ row.subject_type }} #{{ row.subject_id }}</small>{% else %}—{% endif %}</td>
                             <td class="hidden-xs">{% if row.team_id %}<a href="{{ links.team }}" title="{{ t('admin.activity.filter_by_team') }}">{{ row.team_name or '—' }}</a>{% else %}<span class="text-muted">—</span>{% endif %}</td>
                             <td class="hidden-md hidden-sm hidden-xs text-mono text-muted"><small>{{ row.ip or '—' }}</small></td>

@@ -706,3 +706,7 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .activity-avatar-admin { background: var(--warning-soft); color: var(--warning); }
 .activity-avatar-system { background: var(--gray-soft); color: var(--muted); }
 .activity-action > .fa { flex: 0 0 auto; color: var(--muted); }
+.activity-action > span { min-width: 0; }
+.avatar-team { border-radius: 8px; --c: var(--purple); --c-soft: var(--purple-soft); }
+.activity-avatar-warning { background: var(--warning-soft); color: var(--warning); }
+.activity-avatar-muted { background: var(--gray-soft); color: var(--muted); }

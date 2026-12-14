@@ -32,7 +32,7 @@
                 <tbody>
                     {% for row in rows %}
                     <tr data-mail-log="{{ row.id }}">
-                        <td><strong>{{ row.recipient }}</strong></td>
+                        <td><span class="activity-actor"><span class="activity-avatar" aria-hidden="true">{{ row.recipient|initials }}</span><strong>{{ row.recipient }}</strong></span></td>
                         <td>{{ row.subject }}<br><small class="text-muted text-mono">{{ row.template }}</small></td>
                         <td>
                             <span class="label {{ tones[row.status] or 'label-default' }}" data-mail-status="{{ row.status }}">{{ t('admin.mail_logs.status.' ~ row.status) }}</span>

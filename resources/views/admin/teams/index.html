@@ -34,8 +34,8 @@
             <tbody>
                 {% for row in teams %}
                 <tr data-team="{{ row.id }}">
-                    <td><a href="/admin/teams/{{ row.id }}"><strong>{{ row.name }}</strong></a></td>
-                    <td>{% if row.owner %}<a href="/admin/users/{{ row.owner.id }}" class="text-muted">{{ row.owner.name or row.owner.email }}</a>{% endif %}</td>
+                    <td><span class="user-cell"><span class="avatar avatar-team" aria-hidden="true">{{ row.name|initials }}</span><a href="/admin/teams/{{ row.id }}"><strong>{{ row.name }}</strong></a></span></td>
+                    <td>{% if row.owner %}{% set owner = row.owner.name or row.owner.email %}<span class="activity-actor"><span class="activity-avatar" aria-hidden="true">{{ owner|initials }}</span><a href="/admin/users/{{ row.owner.id }}" class="text-muted">{{ owner }}</a></span>{% endif %}</td>
                     <td class="text-right">{{ row.members }}</td>
                     <td class="hidden-xs text-right">{% if row.pending %}<span class="label label-warning">{{ row.pending }}</span>{% else %}<span class="text-muted">0</span>{% endif %}</td>
                     <td class="hidden-xs text-right text-muted text-mono">{% if row.last_activity %}<time datetime="{{ row.last_activity }}">{{ row.last_activity|date("%Y-%m-%d %H:%M", tz=tz) }}</time>{% else %}—{% endif %}</td>

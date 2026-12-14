@@ -55,7 +55,7 @@
                 <tbody>
                     {% for token in rows %}
                     <tr data-token="{{ token.id }}">
-                        <td><strong>{{ token.name }}</strong></td>
+                        <td><span class="activity-actor"><span class="activity-avatar{{ ' activity-avatar-muted' if token.revoked_at else (' activity-avatar-warning' if token.expired else '') }}" aria-hidden="true"><i class="fa fa-key"></i></span><strong>{{ token.name }}</strong></span></td>
                         <td class="hidden-xs text-muted text-mono">{{ token.created_at|date('%Y-%m-%d %H:%M', tz=tz) }}</td>
                         <td class="hidden-xs text-muted text-mono">{% if token.last_used_at %}{{ token.last_used_at|date('%Y-%m-%d %H:%M', tz=tz) }}{% else %}{{ t('team.settings.api.never') }}{% endif %}</td>
                         <td class="text-muted text-mono">{% if token.expires_at %}{{ token.expires_at|date('%Y-%m-%d', tz=tz) }}{% else %}{{ t('team.settings.api.never') }}{% endif %}</td>
