@@ -734,3 +734,25 @@ async fn admins_follow_an_invoice_and_settle_it(app: Application) -> laravel::Re
         .assert_session_has("flash.error", "billing.errors.invoice_closed");
     Ok(())
 }
+
+#[laravel::test]
+async fn admins_mark_many_invoices_paid_by_hand(_app: Application) -> laravel::Result<()> {
+    let (_owner, team, pro) = setup().await?;
+    for (number, kind) in [("INV-202612-0901", "new"), ("INV-202612-0902", "renewal")] {
+        let invoice = create!(Invoice {
+            number: number,
+            team_id: team.id,
+            plan_id: pro.id,
+            plan_name: "Pro",
+            period: "monthly",
+            kind: kind,
+            status: "unpaid",
+            amount: 150_000u64
+        })
+        .await?;
+        assert_eq!(billing::mark_paid_by_hand(&invoice, "bank transfer").await?, Ok("paid"));
+        let paid = Invoice::find(invoice.id).await?.unwrap();
+        assert_eq!(paid.gateway_reference, Some(format!("manual:{number}")));
+    }
+    Ok(())
+}

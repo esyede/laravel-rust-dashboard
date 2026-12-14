@@ -794,6 +794,16 @@ async fn settle(
                     "payment amount does not match the invoice"
                 );
                 record.outcome = outcome::AMOUNT;
+                // The gateway's word is kept, so the reconcile run stops
+                // asking about (and re-alerting on) this payment.
+                db::table("invoices")
+                    .filter(
+                        col("id").eq(invoice.id)
+                            & col("status").ne(PAID)
+                            & col("gateway_reference").eq(&update.reference),
+                    )
+                    .update(values! { gateway_status: &update.status, updated_at: now() })
+                    .await?;
                 return Ok(Err(CallbackError::Amount));
             }
             let settlement = Settlement {
@@ -810,7 +820,9 @@ async fn settle(
         {
             // A paid invoice keeps its PAID unless the gateway refunds it:
             // an expiry or failure arriving late must not mask the payment.
-            let mut rows = col("id").eq(invoice.id);
+            // The reference is checked again in the update: a new checkout
+            // may have replaced the payment since the invoice was loaded.
+            let mut rows = col("id").eq(invoice.id) & col("gateway_reference").eq(&update.reference);
             if update.status != payment_gateways::REFUND {
                 rows &= col("status").ne(PAID);
             }
@@ -940,9 +952,11 @@ pub async fn mark_paid_by_hand(invoice: &Invoice, reason: &str) -> laravel::Resu
     if !matches!(invoice.status.as_str(), UNPAID | EXPIRED) {
         return Ok(Err(Error::Invoice));
     }
+    // Unique per invoice: (gateway, gateway_reference) is a unique key.
+    let reference = format!("{MANUAL}:{}", invoice.number);
     let settlement = Settlement {
         gateway: MANUAL,
-        reference: MANUAL,
+        reference: &reference,
         fee: 0,
         total: invoice.amount,
         paid_at: 0,
@@ -1274,11 +1288,15 @@ async fn reconcile() -> u64 {
     let now = now();
     let open = Invoice::query()
         .filter(Invoice::gateway_reference.is_not_null() & Invoice::gateway_status.eq(payment_gateways::PENDING))
-        .filter(Invoice::status.ne(PAID) & Invoice::created_at.gt(now - days(7)))
-        .filter(Invoice::updated_at.lt(now - SignedDuration::from_mins(10)))
+        // Opened in the last week (a renewal may be paid well after it was
+        // raised), not just now, and not asked about lately.
+        .filter(Invoice::status.ne(PAID))
+        .filter(Invoice::updated_at.lt(now - SignedDuration::from_mins(10)) & Invoice::updated_at.gt(now - days(7)))
         .filter(
             Invoice::gateway_checked_at.is_null() | Invoice::gateway_checked_at.lt(now - SignedDuration::from_mins(15)),
         )
+        // Least recently asked first, so a long backlog takes turns.
+        .order_by(db::expr(db::raw!("COALESCE(gateway_checked_at, created_at)")).asc())
         .order_by(Invoice::id)
         .limit(RECONCILE_BATCH)
         .get()

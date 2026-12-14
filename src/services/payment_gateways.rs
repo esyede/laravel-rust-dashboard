@@ -235,7 +235,6 @@ struct TripayDetail {
     #[serde(default)]
     reference: String,
     merchant_ref: Option<String>,
-    /// The order items' total: the customer's fee comes on top.
     #[serde(default)]
     amount: u64,
     #[serde(default)]
@@ -243,6 +242,27 @@ struct TripayDetail {
     #[serde(default)]
     status: String,
     paid_at: Option<i64>,
+    #[serde(default)]
+    order_items: Vec<TripayItem>,
+}
+
+#[derive(Deserialize)]
+struct TripayItem {
+    #[serde(default)]
+    subtotal: u64,
+}
+
+impl TripayDetail {
+    /// What the customer paid. The docs leave open whether `amount` holds
+    /// the customer's fee; the order items (the invoice amount alone) tell.
+    fn total_amount(&self) -> u64 {
+        let items: u64 = self.order_items.iter().map(|item| item.subtotal).sum();
+        if self.fee_customer > 0 && (items == 0 || self.amount == items) {
+            self.amount + self.fee_customer
+        } else {
+            self.amount
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -412,11 +432,12 @@ impl Tripay {
             Ok(detail) => detail,
             Err(error) => return Ok(Err(Error::Request(error.to_string()))),
         };
+        let total_amount = detail.total_amount();
         let update = PaymentUpdate {
             reference: detail.reference,
             merchant_ref: detail.merchant_ref.unwrap_or_default(),
             status: detail.status.to_uppercase(),
-            total_amount: detail.amount + detail.fee_customer,
+            total_amount,
             fee_customer: detail.fee_customer,
             paid_at: detail.paid_at.unwrap_or(0),
         };
