@@ -3,7 +3,7 @@
 {% from "components.lists" import filter_bar, filter_search, filter_select, pager as list_pager, empty_state, row_delete %}
 {% block title %}{{ t('banners.admin.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('banners.admin.title')]]) }}{% endblock %}
-{% block actions %}<div class="content-header-actions"><a href="/admin/banners/create" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> {{ t('banners.admin.create') }}</a></div>{% endblock %}
+{% block actions %}<div class="content-header-actions"><a href="/admin/banners/create" hx-get="/admin/banners/create" hx-target="#banner-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#banner-modal')" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> {{ t('banners.admin.create') }}</a></div>{% endblock %}
 {% block heading %}{{ t('banners.admin.title') }} <small>{{ t('banners.admin.subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="box">
@@ -18,7 +18,7 @@
     <div class="box-body no-padding">
         {% if not rows %}
         {% call empty_state('image', t('banners.admin.empty'), t('banners.admin.empty_body')) %}
-        <a href="/admin/banners/create" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> {{ t('banners.admin.create') }}</a>
+        <a href="/admin/banners/create" hx-get="/admin/banners/create" hx-target="#banner-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#banner-modal')" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> {{ t('banners.admin.create') }}</a>
         {% endcall %}
         {% else %}
         <div class="table-responsive">
@@ -37,14 +37,14 @@
                     <tr data-banner="{{ row.id }}">
                         <td><img class="banner-thumb" src="{{ row.image }}" alt="" loading="lazy" data-skeleton></td>
                         <td>
-                            <a href="/admin/banners/{{ row.id }}/edit"><strong>{{ row.title }}</strong></a>
+                            <a href="/admin/banners/{{ row.id }}/edit" hx-get="/admin/banners/{{ row.id }}/edit" hx-target="#banner-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#banner-modal')"><strong>{{ row.title }}</strong></a>
                             {% if row.link %}<br><small class="text-muted"><i class="fa fa-link"></i> {{ row.link }}</small>{% endif %}
                         </td>
                         <td class="hidden-xs text-mono">{{ row.sort_order }}</td>
                         <td>{% if row.active %}<span class="label label-success">{{ t('banners.admin.active') }}</span>{% else %}<span class="label label-default">{{ t('banners.admin.hidden') }}</span>{% endif %}</td>
                         <td class="text-right">
                             <div class="row-actions">
-                                <a href="/admin/banners/{{ row.id }}/edit" class="btn-icon btn-icon-primary" title="{{ t('banners.admin.edit') }}" aria-label="{{ t('banners.admin.edit') }}"><i class="fa fa-edit"></i></a>
+                                <a href="/admin/banners/{{ row.id }}/edit" hx-get="/admin/banners/{{ row.id }}/edit" hx-target="#banner-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#banner-modal')" class="btn-icon btn-icon-primary" title="{{ t('banners.admin.edit') }}" aria-label="{{ t('banners.admin.edit') }}"><i class="fa fa-edit"></i></a>
                             {{ row_delete(t('banners.admin.delete'), '/admin/banners/' ~ row.id, t('banners.admin.delete_title'), t('banners.admin.delete_body', title=row.title)) }}
                             </div>
                         </td>
@@ -56,5 +56,12 @@
         {% endif %}
     </div>
     <div class="box-footer">{{ list_pager(pager) }}</div>
+</div>
+<div class="modal" id="banner-modal" tabindex="-1" aria-hidden="true" aria-labelledby="banner-form-title">
+    <div class="modal-dialog">
+        <div class="modal-content" id="banner-modal-content">
+            <div class="modal-body" aria-busy="true"><span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span></div>
+        </div>
+    </div>
 </div>
 {% endblock %}

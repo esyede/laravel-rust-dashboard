@@ -30,7 +30,6 @@
     "delete": "Delete",
     "delete_title": "Delete banner",
     "delete_body": "Delete \":title\"? Its image is removed too. This cannot be undone.",
-    "form_title": "Banner",
     "form_subtitle": "Shown in the carousel on the member dashboard.",
     "field_title": "Title",
     "field_title_help": "Used as the image's alternative text; members do not see it on the slide.",

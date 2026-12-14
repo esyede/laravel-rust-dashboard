@@ -357,7 +357,8 @@ img.img-loading { color: transparent; }
 .channel-icon-field { display: flex; align-items: center; gap: 10px; }
 .channel-icon-current { flex: none; max-width: 96px; max-height: 32px; object-fit: contain; }
 .channel-import { display: inline-flex; gap: 6px; align-items: center; }
-.channel-form-page .modal-header .close { display: none; }
+/* A modal form opened as its own page (no JavaScript): nothing to close. */
+.modal-page [data-dismiss="modal"] { display: none; }
 
 /* Modals, everywhere: tighter spacing; a long body scrolls inside the
    dialog so the title and the buttons stay on screen. */
@@ -372,6 +373,8 @@ img.img-loading { color: transparent; }
 .modal textarea.form-control { min-height: 52px; }
 .modal .input-group-addon { font-size: 12px; }
 .modal .help-block { margin-top: 2px; font-size: 11.5px; line-height: 1.35; }
+.form-section { margin: 14px 0 8px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.form-section small { display: block; margin-top: 2px; font-size: 11.5px; font-weight: 400; letter-spacing: 0; text-transform: none; }
 .modal .row { margin-left: -8px; margin-right: -8px; }
 .modal .row > [class*="col-"] { padding-left: 8px; padding-right: 8px; }
 

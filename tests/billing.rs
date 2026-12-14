@@ -397,6 +397,14 @@ async fn admins_manage_plans_and_grant_them(app: Application) -> laravel::Result
         .assert_session_has("flash.success", "billing.admin.plan_saved");
     let plan = Plan::first_where(Plan::code.eq("team")).await?.unwrap();
     assert_eq!(plan.price_monthly, 99_000);
+    app.get(format!("/admin/billing/plans/{}/edit", plan.id))
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .await
+        .assert_ok()
+        .assert_see(r#"id="plan-form""#)
+        .assert_see(r#"class="modal-header""#)
+        .assert_dont_see("<html");
     assert_eq!(
         plan.entitlements.as_deref(),
         Some(r#"{"limits":{"team_invites":10},"allows":{"api":false}}"#)

@@ -30,7 +30,6 @@
     "delete": "Hapus",
     "delete_title": "Hapus banner",
     "delete_body": "Hapus \":title\"? Gambarnya ikut dihapus. Tindakan ini tidak bisa dibatalkan.",
-    "form_title": "Banner",
     "form_subtitle": "Tampil di carousel dasbor member.",
     "field_title": "Judul",
     "field_title_help": "Dipakai sebagai teks alternatif gambar; tidak tampil di slide.",

@@ -101,6 +101,20 @@ async fn admins_manage_the_dashboard_banners(app: Application) -> laravel::Resul
         .await
         .assert_ok();
 
+    app.get(format!("/admin/banners/{}/edit", banner.id))
+        .acting_as(&admin)
+        .header("HX-Request", "true")
+        .await
+        .assert_ok()
+        .assert_see(r#"id="banner-form""#)
+        .assert_see(r#"class="modal-header""#)
+        .assert_dont_see("<html");
+    app.get("/admin/banners/create")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(r#"class="box modal-page""#);
+
     app.delete(format!("/admin/banners/{}", banner.id))
         .acting_as(&admin)
         .await

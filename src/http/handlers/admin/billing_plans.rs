@@ -79,13 +79,17 @@ pub async fn gateway_rows() -> laravel::Result<Vec<Value>> {
     Ok(rows)
 }
 
-pub async fn create(Authenticated(_admin): Authenticated<Admin>) -> laravel::Result<Response> {
+pub async fn create(Authenticated(_admin): Authenticated<Admin>, request: Request) -> laravel::Result<Response> {
     let form = json!({ "id": 0, "code": "", "name": "", "description": "", "price_monthly": "", "price_yearly": "",
                        "sort_order": "0", "active": true, "default": false, "limits": {}, "allows": {} });
-    Ok(page(form, Errors::new(), 200))
+    Ok(render(&request, form, Errors::new(), 200))
 }
 
-pub async fn edit(Authenticated(_admin): Authenticated<Admin>, Params(id): Params<u64>) -> laravel::Result<Response> {
+pub async fn edit(
+    Authenticated(_admin): Authenticated<Admin>,
+    Params(id): Params<u64>,
+    request: Request,
+) -> laravel::Result<Response> {
     let plan = find(id).await?;
     let ent = plans::entitlements(Some(&plan));
     let limits: BTreeMap<_, _> = ent
@@ -104,7 +108,7 @@ pub async fn edit(Authenticated(_admin): Authenticated<Admin>, Params(id): Param
         "sort_order": plan.sort_order.to_string(), "active": plan.is_active, "default": plan.is_default,
         "limits": limits, "allows": allows,
     });
-    Ok(page(form, Errors::new(), 200))
+    Ok(render(&request, form, Errors::new(), 200))
 }
 
 #[laravel::input]
@@ -161,13 +165,7 @@ async fn save(request: &Request, admin: &Admin, form: PlanForm, plan: Option<&Pl
         errors.insert(field, key);
     }
     if !errors.is_empty() {
-        let echo = posted(&form, plan);
-        if htmx::is_htmx(request) {
-            let mut response = view("admin.billing.plan_form", data! { form => echo, errors }).into_response();
-            *response.status_mut() = laravel::http::StatusCode::UNPROCESSABLE_ENTITY;
-            return Ok(response);
-        }
-        return Ok(page(echo, errors, 422));
+        return Ok(render(request, posted(&form, plan), errors, 422));
     }
     let id = plans::save_plan(&input, plan).await?;
     let action = if plan.is_some() {
@@ -269,8 +267,14 @@ fn posted(form: &PlanForm, plan: Option<&Plan>) -> Value {
     })
 }
 
-fn page(form: Value, errors: Errors, status: u16) -> Response {
-    let mut response = view("admin.billing.plan_edit", data! { form, errors }).into_response();
+/// The form alone for the modal (htmx), or on a page of its own.
+fn render(request: &Request, form: Value, errors: Errors, status: u16) -> Response {
+    let template = if htmx::is_htmx(request) {
+        "admin.billing.plan_form"
+    } else {
+        "admin.billing.plan_edit"
+    };
+    let mut response = view(template, data! { form, errors }).into_response();
     *response.status_mut() = laravel::http::StatusCode::from_u16(status).unwrap_or_default();
     response
 }

@@ -61,18 +61,34 @@ fn admin_image_url(row: &Banner) -> String {
     format!("/admin/banners/{}/image?v={}", row.id, content::image_version(row))
 }
 
-pub async fn create(Authenticated(_admin): Authenticated<Admin>) -> laravel::Result<Response> {
+pub async fn create(Authenticated(_admin): Authenticated<Admin>, request: Request) -> laravel::Result<Response> {
     let form = json!({ "id": 0, "title": "", "link_url": "", "sort_order": "0", "active": true, "image": "" });
-    Ok(page(form, HashMap::new(), 200, content::image_max_mb("banners").await?))
+    Ok(render(
+        &request,
+        form,
+        HashMap::new(),
+        200,
+        content::image_max_mb("banners").await?,
+    ))
 }
 
-pub async fn edit(Authenticated(_admin): Authenticated<Admin>, Params(id): Params<u64>) -> laravel::Result<Response> {
+pub async fn edit(
+    Authenticated(_admin): Authenticated<Admin>,
+    Params(id): Params<u64>,
+    request: Request,
+) -> laravel::Result<Response> {
     let row = find(id).await?;
     let form = json!({
         "id": row.id, "title": row.title, "link_url": row.link_url.clone().unwrap_or_default(),
         "sort_order": row.sort_order.to_string(), "active": row.is_active, "image": admin_image_url(&row),
     });
-    Ok(page(form, HashMap::new(), 200, content::image_max_mb("banners").await?))
+    Ok(render(
+        &request,
+        form,
+        HashMap::new(),
+        200,
+        content::image_max_mb("banners").await?,
+    ))
 }
 
 #[laravel::input]
@@ -185,16 +201,17 @@ fn invalid(request: &Request, row: Option<&Banner>, echo: Echo, errors: content:
         "id": row.map_or(0, |row| row.id), "title": echo.title, "link_url": echo.link_url,
         "sort_order": echo.sort_order, "active": echo.active, "image": row.map(admin_image_url).unwrap_or_default(),
     });
-    if htmx::is_htmx(request) {
-        let mut response = view("admin.banners.form", data! { form, errors, max_mb }).into_response();
-        *response.status_mut() = laravel::http::StatusCode::UNPROCESSABLE_ENTITY;
-        return response;
-    }
-    page(form, errors, 422, max_mb)
+    render(request, form, errors, 422, max_mb)
 }
 
-fn page(form: Value, errors: content::Errors, status: u16, max_mb: i64) -> Response {
-    let mut response = view("admin.banners.edit", data! { form, errors, max_mb }).into_response();
+/// The form alone for the modal (htmx), or on a page of its own.
+fn render(request: &Request, form: Value, errors: content::Errors, status: u16, max_mb: i64) -> Response {
+    let template = if htmx::is_htmx(request) {
+        "admin.banners.form"
+    } else {
+        "admin.banners.edit"
+    };
+    let mut response = view(template, data! { form, errors, max_mb }).into_response();
     *response.status_mut() = laravel::http::StatusCode::from_u16(status).unwrap_or_default();
     response
 }

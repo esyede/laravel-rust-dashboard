@@ -3,7 +3,7 @@
 {% from "components.lists" import filter_bar, filter_search, filter_select, pager as list_pager, empty_state %}
 {% block title %}{{ t('billing.admin.plans_title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.plans_title')]]) }}{% endblock %}
-{% block actions %}<div class="content-header-actions"><a href="/admin/billing/plans/create" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> {{ t('billing.admin.plan_create') }}</a></div>{% endblock %}
+{% block actions %}<div class="content-header-actions"><a href="/admin/billing/plans/create" class="btn btn-primary btn-sm" hx-get="/admin/billing/plans/create" hx-target="#plan-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#plan-modal')"><i class="fa fa-plus"></i> {{ t('billing.admin.plan_create') }}</a></div>{% endblock %}
 {% block heading %}{{ t('billing.admin.plans_title') }} <small>{{ t('billing.admin.plans_subtitle') }}</small>{% endblock %}
 {% block content %}
 {% if not any_gateway %}
@@ -26,7 +26,7 @@
             <div class="box-body no-padding">
                 {% if not rows %}
                 {% call empty_state('credit-card', t('billing.admin.no_plans')) %}
-                <a href="/admin/billing/plans/create" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> {{ t('billing.admin.plan_create') }}</a>
+                <a href="/admin/billing/plans/create" class="btn btn-primary btn-sm" hx-get="/admin/billing/plans/create" hx-target="#plan-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#plan-modal')"><i class="fa fa-plus"></i> {{ t('billing.admin.plan_create') }}</a>
                 {% endcall %}
                 {% else %}
                 <div class="table-responsive">
@@ -44,7 +44,7 @@
                             {% for row in rows %}
                             <tr data-plan="{{ row.code }}">
                                 <td>
-                                    <a href="/admin/billing/plans/{{ row.id }}/edit"><strong>{{ row.name }}</strong></a>
+                                    <a href="/admin/billing/plans/{{ row.id }}/edit" hx-get="/admin/billing/plans/{{ row.id }}/edit" hx-target="#plan-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#plan-modal')"><strong>{{ row.name }}</strong></a>
                                     <small class="text-muted text-mono"> {{ row.code }}</small>
                                     {% if row.default %}<span class="label label-info">{{ t('billing.admin.default') }}</span>{% endif %}
                                     {% if not row.active %}<span class="label label-default">{{ t('billing.admin.archived') }}</span>{% endif %}
@@ -52,7 +52,7 @@
                                 <td class="text-right text-mono">{{ row.monthly }}</td>
                                 <td class="text-right text-mono">{{ row.yearly }}</td>
                                 <td class="hidden-xs text-right">{{ row.subscribers }}</td>
-                                <td class="text-right"><div class="row-actions"><a href="/admin/billing/plans/{{ row.id }}/edit" class="btn-icon btn-icon-primary" title="{{ t('billing.admin.edit') }}" aria-label="{{ t('billing.admin.edit') }}"><i class="fa fa-edit"></i></a></div></td>
+                                <td class="text-right"><div class="row-actions"><a href="/admin/billing/plans/{{ row.id }}/edit" hx-get="/admin/billing/plans/{{ row.id }}/edit" hx-target="#plan-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#plan-modal')" class="btn-icon btn-icon-primary" title="{{ t('billing.admin.edit') }}" aria-label="{{ t('billing.admin.edit') }}"><i class="fa fa-edit"></i></a></div></td>
                             </tr>
                             {% endfor %}
                         </tbody>
@@ -93,6 +93,13 @@
                     {% endfor %}
                 </ul>
             </div>
+        </div>
+    </div>
+</div>
+<div class="modal" id="plan-modal" tabindex="-1" aria-hidden="true" aria-labelledby="plan-form-title">
+    <div class="modal-dialog modal-xl">
+        <div class="modal-content" id="plan-modal-content">
+            <div class="modal-body" aria-busy="true"><span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span></div>
         </div>
     </div>
 </div>
