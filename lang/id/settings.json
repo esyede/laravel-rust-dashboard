@@ -11,6 +11,8 @@
     "info_passkeys": "Setelah 2FA aktif, passkey bisa menggantikan kode aplikasi.",
     "enable": "Aktifkan 2FA",
     "enable_hint": "Kode berasal dari aplikasi autentikator seperti Google Authenticator atau 1Password.",
+    "off_title": "Akun ini hanya dijaga oleh link email",
+    "off_body": "Siapa pun yang bisa membaca kotak suratnya bisa masuk. Tambahkan aplikasi autentikator supaya kode juga diperlukan.",
     "enable_title": "Pindai kode QR",
     "scan_hint": "Pindai dengan aplikasi autentikator Anda, atau ketik rahasia secara manual, lalu masukkan kode 6 digit untuk konfirmasi.",
     "manual_secret": "Rahasia manual",

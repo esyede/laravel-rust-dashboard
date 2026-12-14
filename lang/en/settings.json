@@ -11,6 +11,8 @@
     "info_passkeys": "Once 2FA is on, a passkey can stand in for the app code.",
     "enable": "Enable 2FA",
     "enable_hint": "Codes come from an authenticator app such as Google Authenticator or 1Password.",
+    "off_title": "Only the email link guards this account",
+    "off_body": "Anyone who can read the mailbox can sign in. Add an authenticator app so a code is needed too.",
     "enable_title": "Scan the QR code",
     "scan_hint": "Scan with your authenticator app, or type the secret manually, then enter the 6-digit code to confirm.",
     "manual_secret": "Manual secret",

@@ -711,3 +711,8 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .activity-avatar-warning { background: var(--warning-soft); color: var(--warning); }
 .activity-avatar-muted { background: var(--gray-soft); color: var(--muted); }
 .activity-actor .channel-icon { margin-right: 0; }
+
+/* Two-factor off: what is missing, then the way to add it. */
+.second-step-hero { display: flex; align-items: flex-start; gap: 20px; padding: 4px 0; }
+.second-step-hero-icon { display: flex; flex: 0 0 64px; align-items: center; justify-content: center; height: 64px; border-radius: 18px; background: var(--warning-soft); color: var(--warning); font-size: 28px; }
+.second-step-hero p { margin: 0 0 14px; }
