@@ -7,12 +7,14 @@
 {% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.invoices_title'), '/admin/billing/invoices'], [inv.number]]) }}{% endblock %}
 {% block heading %}{{ inv.number }}{% if team %} <small><a href="/admin/teams/{{ team.id }}">{{ team.name }}</a></small>{% endif %}{% endblock %}
 {% block content %}
-<div class="row" data-admin-invoice="{{ id }}">
-    <div class="col-lg-4 col-lg-push-8">
+<div class="row row-stretch" data-admin-invoice="{{ id }}">
+    <div class="col-md-6">
         <div class="box">
             <div class="box-header with-border"><h3 class="box-title">{{ t('billing.invoice.details') }}</h3></div>
             <div class="box-body no-padding">{% include "billing.invoice_status" %}</div>
         </div>
+    </div>
+    <div class="col-md-6">
         <div class="box">
             <div class="box-header with-border"><h3 class="box-title">{{ t('billing.admin.payment_title') }}</h3></div>
             <div class="box-body no-padding">
@@ -44,7 +46,9 @@
             {% endif %}
         </div>
     </div>
-    <div class="col-lg-8 col-lg-pull-4">
+</div>
+<div class="row">
+    <div class="col-xs-12">
         <div class="box">
             <div class="box-header with-border">
                 <div class="box-heading"><h3 class="box-title">{{ t('billing.admin.events_title') }}</h3><p class="box-subtitle">{{ t('billing.admin.events_desc') }}</p></div>
