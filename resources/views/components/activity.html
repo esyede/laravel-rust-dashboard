@@ -34,7 +34,7 @@
     <tbody>
         {% for entry in entries %}
         <tr data-action="{{ entry.action }}">
-            <td class="text-muted activity-when"><time datetime="{{ entry.created_at }}">{{ entry.created_at|date("%Y-%m-%d %H:%M", tz=tz) }}</time></td>
+            <td class="text-muted activity-when"><time datetime="{{ entry.created_at }}"><span>{{ entry.created_at|date("%Y-%m-%d", tz=tz) }}</span> <span>{{ entry.created_at|date("%H:%M", tz=tz) }}</span></time></td>
             <td class="activity-who"><span class="activity-actor"><span class="activity-avatar activity-avatar-{{ entry.actor_type or 'user' }}" aria-hidden="true">{% if entry.actor_type == 'admin' %}<i class="fa fa-shield"></i>{% elif entry.actor_type == 'system' %}<i class="fa fa-cog"></i>{% else %}{{ (entry.actor_name or '?')[:1]|upper }}{% endif %}</span>{{ actor(entry) }}</span></td>
             <td class="activity-what"><span class="activity-action"><i class="fa fa-{{ action_icon(entry.action)|trim }}" aria-hidden="true"></i>{{ action_label(entry.action) }}</span></td>
             {% if show_action %}<td class="hidden-xs activity-code"><small class="text-mono text-muted">{{ entry.action }}</small></td>{% endif %}
