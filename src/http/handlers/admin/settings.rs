@@ -13,24 +13,29 @@ use crate::support::setting_inputs::{self, form_name};
 use crate::support::{lang, timezones};
 
 /// Form field → setting key of the App, Access, Maintenance and Security
-/// cards. Checkboxes absent from a post are off.
-const FIELDS: &[(&str, &str)] = &[
-    ("name", "app.name"),
-    ("support_email", "app.support_email"),
-    ("default_locale", "app.default_locale"),
-    ("lock_locale", "app.lock_locale"),
-    ("timezone", "app.display_timezone"),
-    ("lock_timezone", "app.lock_timezone"),
-    ("signup_enabled", "auth.signup_enabled"),
-    ("maintenance", "app.maintenance"),
-    ("two_factor_enabled", "security.two_factor_enabled"),
-    ("require_admin_2fa", "security.require_admin_2fa"),
-    ("passkey_enabled", "security.passkey_enabled"),
+/// cards, with the card that holds it. Checkboxes absent from a post are off.
+const FIELDS: &[(&str, &str, &str)] = &[
+    ("name", "app.name", "app"),
+    ("support_email", "app.support_email", "app"),
+    ("default_locale", "app.default_locale", "app"),
+    ("lock_locale", "app.lock_locale", "app"),
+    ("timezone", "app.display_timezone", "app"),
+    ("lock_timezone", "app.lock_timezone", "app"),
+    ("signup_enabled", "auth.signup_enabled", "access"),
+    ("maintenance", "app.maintenance", "maintenance"),
+    ("two_factor_enabled", "security.two_factor_enabled", "security"),
+    ("require_admin_2fa", "security.require_admin_2fa", "security"),
+    ("passkey_enabled", "security.passkey_enabled", "security"),
 ];
 
-/// The cards rendered from the registry, each saved only when posted.
-fn cards() -> [&'static [Field]; 4] {
-    [settings::TEAMS, settings::RETENTION, settings::MAIL, login_guard()]
+/// The cards rendered from the registry, by the card that holds them.
+fn cards() -> [(&'static str, &'static [Field]); 4] {
+    [
+        ("access", settings::TEAMS),
+        ("retention", settings::RETENTION),
+        ("mail", settings::MAIL),
+        ("login_guard", login_guard()),
+    ]
 }
 
 fn login_guard() -> &'static [Field] {
@@ -45,7 +50,7 @@ pub async fn show(Authenticated(_admin): Authenticated<Admin>) -> laravel::Resul
     let stored = Settings::load().await?;
     let values: serde_json::Map<String, serde_json::Value> = FIELDS
         .iter()
-        .map(|(field, key)| (field.to_string(), stored.string(key).into()))
+        .map(|(field, key, _)| (field.to_string(), stored.string(key).into()))
         .collect();
     let suppressed = MailSuppression::query().count().await?;
     Ok(view(
@@ -82,6 +87,8 @@ pub struct SystemSettings {
     settings: HashMap<String, String>,
     #[serde(default)]
     clear: HashMap<String, String>,
+    /// Each card saves on its own: only its settings are read from the post.
+    card: Option<String>,
 }
 
 impl SystemSettings {
@@ -102,13 +109,19 @@ impl SystemSettings {
         }
     }
 
-    /// Every setting the form holds, as stored text.
+    fn holds(&self, card: &str) -> bool {
+        self.card.as_deref().is_none_or(|posted| posted == card)
+    }
+
+    /// Every setting the posted card (or, without one, the whole form)
+    /// holds, as stored text.
     fn values(&self) -> Vec<(String, String)> {
         let two_factor = self.two_factor_enabled.is_some();
         let mut values: Vec<(String, String)> = FIELDS
             .iter()
-            .filter(|(field, _)| *field != "timezone" || self.timezone.is_some())
-            .map(|(field, key)| {
+            .filter(|(_, _, card)| self.holds(card))
+            .filter(|(field, _, _)| *field != "timezone" || self.timezone.is_some())
+            .map(|(field, key, _)| {
                 let value = match settings::spec(key).map(|field| field.kind) {
                     // A switch under an unavailable 2FA cannot be on.
                     Some(settings::Kind::Bool)
@@ -123,10 +136,11 @@ impl SystemSettings {
             })
             .collect();
         // A card left out of the request (an older form) keeps its values.
-        for card in cards() {
-            let sent = card
-                .iter()
-                .any(|field| self.settings.contains_key(&form_name(field.key)));
+        for (_, card) in cards().into_iter().filter(|(name, _)| self.holds(name)) {
+            let sent = self.card.is_some()
+                || card
+                    .iter()
+                    .any(|field| self.settings.contains_key(&form_name(field.key)));
             values.extend(setting_inputs::read(card, &self.settings, &self.clear, sent));
         }
         values
@@ -145,8 +159,8 @@ pub async fn update(
     if let Err(errors) = settings::update(&values).await? {
         let mut invalid = InvalidInput::new();
         for (key, error) in errors {
-            match FIELDS.iter().find(|(_, k)| *k == key) {
-                Some((field, _)) => invalid.add(*field, error),
+            match FIELDS.iter().find(|(_, k, _)| *k == key) {
+                Some((field, _, _)) => invalid.add(*field, error),
                 None => invalid.add(format!("settings.{}", form_name(&key)), error),
             };
         }

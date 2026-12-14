@@ -82,6 +82,42 @@ async fn the_system_page_saves_valid_settings_and_logs_the_change(app: Applicati
 }
 
 #[laravel::test]
+async fn each_card_saves_only_its_own_settings(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    turn_on("app.lock_locale").await?;
+    turn_on("login.check_mx").await?;
+    app.get("/admin/settings")
+        .acting_as(&admin)
+        .await
+        .assert_see(r#"data-settings-form="maintenance""#)
+        .assert_see(r#"name="card" value="login_guard""#);
+
+    // The maintenance card posts its switch alone: the switches of the
+    // other cards are absent, yet stay on.
+    app.patch("/admin/settings")
+        .acting_as(&admin)
+        .form(vec![("card", "maintenance"), ("maintenance", "true")])
+        .await
+        .assert_redirect_to("/admin/settings");
+    let settings = Settings::load().await?;
+    assert!(settings.bool("app.maintenance"));
+    assert!(settings.bool("app.lock_locale"));
+    assert!(settings.bool("login.check_mx"));
+
+    // A registry card with its switch off turns it off.
+    app.patch("/admin/settings")
+        .acting_as(&admin)
+        .form(form(&[("card", "login_guard"), ("settings[login__check_mx]", "")]))
+        .await
+        .assert_redirect_to("/admin/settings");
+    let settings = Settings::load().await?;
+    assert!(!settings.bool("login.check_mx"));
+    assert!(settings.bool("app.maintenance"));
+    assert!(settings.bool("app.lock_locale"));
+    Ok(())
+}
+
+#[laravel::test]
 async fn invalid_settings_are_refused_and_nothing_is_stored(app: Application) -> laravel::Result<()> {
     let admin = root().await?;
     app.patch("/admin/settings")

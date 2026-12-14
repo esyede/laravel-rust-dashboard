@@ -20,14 +20,24 @@
 </div>
 {% if error(field) %}<p class="help-block text-danger" id="{{ field }}-error">{{ t(error(field)) }}</p>{% endif %}
 {% endmacro %}
-{% macro card(order, title, subtitle, tone='', body_attrs='') %}
+{# One card, one form: its Save button stores only the card's settings. #}
+{% macro card(name, order, title, subtitle, tone='', body_attrs='', form_attrs='') %}
 <div data-order="{{ order }}" style="order:{{ order }}">
-    <div class="box{% if tone %} box-{{ tone }}{% endif %}">
-        <div class="box-header with-border">
-            <div class="box-heading"><h3 class="box-title">{{ title }}</h3><p class="box-subtitle">{{ subtitle }}</p></div>
+    <form method="post" action="/admin/settings" data-settings-form="{{ name }}" data-dirty-form data-confirm-title="{{ t('ui.unsaved.title') }}" data-confirm-label="{{ t('ui.unsaved.discard') }}" novalidate{{ form_attrs }}>
+        {{ csrf_field() }}
+        <input type="hidden" name="_method" value="PATCH">
+        <input type="hidden" name="card" value="{{ name }}">
+        <div class="box{% if tone %} box-{{ tone }}{% endif %}">
+            <div class="box-header with-border">
+                <div class="box-heading"><h3 class="box-title">{{ title }}</h3><p class="box-subtitle">{{ subtitle }}</p></div>
+            </div>
+            <div class="box-body"{{ body_attrs }}>{{ caller() }}</div>
+            <div class="box-footer settings-card-footer">
+                <span class="unsaved-note"><i class="fa fa-circle"></i> {{ t('ui.unsaved.note') }}</span>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-save"></i> {{ t('admin.settings.save') }}</button>
+            </div>
         </div>
-        <div class="box-body"{{ body_attrs }}>{{ caller() }}</div>
-    </div>
+    </form>
 </div>
 {% endmacro %}
 {% block title %}{{ t('admin.settings.title') }} · {{ app_name }}{% endblock %}
@@ -35,12 +45,9 @@
 {% block heading %}{{ t('admin.settings.title') }} <small>{{ t('admin.settings.subtitle') }}</small>{% endblock %}
 {% block content %}
 {% set on = values.two_factor_enabled == 'true' %}
-<form method="post" action="/admin/settings" data-settings-form novalidate x-data="{ twoFactor: {{ 'true' if on else 'false' }}, require2fa: {{ 'true' if values.require_admin_2fa == 'true' else 'false' }}, passkey: {{ 'true' if values.passkey_enabled == 'true' else 'false' }} }">
-    {{ csrf_field() }}
-    <input type="hidden" name="_method" value="PATCH">
-    <div class="masonry" data-masonry>
+<div class="masonry" data-masonry>
         <div class="masonry-column">
-            {% call card(0, t('admin.settings.group_app'), t('admin.settings.group_app_desc')) %}
+            {% call card('app', 0, t('admin.settings.group_app'), t('admin.settings.group_app_desc')) %}
                 {{ text_field('name', t('admin.settings.field_name')) }}
                 {{ text_field('support_email', t('admin.settings.field_support_email'), type="email") }}
                 <div class="form-group{% if error('default_locale') %} has-error{% endif %}">
@@ -58,15 +65,15 @@
                 </div>
                 <div class="form-group">{{ switch('lock_timezone', t('admin.settings.field_lock_timezone'), t('admin.settings.field_lock_timezone_hint')) }}</div>
             {% endcall %}
-            {% call card(1, t('admin.settings.group_access'), t('admin.settings.group_access_desc')) %}
+            {% call card('access', 1, t('admin.settings.group_access'), t('admin.settings.group_access_desc')) %}
                 {{ switch('signup_enabled', t('admin.settings.field_signup_enabled'), t('admin.settings.field_signup_enabled_hint')) }}
                 <hr>
                 <div data-card="teams">{{ setting_inputs(teams) }}</div>
             {% endcall %}
-            {% call card(2, t('admin.settings.group_maintenance'), t('admin.settings.group_maintenance_desc'), tone='warning' if values.maintenance == 'true' else '') %}
+            {% call card('maintenance', 2, t('admin.settings.group_maintenance'), t('admin.settings.group_maintenance_desc'), tone='warning' if values.maintenance == 'true' else '') %}
                 {{ switch('maintenance', t('admin.settings.field_maintenance'), t('admin.settings.field_maintenance_hint')) }}
             {% endcall %}
-            {% call card(3, t('admin.settings.group_security'), t('admin.settings.group_security_desc')) %}
+            {% call card('security', 3, t('admin.settings.group_security'), t('admin.settings.group_security_desc'), form_attrs=(' x-data="{ twoFactor: ' ~ ('true' if on else 'false') ~ ', require2fa: ' ~ ('true' if values.require_admin_2fa == 'true' else 'false') ~ ', passkey: ' ~ ('true' if values.passkey_enabled == 'true' else 'false') ~ ' }"')|safe) %}
                 {{ switch('two_factor_enabled', t('admin.settings.field_two_factor_enabled'), t('admin.settings.field_two_factor_enabled_hint'), ' x-model="twoFactor"'|safe) }}
                 <hr>
                 {{ switch('require_admin_2fa', t('admin.settings.field_require_admin_2fa'), t('admin.settings.field_require_admin_2fa_hint'), ' x-model="require2fa" x-bind:disabled="!twoFactor"'|safe) }}
@@ -78,12 +85,12 @@
                 <a href="/admin/settings/two-factor" class="btn btn-default btn-sm"><i class="fa fa-shield"></i> {{ t('admin.settings.two_factor_manage') }}</a>
                 {% endif %}
             {% endcall %}
-            {% call card(4, t('admin.settings.group_retention'), t('admin.settings.group_retention_desc'), body_attrs=' data-card="retention"'|safe) %}
+            {% call card('retention', 4, t('admin.settings.group_retention'), t('admin.settings.group_retention_desc'), body_attrs=' data-card="retention"'|safe) %}
                 {{ setting_inputs(retention) }}
             {% endcall %}
         </div>
         <div class="masonry-column">
-            {% call card(5, t('admin.settings.group_mail'), t('admin.settings.group_mail_desc'), body_attrs=' data-card="mail"'|safe) %}
+            {% call card('mail', 5, t('admin.settings.group_mail'), t('admin.settings.group_mail_desc'), body_attrs=' data-card="mail"'|safe) %}
                 {{ setting_inputs(mail) }}
                 <div class="form-group no-margin">
                     <button type="button" class="btn btn-default btn-sm" hx-post="/admin/settings/mail/test" hx-target="#mail-test-result" hx-swap="innerHTML" hx-disabled-elt="this" hx-include="this"><i class="fa fa-paper-plane"></i> {{ t('admin.settings.mail_test') }}</button>
@@ -96,13 +103,9 @@
                     <p class="help-block">{{ t('admin.settings.suppressions_help') }}</p>
                 </div>
             {% endcall %}
-            {% call card(6, t('admin.settings.group_login_guard'), t('admin.settings.group_login_guard_desc'), body_attrs=' data-card="login_guard"'|safe) %}
+            {% call card('login_guard', 6, t('admin.settings.group_login_guard'), t('admin.settings.group_login_guard_desc'), body_attrs=' data-card="login_guard"'|safe) %}
                 {{ setting_inputs(login) }}
             {% endcall %}
         </div>
-    </div>
-    <div class="form-actions">
-        <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('admin.settings.save') }}</button>
-    </div>
-</form>
+</div>
 {% endblock %}

@@ -689,3 +689,10 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .news-date { display: flex; flex: 0 0 52px; flex-direction: column; align-items: center; justify-content: center; height: 56px; border-radius: 12px; background: var(--primary-soft); color: var(--primary); line-height: 1; }
 .news-date b { font-size: 20px; font-weight: 800; }
 .news-date small { margin-top: 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+
+/* Settings cards save on their own; an edited card says so until saved. */
+.settings-card-footer { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.unsaved-note { display: none; align-items: center; gap: 6px; margin-right: auto; font-size: 12px; font-weight: 600; color: var(--warning); }
+.unsaved-note .fa { font-size: 8px; }
+.is-dirty .unsaved-note { display: inline-flex; }
+.is-dirty > .box { border-color: var(--warning); box-shadow: 0 0 0 1px var(--warning-soft); }

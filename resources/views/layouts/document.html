@@ -21,7 +21,7 @@
 <body class="hold-transition {% block body_class %}{% endblock %}" hx-boost="true"
       data-msg-error="{{ t('ui.errors.server') }}" data-msg-expired="{{ t('ui.errors.expired') }}"
       data-msg-forbidden="{{ t('ui.errors.forbidden') }}" data-msg-offline="{{ t('ui.errors.offline') }}"
-      data-msg-loading="{{ t('ui.loading') }}">
+      data-msg-loading="{{ t('ui.loading') }}" data-msg-unsaved="{{ t('ui.unsaved.leave') }}">
     <a class="skip-link" href="#main">{{ t('ui.skip') }}</a>
     {% block body %}{% endblock %}
     <div x-data="{ verb: 'DELETE', url: '', title: '', body: '', label: '' }" x-on:confirm-action.window="verb = $event.detail.verb; url = $event.detail.url; title = $event.detail.title; body = $event.detail.body; label = $event.detail.label; AdminLTE.openModal('#confirm-modal')">

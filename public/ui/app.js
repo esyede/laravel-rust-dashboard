@@ -182,6 +182,29 @@
   d.addEventListener('alte:modal:close', function (e) {
     if (e.target && e.target.id === 'ask-modal') askYes = null;
   });
+  // <form data-dirty-form>: an edit marks it .is-dirty (its "unsaved" note
+  // shows) until it is sent; leaving the page meanwhile asks first.
+  function markDirty(e) {
+    var form = e.target && e.target.closest && e.target.closest('form[data-dirty-form]');
+    if (form && e.target.name && e.target.name !== 'card') form.classList.add('is-dirty');
+  }
+  d.addEventListener('input', markDirty);
+  d.addEventListener('change', markDirty);
+  d.addEventListener('submit', function (e) {
+    if (e.target.classList) e.target.classList.remove('is-dirty');
+  }, true);
+  w.addEventListener('beforeunload', function (e) {
+    if (d.querySelector('form.is-dirty')) { e.preventDefault(); e.returnValue = ''; }
+  });
+  d.addEventListener('htmx:confirm', function (e) {
+    var dirty = d.querySelector('form.is-dirty');
+    if (e.defaultPrevented || !dirty || e.detail.verb !== 'get' || !e.detail.elt || e.detail.elt.tagName !== 'A') return;
+    e.preventDefault();
+    ask(dirty, message('unsaved'), function () {
+      Array.prototype.forEach.call(d.querySelectorAll('form.is-dirty'), function (f) { f.classList.remove('is-dirty'); });
+      e.detail.issueRequest(true);
+    });
+  });
   // hx-confirm="question": ask in the dialog, then send the request.
   d.addEventListener('htmx:confirm', function (e) {
     if (e.defaultPrevented || !e.detail.question) return;
