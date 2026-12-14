@@ -163,7 +163,11 @@ async fn the_timeline_pages_back_in_time(app: Application) -> laravel::Result<()
         .and_then(|rest| rest.split('"').next())
         .expect("an older page");
     let second = app
-        .get(format!("/admin/teams/{}?before={older}", team.id))
+        .get(format!(
+            "/admin/teams/{}?before={}",
+            team.id,
+            older.replace("&amp;", "&")
+        ))
         .acting_as(&admin)
         .await;
     second
@@ -171,5 +175,40 @@ async fn the_timeline_pages_back_in_time(app: Application) -> laravel::Result<()
         .assert_dont_see("data-older")
         .assert_see("Back to the newest");
     assert_eq!(second.text().matches(r#"data-event="activity""#).count(), 5);
+    Ok(())
+}
+
+#[laravel::test]
+async fn events_of_one_moment_are_not_lost_at_a_page_break(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    let (team, owner) = acme().await?;
+    let at = laravel::now().timestamp();
+    for _ in 0..45 {
+        create!(ActivityLog {
+            actor_type: "user",
+            actor_id: owner.id,
+            team_id: team.id,
+            action: "team.rename",
+            category: "team",
+            created_at: at
+        })
+        .await?;
+    }
+    let mut shown = 0;
+    let mut url = format!("/admin/teams/{}", team.id);
+    for _ in 0..3 {
+        let page = app.get(&url).acting_as(&admin).await;
+        let text = page.text();
+        shown += text.matches(r#"data-event="activity""#).count();
+        let Some(older) = text
+            .split(r#"href=""#)
+            .find_map(|rest| rest.strip_prefix(&format!("/admin/teams/{}?before=", team.id)))
+            .and_then(|rest| rest.split('"').next())
+        else {
+            break;
+        };
+        url = format!("/admin/teams/{}?before={}", team.id, older.replace("&amp;", "&"));
+    }
+    assert_eq!(shown, 45);
     Ok(())
 }

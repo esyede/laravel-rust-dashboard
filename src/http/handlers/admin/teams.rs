@@ -122,6 +122,7 @@ pub async fn index(
 pub struct Older {
     #[validate(max_length(40))]
     before: Option<String>,
+    skip: Option<usize>,
 }
 
 pub async fn show(
@@ -157,8 +158,14 @@ pub async fn show(
             Some(serde_json::json!({ "user": user, "role": role, "joined_at": m.created_at }))
         })
         .collect();
-    let before = older.before.and_then(|at| at.parse::<Timestamp>().ok());
-    let (events, next) = team_timeline::page(&team, before).await?;
+    let cursor = older
+        .before
+        .and_then(|at| at.parse::<Timestamp>().ok())
+        .map(|at| team_timeline::Cursor {
+            at,
+            skip: older.skip.unwrap_or(0).min(10_000),
+        });
+    let (events, next) = team_timeline::page(&team, cursor).await?;
     let billing = billing::status(&team).await?;
     let subscription = json!({
         "state": billing.state,
@@ -168,10 +175,17 @@ pub async fn show(
         "cancel": billing.subscription.as_ref().is_some_and(|sub| sub.cancel_at_period_end),
         "grace_ends_at": billing.grace_ends_at,
     });
-    let older_url = next.map(|at| format!("/admin/teams/{}?before={}#timeline", team.id, at));
+    let older_url = next.map(|next| {
+        let at = next.at.to_string();
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("before", &at)
+            .append_pair("skip", &next.skip.to_string())
+            .finish();
+        format!("/admin/teams/{}?{query}#timeline", team.id)
+    });
     Ok(view(
         "admin.teams.show",
-        data! { team, owner, pending, members, events, older_url, subscription, paged => before.is_some() },
+        data! { team, owner, pending, members, events, older_url, subscription, paged => cursor.is_some() },
     )
     .into_response())
 }

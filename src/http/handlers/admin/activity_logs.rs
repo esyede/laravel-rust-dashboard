@@ -2,7 +2,6 @@
 
 use laravel::auth::Authenticated;
 use laravel::cache;
-use laravel::db::AssertSqlSafe;
 use laravel::db::{self, Condition, col};
 use laravel::prelude::*;
 use laravel::time::Timestamp;
@@ -115,7 +114,7 @@ impl Filters {
                     | (ActivityLog::actor_type.eq("user") & ActivityLog::actor_id.is_in(people("users")))
                     | (ActivityLog::actor_type.eq("admin") & ActivityLog::actor_id.is_in(people("admins")))
                     | ActivityLog::team_id.is_in(teams)
-                    | db::expr(properties_text()?).contains(q),
+                    | db::expr(crate::support::sql::json_text("properties")?).contains(q),
             );
         }
         if let Some(from) = self.from {
@@ -303,13 +302,4 @@ pub async fn index(
         },
     )
     .into_response())
-}
-
-/// The JSON properties as text, for a substring search.
-fn properties_text() -> laravel::Result<db::Raw> {
-    let cast = match db::default_connection()?.driver() {
-        db::Driver::MySql => "CAST(properties AS CHAR)",
-        _ => "CAST(properties AS TEXT)",
-    };
-    Ok(db::raw!(AssertSqlSafe(cast)))
 }
