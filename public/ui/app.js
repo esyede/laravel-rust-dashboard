@@ -183,28 +183,59 @@
     if (e.target && e.target.id === 'ask-modal') askYes = null;
   });
   // <form data-dirty-form>: an edit marks it .is-dirty (its "unsaved" note
-  // shows) until it is sent; leaving the page meanwhile asks first.
+  // shows) until it is sent, and so does coming back refused (its fields
+  // hold what was typed, not what is stored). Leaving the page, or closing
+  // the modal it sits in, meanwhile asks first.
   function markDirty(e) {
     var form = e.target && e.target.closest && e.target.closest('form[data-dirty-form]');
-    if (form && e.target.name && e.target.name !== 'card') form.classList.add('is-dirty');
+    if (form && (e.target.name || e.target.isContentEditable) && e.target.name !== 'card') form.classList.add('is-dirty');
   }
   d.addEventListener('input', markDirty);
   d.addEventListener('change', markDirty);
   d.addEventListener('submit', function (e) {
     if (e.target.classList) e.target.classList.remove('is-dirty');
   }, true);
+  d.addEventListener('htmx:load', function (e) {
+    Array.prototype.forEach.call(e.target.querySelectorAll('form[data-dirty-form]'), function (f) {
+      if (f.querySelector('.has-error')) f.classList.add('is-dirty');
+    });
+  });
+  function discardChanges(scope, then) {
+    var holder = d.createElement('span');
+    holder.setAttribute('data-confirm-title', message('unsaved-title'));
+    holder.setAttribute('data-confirm-label', message('unsaved-discard'));
+    ask(holder, message('unsaved'), function () {
+      Array.prototype.forEach.call(scope.querySelectorAll('form.is-dirty'), function (f) { f.classList.remove('is-dirty'); });
+      then();
+    });
+  }
   w.addEventListener('beforeunload', function (e) {
     if (d.querySelector('form.is-dirty')) { e.preventDefault(); e.returnValue = ''; }
   });
   d.addEventListener('htmx:confirm', function (e) {
-    var dirty = d.querySelector('form.is-dirty');
-    if (e.defaultPrevented || !dirty || e.detail.verb !== 'get' || !e.detail.elt || e.detail.elt.tagName !== 'A') return;
+    if (e.defaultPrevented || !d.querySelector('form.is-dirty') || e.detail.verb !== 'get' || !e.detail.elt || e.detail.elt.tagName !== 'A') return;
     e.preventDefault();
-    ask(dirty, message('unsaved'), function () {
-      Array.prototype.forEach.call(d.querySelectorAll('form.is-dirty'), function (f) { f.classList.remove('is-dirty'); });
-      e.detail.issueRequest(true);
-    });
+    discardChanges(d, function () { e.detail.issueRequest(true); });
   });
+  // Captured ahead of the modal's own handlers (×, Cancel, backdrop, Escape).
+  function guardModal(e, modal) {
+    if (!modal || modal.id === 'ask-modal' || !modal.querySelector('form.is-dirty')) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    discardChanges(modal, function () { w.AdminLTE.closeModal(modal); });
+  }
+  d.addEventListener('click', function (e) {
+    var t = e.target;
+    var dismiss = t.closest && t.closest('[data-dismiss="modal"]');
+    if (dismiss) return guardModal(e, dismiss.closest('.modal'));
+    if (t.classList && t.classList.contains('modal') && t.classList.contains('in') && t.getAttribute('data-backdrop') !== 'static') guardModal(e, t);
+  }, true);
+  d.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape' && e.key !== 'Esc') return;
+    var open = d.querySelectorAll('.modal.in');
+    var top = open[open.length - 1];
+    if (top && top.getAttribute('data-keyboard') !== 'false') guardModal(e, top);
+  }, true);
   // hx-confirm="question": ask in the dialog, then send the request.
   d.addEventListener('htmx:confirm', function (e) {
     if (e.defaultPrevented || !e.detail.question) return;

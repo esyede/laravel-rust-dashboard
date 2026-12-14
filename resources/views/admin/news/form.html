@@ -1,7 +1,7 @@
 {% from "components.content" import rich_editor %}
 {% from "components.inputs" import date_picker %}
 {% set action = '/admin/news' if not form.id else '/admin/news/' ~ form.id %}
-<form id="news-form" method="post" action="{{ action }}" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate x-data="{ publish: {{ 'true' if form.publish else 'false' }} }">
+<form data-dirty-form id="news-form" method="post" action="{{ action }}" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate x-data="{ publish: {{ 'true' if form.publish else 'false' }} }">
     {{ csrf_field() }}
     {% if form.id %}<input type="hidden" name="_method" value="PATCH">{% endif %}
     <div class="box">

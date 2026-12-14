@@ -24,7 +24,7 @@
 </div>
 <div class="row row-stretch">
     <div class="{{ 'col-md-7' if features.email_change else 'col-xs-12' }}">
-        <form method="post" action="/settings/profile" novalidate>
+        <form data-dirty-form method="post" action="/settings/profile" novalidate>
             {{ csrf_field() }}
             <input type="hidden" name="_method" value="PATCH">
             <div class="box" data-profile>
@@ -63,7 +63,7 @@
     </div>
     {% if features.email_change %}
     <div class="col-md-5">
-        <form method="post" action="/settings/email" novalidate>
+        <form data-dirty-form method="post" action="/settings/email" novalidate>
             {{ csrf_field() }}
             <div class="box" data-email-change>
                 <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('settings.profile.email_title') }}</h3><p class="box-subtitle">{{ t('settings.profile.email_body') }}</p></div></div>

@@ -1,5 +1,5 @@
 {% set action = '/admin/banners' if not form.id else '/admin/banners/' ~ form.id %}
-<form id="banner-form" method="post" action="{{ action }}" enctype="multipart/form-data" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate>
+<form data-dirty-form id="banner-form" method="post" action="{{ action }}" enctype="multipart/form-data" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate>
     {{ csrf_field() }}
     {% if form.id %}<input type="hidden" name="_method" value="PATCH">{% endif %}
     <div class="modal-header">

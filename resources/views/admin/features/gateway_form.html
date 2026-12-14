@@ -1,6 +1,6 @@
 {% from "components.setting_inputs" import setting_inputs %}
 {% set url = '/admin/features/billing/gateways/' ~ gateway.name %}
-<form id="gateway-settings-form" method="post" action="{{ url }}" hx-patch="{{ url }}" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-gateway-settings-form="{{ gateway.name }}">
+<form data-dirty-form id="gateway-settings-form" method="post" action="{{ url }}" hx-patch="{{ url }}" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-gateway-settings-form="{{ gateway.name }}">
     {{ csrf_field() }}
     <div class="modal-header">
         <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>

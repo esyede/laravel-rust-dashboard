@@ -336,8 +336,8 @@
   "unsaved": {
     "title": "Unsaved changes",
     "note": "Unsaved changes",
-    "leave": "You have changes that are not saved yet. Leave this page and lose them?",
-    "discard": "Leave without saving"
+    "leave": "You have changes that are not saved yet. Discard them?",
+    "discard": "Discard changes"
   },
   "loading": "Loading…",
   "editor": {

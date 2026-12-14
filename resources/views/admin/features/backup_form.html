@@ -4,7 +4,7 @@
 {% set chosen = disk.value %}
 {% macro panel(n) %}<div class="wizard-panel" data-wizard-panel="{{ n }}"{% if n != step %} hidden{% endif %} x-bind:hidden="step !== {{ n }}">{{ caller() }}</div>{% endmacro %}
 {% macro disk_part(name) %}<section class="backup-disk" data-backup-disk="{{ name }}"{% if chosen != name %} hidden{% endif %} x-bind:hidden="disk !== '{{ name }}'">{{ caller() }}</section>{% endmacro %}
-<form id="feature-settings-form" class="backup-wizard" method="post" action="/admin/features/backup/settings" hx-patch="/admin/features/backup/settings" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-feature-settings-form="backup" x-data='{{ {"step": step, "disk": chosen}|tojson }}'>
+<form data-dirty-form id="feature-settings-form" class="backup-wizard" method="post" action="/admin/features/backup/settings" hx-patch="/admin/features/backup/settings" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate data-feature-settings-form="backup" x-data='{{ {"step": step, "disk": chosen}|tojson }}'>
     {{ csrf_field() }}
     <div class="modal-header">
         <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>

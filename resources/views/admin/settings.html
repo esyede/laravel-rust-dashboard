@@ -23,7 +23,7 @@
 {# One card, one form: its Save button stores only the card's settings. #}
 {% macro card(name, order, title, subtitle, tone='', body_attrs='', form_attrs='') %}
 <div data-order="{{ order }}" style="order:{{ order }}">
-    <form method="post" action="/admin/settings" data-settings-form="{{ name }}" data-dirty-form data-confirm-title="{{ t('ui.unsaved.title') }}" data-confirm-label="{{ t('ui.unsaved.discard') }}" novalidate{{ form_attrs }}>
+    <form method="post" action="/admin/settings" data-settings-form="{{ name }}" data-dirty-form novalidate{{ form_attrs }}>
         {{ csrf_field() }}
         <input type="hidden" name="_method" value="PATCH">
         <input type="hidden" name="card" value="{{ name }}">

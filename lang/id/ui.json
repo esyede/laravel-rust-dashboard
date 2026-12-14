@@ -336,8 +336,8 @@
   "unsaved": {
     "title": "Perubahan belum disimpan",
     "note": "Belum disimpan",
-    "leave": "Ada perubahan yang belum disimpan. Tinggalkan halaman ini dan buang perubahannya?",
-    "discard": "Tinggalkan tanpa menyimpan"
+    "leave": "Ada perubahan yang belum disimpan. Buang perubahan itu?",
+    "discard": "Buang perubahan"
   },
   "loading": "Memuat…",
   "editor": {

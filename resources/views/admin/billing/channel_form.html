@@ -8,7 +8,7 @@
 {% endmacro %}
 {% macro rupiah(name, value) %}<div class="input-group"><span class="input-group-addon">Rp</span><input type="text" id="{{ name }}" name="{{ name }}" value="{{ value or '' }}" inputmode="numeric" class="form-control"></div>{% endmacro %}
 {% macro minutes(name, value) %}<div class="input-group"><input type="number" id="{{ name }}" name="{{ name }}" value="{{ value or '' }}" min="0" max="10080" class="form-control" placeholder="{{ t('billing.admin.expiry_default') }}"><span class="input-group-addon">{{ t('billing.admin.minutes') }}</span></div>{% endmacro %}
-<form id="channel-form" method="post" action="{{ action }}" enctype="multipart/form-data" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate>
+<form data-dirty-form id="channel-form" method="post" action="{{ action }}" enctype="multipart/form-data" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" hx-disinherit="*" novalidate>
     {{ csrf_field() }}
     {% if form.id %}<input type="hidden" name="_method" value="PATCH">{% endif %}
     <div class="modal-header">

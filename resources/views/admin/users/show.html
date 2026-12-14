@@ -22,7 +22,7 @@
 {% block content %}
 <div class="row" data-admin-user="{{ user.id }}">
     <div class="col-md-8">
-        <form id="user-form" method="post" action="/admin/users/{{ user.id }}" hx-boost="false" novalidate>
+        <form data-dirty-form id="user-form" method="post" action="/admin/users/{{ user.id }}" hx-boost="false" novalidate>
             {{ csrf_field() }}
             <input type="hidden" name="_method" value="PATCH">
             <div class="box">

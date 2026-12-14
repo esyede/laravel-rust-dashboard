@@ -6,7 +6,7 @@
 {% block content %}
 <div class="row row-stretch">
     <div class="{{ 'col-md-7' if is_owner else 'col-xs-12' }}">
-        <form method="post" action="/teams/{{ team.id }}" novalidate>
+        <form data-dirty-form method="post" action="/teams/{{ team.id }}" novalidate>
             {{ csrf_field() }}
             <input type="hidden" name="_method" value="PATCH">
             <div class="box">
