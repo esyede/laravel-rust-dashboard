@@ -33,12 +33,12 @@
                         <td>{{ row.plan }} <small class="text-muted">· {{ t('billing.periods.' ~ row.period) }}</small></td>
                         <td>{{ state_label(row.state) }}{% if row.cancel %} <small class="text-muted"> {{ t('billing.admin.not_renewing') }}</small>{% endif %}</td>
                         <td class="hidden-xs text-mono">{% if row.ends_at %}{{ when(row.ends_at, tz, '%d-%m-%Y') }}{% else %}—{% endif %}</td>
-                        <td style="white-space:nowrap" x-data>
-                            <button type="button" class="btn btn-success btn-xs" x-on:click='$dispatch("grant-plan", {{ {"team": row.team_id, "name": row.team}|tojson }})'>{{ t('billing.admin.grant') }}</button>
+                        <td class="text-right" x-data><div class="row-actions">
+                            <button type="button" class="btn-icon btn-icon-success" title="{{ t('billing.admin.grant') }}" aria-label="{{ t('billing.admin.grant') }}" x-on:click='$dispatch("grant-plan", {{ {"team": row.team_id, "name": row.team}|tojson }})'><i class="fa fa-gift"></i></button>
                             {% if row.state != 'free' %}
-                            <button type="button" class="btn btn-danger btn-xs" x-on:click.prevent='$dispatch("confirm-action", {{ {"verb": "POST", "url": "/admin/billing/teams/" ~ row.team_id ~ "/end", "title": t("billing.admin.end_title"), "body": t("billing.admin.end_body", team=row.team), "label": t("billing.admin.end")}|tojson }})'>{{ t('billing.admin.end') }}</button>
+                            <button type="button" class="btn-icon btn-icon-danger" title="{{ t('billing.admin.end') }}" aria-label="{{ t('billing.admin.end') }}" x-on:click.prevent='$dispatch("confirm-action", {{ {"verb": "POST", "url": "/admin/billing/teams/" ~ row.team_id ~ "/end", "title": t("billing.admin.end_title"), "body": t("billing.admin.end_body", team=row.team), "label": t("billing.admin.end")}|tojson }})'><i class="fa fa-ban"></i></button>
                             {% endif %}
-                        </td>
+                        </div></td>
                     </tr>
                     {% endfor %}
                 </tbody>

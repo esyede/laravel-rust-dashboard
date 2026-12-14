@@ -42,13 +42,13 @@
                         <td><a href="/admin/kyc/{{ row.id }}/files/selfie" class="kyc-thumb" target="_blank" rel="noopener" hx-boost="false" title="{{ t('admin.kyc.view_file') }}"><img src="/admin/kyc/{{ row.id }}/files/selfie" alt="{{ t('kyc.selfie') }}" loading="lazy"></a></td>
                         <td>{{ status_label(row.status) }}</td>
                         <td class="hidden-xs text-muted text-mono">{{ row.created_at|date('%Y-%m-%d %H:%M', tz=tz) }}</td>
-                        <td style="white-space:nowrap">
+                        <td class="text-right"><div class="row-actions">
                             {% if row.status == 'pending' %}
-                            <button type="button" class="btn btn-xs btn-success" data-kyc-approve data-toggle="modal" data-target="#approve-kyc-modal" x-on:click='row = {{ pick|tojson }}'>{{ t('admin.kyc.approve') }}</button>
-                            <button type="button" class="btn btn-xs btn-danger" data-kyc-reject data-toggle="modal" data-target="#reject-kyc-modal" x-on:click='row = {{ pick|tojson }}'>{{ t('admin.kyc.reject') }}</button>
+                            <button type="button" class="btn-icon btn-icon-success" title="{{ t('admin.kyc.approve') }}" aria-label="{{ t('admin.kyc.approve') }}" data-kyc-approve data-toggle="modal" data-target="#approve-kyc-modal" x-on:click='row = {{ pick|tojson }}'><i class="fa fa-check"></i></button>
+                            <button type="button" class="btn-icon btn-icon-danger" title="{{ t('admin.kyc.reject') }}" aria-label="{{ t('admin.kyc.reject') }}" data-kyc-reject data-toggle="modal" data-target="#reject-kyc-modal" x-on:click='row = {{ pick|tojson }}'><i class="fa fa-times"></i></button>
                             {% endif %}
-                            <button type="button" class="btn btn-xs btn-info" data-kyc-detail data-toggle="modal" data-target="#detail-kyc-modal" x-on:click='row = {{ pick|tojson }}'>{{ t('admin.kyc.detail') }}</button>
-                        </td>
+                            <button type="button" class="btn-icon btn-icon-primary" title="{{ t('admin.kyc.detail') }}" aria-label="{{ t('admin.kyc.detail') }}" data-kyc-detail data-toggle="modal" data-target="#detail-kyc-modal" x-on:click='row = {{ pick|tojson }}'><i class="fa fa-eye"></i></button>
+                        </div></td>
                     </tr>
                     {% endfor %}
                 </tbody>

@@ -134,8 +134,8 @@
                 <div class="box-heading"><h3 class="box-title">{{ t('admin.users.devices_title') }}</h3><p class="box-subtitle">{{ tc('devices.count', devices|length, count=devices|length) }}</p></div>
                 {% if devices %}
                 <div class="box-tools">
-                    <button type="button" class="btn btn-danger btn-xs" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'POST', 'url': '/admin/users/' ~ user.id ~ '/devices/sign-out', 'title': t('admin.users.devices_revoke_title'), 'body': t('admin.users.devices_revoke_body'), 'label': t('admin.users.devices_revoke')}|tojson }})'>
-                        <i class="fa fa-sign-out"></i> {{ t('admin.users.devices_revoke') }}
+                    <button type="button" class="btn btn-default btn-xs" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'POST', 'url': '/admin/users/' ~ user.id ~ '/devices/sign-out', 'title': t('admin.users.devices_revoke_title'), 'body': t('admin.users.devices_revoke_body'), 'label': t('admin.users.devices_revoke')}|tojson }})'>
+                        <i class="fa fa-sign-out text-danger"></i> {{ t('admin.users.devices_revoke') }}
                     </button>
                 </div>
                 {% endif %}

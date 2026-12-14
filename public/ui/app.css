@@ -564,6 +564,8 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .btn-icon .fa { width: 15px; height: 15px; opacity: 1; }
 .btn-icon-primary { color: var(--primary); }
 .btn-icon-primary:hover, .btn-icon-primary:focus-visible { background: var(--primary-soft); color: var(--primary); border-color: var(--primary); }
+.btn-icon-success { color: var(--success); }
+.btn-icon-success:hover, .btn-icon-success:focus-visible { background: var(--success-soft); color: var(--success); border-color: var(--success); }
 .btn-icon-info { color: var(--info-fg); }
 .btn-icon-info:hover, .btn-icon-info:focus-visible { background: var(--info-soft); color: var(--info-fg); border-color: var(--info); }
 .btn-icon-warning { color: var(--warning-fg); }
@@ -696,3 +698,11 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .unsaved-note .fa { font-size: 8px; }
 .is-dirty .unsaved-note { display: inline-flex; }
 .is-dirty > .box { border-color: var(--warning); box-shadow: 0 0 0 1px var(--warning-soft); }
+
+/* Audit rows: who did it as a small avatar, what as an icon of its kind. */
+.activity-actor, .activity-action { display: inline-flex; align-items: center; gap: 8px; }
+.activity-avatar { display: inline-flex; flex: 0 0 24px; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--primary-soft); color: var(--primary); font-size: 11px; font-weight: 700; }
+.activity-avatar .fa { width: 12px; height: 12px; }
+.activity-avatar-admin { background: var(--warning-soft); color: var(--warning); }
+.activity-avatar-system { background: var(--gray-soft); color: var(--muted); }
+.activity-action > .fa { flex: 0 0 auto; color: var(--muted); }

@@ -15,9 +15,7 @@
                 {{ device.name }}
                 {% if device.current %}<span class="label label-success">{{ t('devices.this_device') }}</span>{% endif %}
                 {% if revoke_base and not device.current %}
-                <button type="button" class="btn btn-danger btn-xs pull-right" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'DELETE', 'url': revoke_base ~ device.id, 'title': t('devices.revoke_title', device=device.name), 'body': t('devices.revoke_body'), 'label': t('devices.revoke_action')}|tojson }})'>
-                    <i class="fa fa-sign-out"></i> {{ t('devices.revoke_action') }}
-                </button>
+                <button type="button" class="btn-icon btn-icon-danger pull-right" title="{{ t('devices.revoke_action') }}" aria-label="{{ t('devices.revoke_action') }}" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'DELETE', 'url': revoke_base ~ device.id, 'title': t('devices.revoke_title', device=device.name), 'body': t('devices.revoke_body'), 'label': t('devices.revoke_action')}|tojson }})'><i class="fa fa-sign-out"></i></button>
                 {% endif %}
             </span>
             <span class="product-description">
