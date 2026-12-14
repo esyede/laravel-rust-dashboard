@@ -5,7 +5,7 @@
 {% from "components.billing" import state_label %}
 {% block title %}{{ t('billing.admin.subscriptions_title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.subscriptions_title')]]) }}{% endblock %}
-{% block heading %}{{ t('billing.admin.subscriptions_title') }}{% endblock %}
+{% block heading %}{{ t('billing.admin.subscriptions_title') }} <small>{{ t('billing.admin.subscriptions_subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="box">
     {% call filter_bar('/admin/billing/subscriptions', active, per_page) %}
@@ -29,7 +29,7 @@
                 <tbody>
                     {% for row in rows %}
                     <tr data-subscription="{{ row.team_id }}">
-                        <td><a href="/admin/teams/{{ row.team_id }}">{{ row.team }}</a></td>
+                        <td><span class="user-cell"><span class="avatar avatar-team" aria-hidden="true">{{ row.team|initials }}</span><a href="/admin/teams/{{ row.team_id }}">{{ row.team }}</a></span></td>
                         <td>{{ row.plan }} <small class="text-muted">· {{ t('billing.periods.' ~ row.period) }}</small></td>
                         <td>{{ state_label(row.state) }}{% if row.cancel %} <small class="text-muted"> {{ t('billing.admin.not_renewing') }}</small>{% endif %}</td>
                         <td class="hidden-xs text-mono">{% if row.ends_at %}{{ when(row.ends_at, tz, '%d-%m-%Y') }}{% else %}—{% endif %}</td>

@@ -44,6 +44,7 @@
                             {% for row in rows %}
                             <tr data-plan="{{ row.code }}">
                                 <td>
+                                    <span class="activity-avatar{{ '' if row.active else ' activity-avatar-muted' }}" aria-hidden="true"><i class="fa fa-{{ 'cube' if row.default else 'diamond' }}"></i></span>
                                     <a href="/admin/billing/plans/{{ row.id }}/edit" hx-get="/admin/billing/plans/{{ row.id }}/edit" hx-target="#plan-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#plan-modal')"><strong>{{ row.name }}</strong></a>
                                     <small class="text-muted text-mono"> {{ row.code }}</small>
                                     {% if row.default %}<span class="label label-info">{{ t('billing.admin.default') }}</span>{% endif %}

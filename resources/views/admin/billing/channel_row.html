@@ -1,5 +1,6 @@
 <tr id="channel-{{ row.id }}" data-channel-row="{{ row.code }}"{% if not row.active %} class="text-muted"{% endif %}>
-    <td class="text-mono">{% if row.icon %}<img src="{{ row.icon }}" alt="" class="channel-icon" loading="lazy">{% endif %}{{ row.code }}</td>
+    {% set group = (row.group or '')|lower %}
+    <td class="text-mono"><span class="activity-actor">{% if row.icon %}<img src="{{ row.icon }}" alt="" class="channel-icon" loading="lazy">{% else %}<span class="activity-avatar{{ '' if row.active else ' activity-avatar-muted' }}" aria-hidden="true"><i class="fa fa-{{ 'th-large' if 'qr' in group else ('mobile' if 'wallet' in group else ('shopping-cart' if 'store' in group or 'retail' in group else 'credit-card')) }}"></i></span>{% endif %}{{ row.code }}</span></td>
     <td>{{ row.name }}{% if row.limits %}<br><small class="text-muted">{{ row.limits }}</small>{% endif %}</td>
     <td class="hidden-xs">{{ row.group }}</td>
     <td class="text-right text-mono">{{ row.fee }}</td>

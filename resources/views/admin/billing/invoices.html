@@ -4,7 +4,7 @@
 {% from "components.billing" import invoice_table %}
 {% block title %}{{ t('billing.admin.invoices_title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.invoices_title')]]) }}{% endblock %}
-{% block heading %}{{ t('billing.admin.invoices_title') }}{% endblock %}
+{% block heading %}{{ t('billing.admin.invoices_title') }} <small>{{ t('billing.admin.invoices_subtitle') }}</small>{% endblock %}
 {% block content %}
 <div class="box">
     {% call filter_bar('/admin/billing/invoices', active, per_page) %}

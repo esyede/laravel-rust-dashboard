@@ -710,3 +710,4 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .avatar-team { border-radius: 8px; --c: var(--purple); --c-soft: var(--purple-soft); }
 .activity-avatar-warning { background: var(--warning-soft); color: var(--warning); }
 .activity-avatar-muted { background: var(--gray-soft); color: var(--muted); }
+.activity-actor .channel-icon { margin-right: 0; }
