@@ -281,11 +281,7 @@ impl Demo {
                     Some(key) => Some(d.user_id(key)?),
                     None => None,
                 };
-                let number = format!(
-                    "INV{}{}",
-                    issued.strftime("%Y%m%d"),
-                    hex::encode(random).to_uppercase()
-                );
+                let number = format!("INV{}{}", issued.strftime("%Y%m%d"), hex::encode(random).to_uppercase());
                 let invoice = create!(Invoice {
                     number: number,
                     team_id: team.id,

@@ -75,7 +75,10 @@ pub async fn index(
 /// How much of an invoice's history the page lists, newest first.
 const EVENTS_SHOWN: u64 = 200;
 
-pub async fn show(Authenticated(_admin): Authenticated<Admin>, Params(key): Params<String>) -> laravel::Result<Response> {
+pub async fn show(
+    Authenticated(_admin): Authenticated<Admin>,
+    Params(key): Params<String>,
+) -> laravel::Result<Response> {
     let invoice = find(&key).await?;
     let team = Team::find(invoice.team_id).await?;
     let events: Vec<Value> = PaymentEvent::query()
