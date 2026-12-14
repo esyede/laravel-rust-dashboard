@@ -72,7 +72,7 @@
             <div class="{{ card_cols }}">
                 <div class="box plan-card{% if plan.current %} box-primary{% endif %}" data-plan="{{ plan.id }}">
                     <div class="box-body">
-                        <h4 class="plan-name">{{ plan.name }}</h4>
+                        <h4 class="plan-name"><span class="activity-avatar{{ '' if plan.current else ' activity-avatar-muted' }}" aria-hidden="true"><i class="fa fa-diamond"></i></span>{{ plan.name }}</h4>
                         {% if plan.price_label %}<p class="plan-price"><strong>{{ plan.price_label }}</strong> <span class="text-muted">/ {{ t('billing.per.' ~ plan.period) }}</span></p>
                         {% else %}<p class="plan-price text-muted">{{ t('billing.not_sold_period') }}</p>{% endif %}
                         {% if plan.description %}<p class="text-muted">{{ plan.description }}</p>{% endif %}

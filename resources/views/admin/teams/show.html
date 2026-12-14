@@ -102,7 +102,7 @@
                     <tbody>
                         {% for m in members %}
                         <tr>
-                            <td><a href="/admin/users/{{ m.user.id }}"><strong>{{ m.user.name or m.user.email }}</strong></a><br><small class="text-muted">{{ m.user.email }}</small></td>
+                            <td><span class="user-cell"><span class="avatar bg-primary" aria-hidden="true">{{ (m.user.name or m.user.email)|initials }}</span><span><a href="/admin/users/{{ m.user.id }}"><strong>{{ m.user.name or m.user.email }}</strong></a><br><small class="text-muted">{{ m.user.email }}</small></span></span></td>
                             <td class="text-right"><span class="label {{ 'label-primary' if m.role == 'owner' else 'label-default' }}">{{ t('team.roles.' ~ m.role) }}</span></td>
                         </tr>
                         {% endfor %}
