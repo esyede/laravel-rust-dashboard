@@ -11,7 +11,7 @@
         {% if not items %}
         {{ empty_state('megaphone', t('news.empty')) }}
         {% else %}
-        <ul class="plain-list news-list">{% for item in items %}{{ news_item(item) }}{% endfor %}</ul>
+        <ul class="plain-list news-list">{% for item in items %}{{ news_item(item, dated=true) }}{% endfor %}</ul>
         {% endif %}
     </div>
     <div class="box-footer">{{ list_pager(pager) }}</div>

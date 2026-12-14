@@ -1,11 +1,27 @@
 {% extends "layouts.app" %}
 {% from "components.breadcrumb" import breadcrumb %}
 {% from "components.inputs" import zone_select, locale_field %}
+{% from "components.kyc" import status_label %}
 {% block title %}{{ t('settings.profile.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.account.label'), ''], [t('settings.profile.title')]]) }}{% endblock %}
 {% block actions %}<div class="content-header-actions">{% if features.two_factor %}<a href="/settings/two-factor" class="btn btn-default btn-sm"><i class="fa fa-shield"></i> {{ t('settings.profile.two_factor_manage') }}</a>{% endif %}</div>{% endblock %}
 {% block heading %}{{ t('settings.profile.title') }} <small>{{ t('settings.profile.subtitle') }}</small>{% endblock %}
 {% block content %}
+<div class="box profile-summary">
+    <div class="box-body">
+        <span class="avatar profile-avatar bg-primary">{{ user_initials }}</span>
+        <div class="profile-who">
+            <h3>{{ name }}</h3>
+            <p>{{ email }}</p>
+        </div>
+        <dl class="profile-facts">
+            <div><dt>{{ t('settings.profile.joined') }}</dt><dd>{{ joined|date('%d-%m-%Y', tz=tz) }}</dd></div>
+            <div><dt>{{ t('settings.profile.teams') }}</dt><dd>{{ teams }}</dd></div>
+            {% if features.two_factor %}<div><dt>2FA</dt><dd><span class="label {{ 'label-success' if two_factor else 'label-default' }}">{{ t('settings.two_factor.status_on') if two_factor else t('settings.two_factor.status_off') }}</span></dd></div>{% endif %}
+            {% if features.kyc %}<div><dt>KYC</dt><dd><a href="/settings/kyc">{{ status_label(kyc_status) }}</a></dd></div>{% endif %}
+        </dl>
+    </div>
+</div>
 <div class="row row-stretch">
     <div class="{{ 'col-md-7' if features.email_change else 'col-xs-12' }}">
         <form method="post" action="/settings/profile" novalidate>

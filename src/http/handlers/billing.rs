@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::models::{Invoice, Plan, Team, User};
+use crate::models::{Invoice, Plan, Subscription, Team, User};
 use crate::services::billing::{self, ACTIVE, FREE, GRACE};
 use crate::services::{activity, plans, team};
 use crate::support::paging;
@@ -107,7 +107,16 @@ async fn status_view(team: &Team, status: &billing::Status) -> laravel::Result<V
         "cancel_at_period_end": sub.is_some_and(|sub| sub.cancel_at_period_end),
         "next_plan": status.next_plan.as_ref().map(|plan| plan.name.clone()),
         "open": open.map(|invoice| invoice_row(team.id, &invoice)),
+        "progress": sub.and_then(period_progress),
     }))
+}
+
+/// How much of the paid (or trial) period is used, and the days left in it.
+fn period_progress(sub: &Subscription) -> Option<Value> {
+    let (starts, ends) = (sub.starts_at?.as_second(), sub.ends_at?.as_second());
+    let total = (ends - starts).max(1);
+    let left = (ends - laravel::now().timestamp().as_second()).clamp(0, total);
+    Some(json!({ "days_left": (left + 86_399) / 86_400, "used": (total - left) * 100 / total }))
 }
 
 fn monthly(plan: &Plan, period: &str) -> u64 {

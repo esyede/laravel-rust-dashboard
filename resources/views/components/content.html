@@ -56,8 +56,13 @@
 </div>
 {% endmacro %}
 
-{% macro news_item(item) %}
-<li class="news-item" data-news="{{ item.id }}">
+{# dated: the news page puts a calendar tile before each article. #}
+{% macro news_item(item, dated=false) %}
+<li class="news-item{% if dated %} news-item-dated{% endif %}" data-news="{{ item.id }}">
+    {% if dated %}
+    <span class="news-date" aria-hidden="true"><b>{{ item.published_at|date('%d', tz=tz) }}</b><small>{{ t('ui.months_short.' ~ (item.published_at|date('%m', tz=tz)|int)) }}</small></span>
+    <div class="news-item-body">
+    {% endif %}
     <a href="/news/{{ item.id }}" class="news-title" data-full="{{ item.title }}">
         <i class="fa fa-megaphone"></i> {{ item.title }}
         {% if not item.read %}<span class="label label-primary">{{ t('news.new') }}</span>{% endif %}
@@ -70,6 +75,7 @@
         <span><i class="fa fa-clock-o"></i> {{ item.published_at|date('%d-%m-%Y %H:%M', tz=tz) }}</span>
         <span><i class="fa fa-eye" aria-label="{{ t('news.views') }}"></i> {{ item.views }}</span>
     </small>
+    {% if dated %}</div>{% endif %}
 </li>
 {% endmacro %}
 

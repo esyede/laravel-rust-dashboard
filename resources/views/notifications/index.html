@@ -1,6 +1,7 @@
 {% extends "layouts.app" %}
 {% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_select, date_range, pager as list_pager, empty_state %}
+{% set icons = {'security': 'shield', 'kyc': 'user', 'news': 'megaphone', 'billing': 'credit-card', 'invite': 'envelope', 'permissions': 'key', 'team': 'briefcase', 'member': 'users'} %}
 {% set tones = {'security': 'label-danger', 'kyc': 'label-success', 'news': 'label-info', 'billing': 'label-warning', 'invite': 'label-info', 'permissions': 'label-warning', 'team': 'label-primary', 'member': 'label-primary'} %}
 {% block title %}{{ t('notifications.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.account.label'), ''], [t('notifications.title')]]) }}{% endblock %}
@@ -28,7 +29,7 @@
                 <tbody>
                     {% for n in items %}
                     <tr{% if not n.read_at %} class="unread"{% endif %} data-notification="{{ n.id }}" data-read="{{ 'true' if n.read_at else 'false' }}">
-                        <td class="mailbox-star" style="width:1%"><i class="fa {% if n.read_at %}fa-circle-o text-muted{% else %}fa-circle text-primary{% endif %}" aria-hidden="true"></i></td>
+                        <td class="mailbox-star" style="width:1%"><span class="inbox-icon inbox-icon-{{ n.category or 'none' }}" aria-hidden="true"><i class="fa fa-{{ icons[n.category] or 'bell' }}"></i>{% if not n.read_at %}<span class="inbox-unread"></span>{% endif %}</span></td>
                         <td class="mailbox-subject">
                             <form method="post" action="/notifications/{{ n.id }}/read" class="no-margin">
                                 {{ csrf_field() }}

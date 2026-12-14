@@ -2,6 +2,7 @@
   "title": "Tagihan",
   "subtitle": "Paket, tagihan, dan pembayaran tim Anda",
   "current_plan": "Paket saat ini",
+  "days_left": "Sisa :count hari di periode ini",
   "free": "Gratis",
   "free_desc": "Belum ada paket berbayar. Pilih paket di bawah untuk membuka fitur lebih.",
   "trial_until": "Trial gratis sampai :date.",

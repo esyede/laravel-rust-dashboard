@@ -10,7 +10,9 @@
 {% set base = '/teams/' ~ team.id ~ '/billing' %}
 <div class="box box-primary" data-billing-state="{{ s.state }}">
     <div class="box-body billing-current">
-        <div>
+        <div class="billing-current-main">
+            <span class="billing-plan-icon billing-plan-icon-{{ s.state }}"><i class="fa fa-{{ {'active': 'diamond', 'trialing': 'gift', 'grace': 'exclamation-triangle'}[s.state] or 'cube' }}"></i></span>
+            <div class="billing-current-text">
             <span class="text-muted">{{ t('billing.current_plan') }}</span>
             <h3 class="billing-plan-name">{{ s.plan_name or t('billing.free') }} {% if s.state != 'free' %}{{ state_label(s.state) }}{% endif %}</h3>
             <p class="text-muted no-margin">
@@ -21,6 +23,13 @@
                 {% else %}{{ t('billing.free_desc') }}{% endif %}
             </p>
             {% if s.next_plan %}<p class="text-muted no-margin"><i class="fa fa-info-circle"></i> {{ t('billing.next_plan', plan=s.next_plan, date=ends) }}</p>{% endif %}
+            {% if s.progress and s.state in ['active', 'trialing'] %}
+            <div class="billing-period" data-days-left="{{ s.progress.days_left }}">
+                <div class="progress progress-xs"><div class="progress-bar{% if s.progress.days_left <= 3 %} progress-bar-warning{% endif %}" style="width: {{ s.progress.used }}%"></div></div>
+                <span>{{ t('billing.days_left', count=s.progress.days_left) }}</span>
+            </div>
+            {% endif %}
+            </div>
         </div>
         <div class="billing-current-actions">
             {% if s.open %}<a href="{{ s.open.url }}" class="btn btn-primary"><i class="fa fa-credit-card"></i> {{ t('billing.pay_open', amount=s.open.amount) }}</a>{% endif %}

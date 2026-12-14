@@ -370,6 +370,20 @@
     "month": "Month",
     "year": "Year"
   },
+  "months_short": {
+    "1": "Jan",
+    "2": "Feb",
+    "3": "Mar",
+    "4": "Apr",
+    "5": "May",
+    "6": "Jun",
+    "7": "Jul",
+    "8": "Aug",
+    "9": "Sep",
+    "10": "Oct",
+    "11": "Nov",
+    "12": "Dec"
+  },
   "settings_fields": {
     "from_env": "Using :env from the environment until a value is saved here.",
     "env_badge": "From env",

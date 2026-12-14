@@ -50,6 +50,8 @@
   "profile": {
     "title": "Pengaturan akun",
     "subtitle": "Kelola profil, email masuk, keamanan, dan data Anda.",
+    "joined": "Bergabung sejak",
+    "teams": "Tim",
     "name": "Nama",
     "locale": "Bahasa",
     "timezone": "Zona waktu",

@@ -2,6 +2,7 @@
   "title": "Billing",
   "subtitle": "Your team's plan, invoices and payments",
   "current_plan": "Current plan",
+  "days_left": ":count day(s) left in this period",
   "free": "Free",
   "free_desc": "No paid plan. Choose one below to unlock more.",
   "trial_until": "Free trial until :date.",

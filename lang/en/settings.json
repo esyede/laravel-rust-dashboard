@@ -50,6 +50,8 @@
   "profile": {
     "title": "Account settings",
     "subtitle": "Manage your profile, sign-in email, security and data.",
+    "joined": "Member since",
+    "teams": "Teams",
     "name": "Name",
     "locale": "Language",
     "timezone": "Timezone",

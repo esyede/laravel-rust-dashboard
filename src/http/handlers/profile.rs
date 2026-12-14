@@ -8,7 +8,7 @@ use laravel::validation::invalid;
 
 use crate::models::User;
 use crate::services::settings::Settings;
-use crate::services::{accounts, activity, admin_auth, mail};
+use crate::services::{accounts, activity, admin_auth, kyc, mail, team};
 use crate::support::timezones::{self, TIMEZONES};
 
 #[laravel::input]
@@ -43,6 +43,9 @@ pub async fn edit(Authenticated(user): Authenticated<User>) -> laravel::Result<R
             timezones => TIMEZONES,
             app_zone,
             two_factor => user.totp_confirmed_at.is_some(),
+            joined => user.created_at,
+            teams => team::teams_of(&user).await?.len(),
+            kyc_status => kyc::latest(&user).await?.map_or_else(|| "none".to_string(), |row| row.status),
         },
     )
     .into_response())
