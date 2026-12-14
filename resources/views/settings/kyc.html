@@ -1,32 +1,52 @@
 {% extends "layouts.app" %}
 {% from "components.breadcrumb" import breadcrumb %}
-{% from "components.kyc" import status_label, example %}
+{% from "components.kyc" import status_label, example, card_art %}
 {% block title %}{{ t('kyc.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.account.label'), ''], [t('kyc.title')]]) }}{% endblock %}
 {% block heading %}{{ t('kyc.title') }} <small>{{ t('kyc.subtitle') }}</small>{% endblock %}
 {% macro status_box() %}
+{% set st = kyc.status %}
+{% set when = '%Y-%m-%d %H:%M' %}
 <div class="box">
     <div class="box-header with-border">
         <h3 class="box-title">{{ t('kyc.status_title') }}</h3>
-        <div class="box-tools">{{ status_label(kyc.status) }}</div>
+        <div class="box-tools">{{ status_label(st) }}</div>
     </div>
-    <div class="box-body">
-        <p class="text-muted">{{ t('kyc.status_help.' ~ kyc.status) }}</p>
-        {% if kyc.status == 'rejected' and kyc.reason %}
-        <div class="alert alert-danger" data-kyc-reason>
+    <div class="box-body kyc-status kyc-status-{{ st }}">
+        <div class="kyc-hero">
+            <div class="kyc-hero-art">
+                {{ card_art() }}
+                <span class="kyc-hero-badge"><i class="fa fa-{{ {'approved': 'check', 'pending': 'clock-o', 'rejected': 'times'}[st] or 'upload' }}"></i></span>
+            </div>
+            <div class="kyc-hero-text">
+                <h4 class="kyc-hero-title">{{ t('kyc.hero.' ~ st) }}</h4>
+                <p class="text-muted no-margin">{{ t('kyc.status_help.' ~ st) }}</p>
+            </div>
+        </div>
+        {% if st == 'rejected' and kyc.reason %}
+        <div class="alert alert-danger no-margin" data-kyc-reason>
             <h4><i class="fa fa-ban"></i> {{ t('kyc.rejection_reason') }}</h4>
             <p>{{ kyc.reason }}</p>
         </div>
         {% endif %}
-        {% if kyc.status != 'none' %}
-        <dl class="dl-horizontal no-margin">
-            <dt>{{ t('kyc.submitted_at') }}</dt>
-            <dd class="text-mono">{{ kyc.submitted_at|date('%Y-%m-%d %H:%M', tz=tz) }}</dd>
-            {% if kyc.reviewed_at %}
-            <dt>{{ t('kyc.reviewed_at') }}</dt>
-            <dd class="text-mono">{{ kyc.reviewed_at|date('%Y-%m-%d %H:%M', tz=tz) }}</dd>
-            {% endif %}
-        </dl>
+        {% if st != 'none' %}
+        <ol class="kyc-steps">
+            <li class="kyc-step is-done">
+                <span class="kyc-step-dot"><i class="fa fa-check"></i></span>
+                <span class="kyc-step-label">{{ t('kyc.submitted_at') }}</span>
+                <span class="kyc-step-when">{{ kyc.submitted_at|date(when, tz=tz) }}</span>
+            </li>
+            <li class="kyc-step {{ 'is-current' if st == 'pending' else 'is-done' }}">
+                <span class="kyc-step-dot"><i class="fa fa-{{ 'clock-o' if st == 'pending' else 'check' }}"></i></span>
+                <span class="kyc-step-label">{{ t('kyc.steps.review') }}</span>
+                <span class="kyc-step-when">{% if kyc.reviewed_at %}{{ kyc.reviewed_at|date(when, tz=tz) }}{% else %}{{ t('kyc.steps.in_progress') }}{% endif %}</span>
+            </li>
+            <li class="kyc-step {{ {'approved': 'is-done', 'rejected': 'is-failed'}[st] or '' }}">
+                <span class="kyc-step-dot"><i class="fa fa-{{ 'times' if st == 'rejected' else 'shield' }}"></i></span>
+                <span class="kyc-step-label">{{ t('kyc.status.' ~ ('rejected' if st == 'rejected' else 'approved')) }}</span>
+                <span class="kyc-step-when">{{ t('kyc.steps.' ~ ({'approved': 'done', 'rejected': 'try_again'}[st] or 'waiting')) }}</span>
+            </li>
+        </ol>
         {% endif %}
     </div>
 </div>

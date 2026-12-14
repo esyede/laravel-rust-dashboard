@@ -11,8 +11,21 @@
   "status_help": {
     "none": "Anda belum mengunggah kartu identitas. Gunakan formulir untuk verifikasi.",
     "pending": "Terima kasih — dokumen Anda sedang ditinjau. Anda akan mendapat notifikasi setelah selesai.",
-    "approved": "Identitas Anda sudah terverifikasi.",
+    "approved": "Tim kami sudah memeriksa identitas Anda — tidak ada lagi yang perlu dilakukan.",
     "rejected": "Pengajuan terakhir Anda ditolak. Perbaiki sesuai alasan di bawah lalu kirim ulang."
+  },
+  "hero": {
+    "none": "Belum terverifikasi",
+    "pending": "Dokumen Anda sedang kami periksa",
+    "approved": "Identitas Anda terverifikasi",
+    "rejected": "Verifikasi perlu diulang"
+  },
+  "steps": {
+    "review": "Peninjauan",
+    "in_progress": "Sedang diproses",
+    "waiting": "Menunggu peninjauan",
+    "done": "Selesai",
+    "try_again": "Kirim ulang"
   },
   "rejection_reason": "Alasan",
   "submitted_at": "Dikirim",

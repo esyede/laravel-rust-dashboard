@@ -11,8 +11,21 @@
   "status_help": {
     "none": "You have not uploaded your ID yet. Use the form to get verified.",
     "pending": "Thanks — your documents are being reviewed. You will get a notification when it is done.",
-    "approved": "Your identity is verified.",
+    "approved": "Our team checked your ID — there is nothing more to do.",
     "rejected": "Your last submission was rejected. Fix what is described below and submit again."
+  },
+  "hero": {
+    "none": "Not verified yet",
+    "pending": "We're checking your documents",
+    "approved": "Your identity is verified",
+    "rejected": "Verification needs another try"
+  },
+  "steps": {
+    "review": "Review",
+    "in_progress": "In progress",
+    "waiting": "Waiting for review",
+    "done": "All set",
+    "try_again": "Submit again"
   },
   "rejection_reason": "Reason",
   "submitted_at": "Submitted",
