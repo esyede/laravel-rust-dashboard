@@ -570,6 +570,7 @@
     "endpoint": "Endpoint",
     "endpoint_hint": "Streamable HTTP; send the token as Authorization: Bearer.",
     "created": "Token created.",
-    "revoked": "Token revoked."
+    "revoked": "Token revoked.",
+    "name_required": "Give the token a name."
   }
 }

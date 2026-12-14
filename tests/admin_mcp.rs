@@ -1,4 +1,4 @@
-use app::models::{Admin, AdminMcpToken, Invoice, PaymentEvent, Team, User};
+use app::models::{ActivityLog, Admin, AdminMcpToken, Invoice, PaymentEvent, Team, User};
 use app::services::{mcp_tokens, settings};
 use laravel::db::{self, col, values};
 use laravel::model::create;
@@ -44,6 +44,11 @@ async fn the_endpoint_is_closed_until_the_feature_is_on(app: Application) -> lar
 async fn admins_mint_and_revoke_their_tokens(app: Application) -> laravel::Result<()> {
     switch(true).await?;
     let admin = root().await?;
+    app.post("/admin/mcp")
+        .acting_as(&admin)
+        .form([("name", "   ")])
+        .await
+        .assert_invalid(&["name"]);
     app.post("/admin/mcp")
         .acting_as(&admin)
         .form([("name", "Claude on my laptop")])
@@ -211,6 +216,25 @@ async fn an_ai_client_reads_the_panel_and_changes_nothing(app: Application) -> l
         .assert_json_path("result.structuredContent.team.owner", "taylor@example.com")
         .assert_json_path("result.structuredContent.invoices.0.number", "INV-202612-0001");
 
+    create!(ActivityLog {
+        actor_type: "user",
+        actor_id: user.id,
+        team_id: team.id,
+        action: "device.revoked_by_email",
+        category: "device",
+        properties: Some(json!({ "ip": "198.51.100.9" }))
+    })
+    .await?;
+    let audit = app
+        .post("/api/mcp")
+        .header("Authorization", &bearer)
+        .json(call(51, "activity_log", json!({ "team_id": team.id })))
+        .await
+        .json();
+    assert_eq!(
+        audit["result"]["structuredContent"]["entries"][0]["properties"]["ip"],
+        "198.51.100.x"
+    );
     app.post("/api/mcp")
         .header("Authorization", &bearer)
         .json(call(6, "find_users", json!({ "query": "t" })))
@@ -233,17 +257,20 @@ async fn an_ai_client_reads_the_panel_and_changes_nothing(app: Application) -> l
     .await;
 
     // Expired, or the admin suspended: the token no longer works.
-    app.travel(91.days());
+    db::table("admins")
+        .filter(col("id").eq(admin.id))
+        .update(values! { suspended_at: laravel::now() })
+        .await?;
     app.post("/api/mcp")
         .header("Authorization", &bearer)
         .json(rpc(9, "ping", json!({})))
         .await
         .assert_status(401);
-    app.travel_back();
     db::table("admins")
         .filter(col("id").eq(admin.id))
-        .update(values! { suspended_at: laravel::now() })
+        .update(values! { suspended_at: None::<laravel::time::Timestamp> })
         .await?;
+    app.travel(91.days());
     app.post("/api/mcp")
         .header("Authorization", &bearer)
         .json(rpc(10, "ping", json!({})))

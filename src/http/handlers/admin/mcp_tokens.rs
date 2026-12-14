@@ -47,6 +47,11 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     let session = request.session()?;
+    if form.name.trim().is_empty() {
+        let mut errors = laravel::validation::InvalidInput::new();
+        errors.add("name", "admin.mcp.name_required");
+        return Err(errors.into());
+    }
     let (raw, token) = mcp_tokens::create(&admin, form.name.trim()).await?;
     let entry = activity::Entry::panel("admin.mcp_token_created").with(json!({ "name": token.name }));
     activity::log_admin(&request, admin.id, entry).await;

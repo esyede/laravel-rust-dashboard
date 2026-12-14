@@ -304,6 +304,21 @@ async fn recent_alerts(args: &Value) -> laravel::Result<Result<Value, Refusal>> 
     Ok(Ok(json!({ "hours": hours, "alerts": alerts })))
 }
 
+/// Audit properties with any IP address in them masked.
+fn masked(properties: Option<Value>) -> Option<Value> {
+    let mut properties = properties?;
+    if let Some(map) = properties.as_object_mut() {
+        for (key, value) in map.iter_mut() {
+            if (key == "ip" || key.ends_with("_ip"))
+                && let Some(ip) = value.as_str()
+            {
+                *value = Value::String(mask_ip(ip));
+            }
+        }
+    }
+    Some(properties)
+}
+
 async fn activity_log(args: &Value) -> laravel::Result<Result<Value, Refusal>> {
     let by_user = args["user_id"]
         .as_u64()
@@ -327,7 +342,7 @@ async fn activity_log(args: &Value) -> laravel::Result<Result<Value, Refusal>> {
             json!({
                 "at": entry.created_at, "action": entry.action, "actor": entry.actor_type, "actor_id": entry.actor_id,
                 "team_id": entry.team_id, "subject": entry.subject_type, "subject_id": entry.subject_id,
-                "properties": entry.properties, "ip": mask_ip(&entry.ip),
+                "properties": masked(entry.properties.clone()), "ip": mask_ip(&entry.ip),
             })
         })
         .collect();

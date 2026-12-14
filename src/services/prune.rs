@@ -21,7 +21,7 @@ pub async fn prune() -> laravel::Result<BTreeMap<&'static str, u64>> {
     let mut result = BTreeMap::new();
 
     let token_cutoff = ago(settings.int("prune.token_grace_hours") * 3600);
-    for table in ["auth_tokens", "admin_auth_tokens"] {
+    for table in ["auth_tokens", "admin_auth_tokens", "admin_mcp_tokens"] {
         let deleted = db::table(table)
             .filter(col("expires_at").lt(token_cutoff))
             .delete()

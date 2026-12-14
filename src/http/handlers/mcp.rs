@@ -69,8 +69,14 @@ async fn call(request: &Request, id: &Value, params: &Value) -> laravel::Result<
         .extension::<McpCaller>()
         .cloned()
         .expect("authenticate_mcp runs before the MCP handler");
+    // The arguments as given, cut short: a client may send anything.
+    let mut arguments = args.to_string();
+    if arguments.len() > 500 {
+        let cut = (0..=500).rev().find(|i| arguments.is_char_boundary(*i)).unwrap_or(0);
+        arguments.truncate(cut);
+    }
     let entry = activity::Entry::panel("admin.mcp_tool_called")
-        .with(json!({ "tool": name, "arguments": args, "token": caller.token.name }));
+        .with(json!({ "tool": name, "arguments": arguments, "token": caller.token.name }));
     activity::log_admin(request, caller.admin.id, entry).await;
     Ok(answer(
         id,

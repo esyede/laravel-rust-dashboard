@@ -139,3 +139,26 @@ pub async fn throttle_billing(auth: Auth<User>, request: Request, next: Next) ->
     spend(&request, &buckets).await?;
     Ok(next.run(request).await)
 }
+
+/// Payment callbacks, per IP: anyone can post one, and each is recorded.
+/// A gateway retries a refused callback, so a burst is not lost.
+#[middleware]
+pub async fn throttle_webhooks(request: Request, next: Next) -> laravel::Result<Response> {
+    spend(
+        &request,
+        &[(format!("webhook:ip:{}", request.ip()), Limit::per_minute(240))],
+    )
+    .await?;
+    Ok(next.run(request).await)
+}
+
+/// The MCP endpoint, per IP, before a token is looked at.
+#[middleware]
+pub async fn throttle_mcp(request: Request, next: Next) -> laravel::Result<Response> {
+    spend(
+        &request,
+        &[(format!("mcp:ip:{}", request.ip()), Limit::per_minute(300))],
+    )
+    .await?;
+    Ok(next.run(request).await)
+}
