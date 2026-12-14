@@ -61,6 +61,22 @@ pub async fn open(template: &str, recipient: &str, subject: &str, status: &str) 
     }
 }
 
+/// Marks a mail failed that never reached a mailer (the queue refused it).
+/// Only a row still queued: a job run in place has recorded its own end.
+pub async fn fail(log: Option<&Logged>, error: &str) {
+    let Some(Logged { id }) = log else {
+        return;
+    };
+    let written = update!(MailLog::query().filter(MailLog::id.eq(*id) & MailLog::status.eq(status::QUEUED)) {
+        status: status::FAILED,
+        error: clip(error, ERROR_MAX)
+    })
+    .await;
+    if let Err(error) = written {
+        tracing::error!(%error, "mail log");
+    }
+}
+
 /// Records how a delivery attempt of a logged mail ended.
 pub async fn record(email: &Email, outcome: Outcome<'_>) {
     let Ok(Some(Logged { id })) = email.option::<Logged>() else {

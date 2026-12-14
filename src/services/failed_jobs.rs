@@ -90,12 +90,26 @@ pub async fn retry(job: &FailedJob) -> laravel::Result<Result<(), Error>> {
 /// Retries the oldest failed jobs that can be, a batch at a time. Answers
 /// how many went back and how many must be retried from the console.
 pub async fn retry_all() -> laravel::Result<(u64, u64)> {
+    // Only connections the panel can retry: a batch of others would stall
+    // every click on jobs it can only skip.
+    let connections: Vec<String> = laravel::config()
+        .queue
+        .connections
+        .keys()
+        .filter(|name| jobs_table(name).is_some())
+        .cloned()
+        .collect();
+    let skipped_total = FailedJob::query()
+        .filter(FailedJob::connection.is_not_in(connections.clone()))
+        .count()
+        .await?;
     let jobs = FailedJob::query()
+        .filter(FailedJob::connection.is_in(connections))
         .order_by(FailedJob::id)
         .limit(RETRY_ALL_BATCH)
         .get()
         .await?;
-    let (mut retried, mut skipped) = (0, 0);
+    let (mut retried, mut skipped) = (0, skipped_total);
     for job in jobs {
         match retry(&job).await? {
             Ok(()) => retried += 1,

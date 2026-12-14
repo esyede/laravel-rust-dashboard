@@ -106,6 +106,8 @@ async fn a_queue_nobody_works_is_reported(app: Application) -> laravel::Result<(
     assert!(admin_alerts::check().await?.is_empty(), "not late yet");
     app.travel(10.minutes());
     assert_eq!(admin_alerts::check().await?, [admin_alerts::kind::QUEUE_STUCK]);
+    // The test job may be lost: a new one goes out with the alert.
+    assert_eq!(db::table("jobs").count().await?, 2, "sent again");
     mail.assert_sent_where::<Message>(|sent| sent.html().is_some_and(|html| html.contains("20 minutes")));
     app.get("/admin/dashboard")
         .acting_as(&root)

@@ -42,13 +42,39 @@ pub async fn check() -> laravel::Result<Vec<&'static str>> {
             continue;
         }
         let since = last.unwrap_or(now - cooldown);
-        let count = measure(kind, since, now, &settings).await?;
-        if count > 0 {
-            raise(kind, count).await?;
-            raised.push(kind);
+        // One kind failing to measure (a queue driver down) must not
+        // silence the others.
+        match measure(kind, since, now, &settings).await {
+            Ok(0) => {}
+            Ok(count) => {
+                raise(kind, count, now).await;
+                if kind == kind::QUEUE_STUCK {
+                    resend_heartbeat().await;
+                }
+                raised.push(kind);
+            }
+            Err(error) => tracing::error!(%error, kind, "admin alert check"),
         }
     }
     Ok(raised)
+}
+
+/// Sends the stuck queue's test job again: the first may be lost (a queue
+/// flushed, the job deleted), which would otherwise read as stuck forever.
+/// The wait still counts from the first.
+async fn resend_heartbeat() {
+    let Some((connection, queue)) = failed_jobs::default_queue() else {
+        return;
+    };
+    let beat = QueueHeartbeat::query()
+        .filter(QueueHeartbeat::connection.eq(&connection) & QueueHeartbeat::queue.eq(&queue))
+        .first()
+        .await;
+    if let Ok(Some(beat)) = beat
+        && let Err(error) = (Heartbeat { id: beat.id }).dispatch().await
+    {
+        tracing::error!(%error, "queue heartbeat resend");
+    }
 }
 
 async fn measure(kind: &str, since: Timestamp, now: Timestamp, settings: &Settings) -> laravel::Result<u64> {
@@ -122,18 +148,17 @@ impl Heartbeat {
     }
 }
 
-/// Records the alert and mails every active admin at once: through the
-/// queue, an alert about the queue would never leave.
-async fn raise(kind: &str, count: u64) -> laravel::Result<()> {
-    create!(AdminAlert {
-        kind: kind,
-        count: count
-    })
-    .await?;
+/// Mails every active admin at once (through the queue, an alert about the
+/// queue would never leave), then records the alert. It is dated `now`,
+/// the end of what was counted, so the next count starts right after.
+async fn raise(kind: &str, count: u64, now: Timestamp) {
     let link = laravel::url::to(link(kind));
-    let admins = Admin::query().filter(Admin::suspended_at.is_null()).get().await?;
-    for admin in admins {
-        if mail_suppressions::suppressed(&admin.email).await? {
+    let admins = Admin::query().filter(Admin::suspended_at.is_null()).get().await;
+    for admin in admins.unwrap_or_else(|error| {
+        tracing::error!(%error, kind, "admin alert recipients");
+        Vec::new()
+    }) {
+        if mail_suppressions::suppressed(&admin.email).await.unwrap_or(false) {
             continue;
         }
         let data = [("count", count.to_string()), ("link", link.clone())];
@@ -141,7 +166,15 @@ async fn raise(kind: &str, count: u64) -> laravel::Result<()> {
             tracing::error!(%error, kind, "admin alert mail");
         }
     }
-    Ok(())
+    let recorded = create!(AdminAlert {
+        kind: kind,
+        count: count,
+        created_at: now
+    })
+    .await;
+    if let Err(error) = recorded {
+        tracing::error!(%error, kind, "admin alert record");
+    }
 }
 
 /// Where an admin goes to see the trouble.

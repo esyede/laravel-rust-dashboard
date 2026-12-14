@@ -118,9 +118,14 @@ pub async fn send(key: &str, locale: &str, to: &str, data: &[(&str, String)]) ->
         return Ok(());
     }
     let log = mail_log::open(key, to, &subject, mail_log::status::QUEUED).await;
-    mail::to(to)
+    let id = log.as_ref().map(|log| mail_log::Logged { id: log.id });
+    let queued = mail::to(to)
         .queue(logged(Message::new().subject(subject).html(html), log))
-        .await?;
+        .await;
+    if let Err(error) = &queued {
+        mail_log::fail(id.as_ref(), &error.to_string()).await;
+    }
+    queued?;
     Ok(())
 }
 
