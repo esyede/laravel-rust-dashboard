@@ -1,0 +1,8 @@
+{# The head of a guest card: a tinted icon, the title and what to do. #}
+{% macro head(icon, title, subtitle='', tone='primary') %}
+<div class="auth-head">
+    <span class="auth-icon auth-icon-{{ tone }}"><i class="fa fa-{{ icon }}"></i></span>
+    <h1 class="auth-title">{{ title }}</h1>
+    {% if subtitle %}<p class="auth-subtitle">{{ subtitle }}</p>{% endif %}
+</div>
+{% endmacro %}

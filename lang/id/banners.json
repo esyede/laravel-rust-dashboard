@@ -3,6 +3,7 @@
   "previous": "Slide sebelumnya",
   "next": "Slide berikutnya",
   "go_to": "Ke slide :n",
+  "learn_more": "Selengkapnya",
   "errors": {
     "title_required": "Isi judul.",
     "title_too_long": "Maksimal 150 karakter.",

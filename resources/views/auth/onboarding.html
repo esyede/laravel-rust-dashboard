@@ -1,11 +1,9 @@
 {% extends "layouts.guest" %}
+{% from "components.auth" import head %}
 {% from "components.inputs" import locale_field %}
 {% block title %}{{ t('auth.onboarding.title') }} · {{ app_name }}{% endblock %}
 {% block content %}
-<p class="login-box-msg">
-    <strong>{{ t('auth.onboarding.title') }}</strong>
-    <br><small class="text-muted">{{ t('auth.onboarding.subtitle') }}</small>
-</p>
+{{ head('rocket', t('auth.onboarding.title'), t('auth.onboarding.subtitle')) }}
 {% if flash_error %}<div class="alert alert-danger" role="alert" data-alert="danger">{{ flash_error }}</div>{% endif %}
 <form method="post" action="/onboarding" hx-boost="false" novalidate>
     {{ csrf_field() }}

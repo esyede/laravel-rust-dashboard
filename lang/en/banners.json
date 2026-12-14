@@ -3,6 +3,7 @@
   "previous": "Previous slide",
   "next": "Next slide",
   "go_to": "Go to slide :n",
+  "learn_more": "Learn more",
   "errors": {
     "title_required": "Enter a title.",
     "title_too_long": "Use at most 150 characters.",

@@ -616,3 +616,40 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 	height: 1px;
 	overflow: hidden;
 }
+
+/* Guest cards: a tinted icon over the title and what to do. */
+.auth-head { margin-bottom: 20px; text-align: center; }
+.auth-icon { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; margin-bottom: 14px; border-radius: 16px; background: var(--primary-soft); color: var(--primary); font-size: 22px; }
+.auth-icon-success { background: var(--success-soft); color: var(--success); }
+.auth-icon-danger { background: var(--danger-soft); color: var(--danger); }
+.auth-title { margin: 0 0 6px; font-size: 20px; font-weight: 700; letter-spacing: -.01em; color: var(--text); }
+.auth-subtitle { margin: 0 auto; max-width: 320px; font-size: 13px; line-height: 1.55; color: var(--muted); text-align: center; }
+.auth-head + .auth-subtitle { margin-bottom: 20px; }
+.auth-note { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 16px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font-size: 13px; }
+.auth-note .fa { margin-top: 2px; color: var(--success); }
+
+/* Error pages: the code with an icon, centred in the space left. */
+.error-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 52vh; padding: 32px 16px; text-align: center; }
+.login-box .error-state { min-height: 0; padding: 8px 0; }
+.error-art { position: relative; margin-bottom: 18px; }
+.error-code { display: block; font-size: 88px; font-weight: 800; line-height: 1; letter-spacing: -.04em; color: var(--primary-soft); }
+.error-icon { position: absolute; left: 50%; top: 50%; display: flex; align-items: center; justify-content: center; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 24px; box-shadow: 0 0 0 6px var(--surface), var(--shadow); }
+.error-state-danger .error-code { color: var(--danger-soft); }
+.error-state-danger .error-icon { background: var(--danger); }
+.error-state-warning .error-code { color: var(--warning-soft); }
+.error-state-warning .error-icon { background: var(--warning); }
+.error-title { margin: 0 0 8px; font-size: 22px; font-weight: 700; color: var(--text); }
+.error-body { max-width: 420px; margin: 0 0 20px; color: var(--muted); }
+.content-wrapper .error-state .error-icon { box-shadow: 0 0 0 6px var(--bg, var(--surface-2)), var(--shadow); }
+
+/* Banner slides carry their title, readable over any image. */
+.banner-slide { position: relative; }
+.banner-caption { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 64px 28px 34px; background: linear-gradient(to top, rgba(0, 0, 0, .55), rgba(0, 0, 0, 0)); color: #fff; pointer-events: none; }
+.banner-caption-title { max-width: 80%; font-size: 24px; font-weight: 700; line-height: 1.25; text-shadow: 0 1px 8px rgba(0, 0, 0, .3); }
+.banner-caption-cta { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; background: rgba(255, 255, 255, .18); font-size: 12px; font-weight: 600; backdrop-filter: blur(4px); }
+@media (max-width: 767px) { .banner-caption { padding: 40px 16px 26px; } .banner-caption-title { font-size: 17px; } }
+
+/* KYC review list: the two photos as thumbnails. */
+.kyc-thumb { display: inline-block; width: 64px; height: 42px; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); vertical-align: middle; transition: transform .15s var(--ease), box-shadow .15s var(--ease); }
+.kyc-thumb img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.kyc-thumb:hover { transform: scale(1.06); box-shadow: var(--shadow); }

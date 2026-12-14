@@ -24,7 +24,8 @@
     <div class="banner-track" x-bind:style="'transform: translateX(' + (-100 * i) + '%)'">
         {% for banner in banners %}
         <div class="banner-slide" role="group" aria-roledescription="slide" aria-label="{{ loop.index }} / {{ n }}" x-bind:aria-hidden="i !== {{ loop.index0 }}" data-banner="{{ banner.id }}">
-            {% set image %}<img src="{{ banner.image }}" alt="{{ banner.title }}" data-skeleton{% if not loop.first %} loading="lazy"{% endif %}>{% endset %}
+            {% set image %}<img src="{{ banner.image }}" alt="" data-skeleton{% if not loop.first %} loading="lazy"{% endif %}>
+            <span class="banner-caption"><span class="banner-caption-title">{{ banner.title }}</span>{% if banner.link %}<span class="banner-caption-cta">{{ t('banners.learn_more') }} <i class="fa fa-arrow-right"></i></span>{% endif %}</span>{% endset %}
             {% if banner.link %}
             <a href="{{ banner.link }}"{% if banner.external %} target="_blank" rel="noopener" hx-boost="false"{% endif %} x-bind:tabindex="i === {{ loop.index0 }} ? 0 : -1">{{ image }}</a>
             {% else %}{{ image }}{% endif %}

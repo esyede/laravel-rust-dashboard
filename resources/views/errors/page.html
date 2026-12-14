@@ -8,18 +8,22 @@
 {% else %}{% set title_key, body_key = 'app.errors.server_title', 'app.errors.server_body' %}{% endif %}
 {% block title %}{{ t(title_key) }} · {{ app_name }}{% endblock %}
 {% macro error_body(status, title_key, body_key, back) %}
-<div class="text-center" data-error="{{ status }}">
-    <p class="text-mono text-muted" style="font-size:40px;margin:0">{{ status }}</p>
-    <h3>{{ t(title_key) }}</h3>
-    <p class="text-muted">{{ t(body_key) }}</p>
+{% set icon = {403: 'lock', 404: 'search', 503: 'cog'}[status] or 'exclamation-triangle' %}
+<div class="error-state error-state-{{ 'warning' if status == 503 else 'danger' if status >= 500 else 'primary' }}" data-error="{{ status }}">
+    <div class="error-art">
+        <span class="error-code">{{ status }}</span>
+        <span class="error-icon"><i class="fa fa-{{ icon }}"></i></span>
+    </div>
+    <h1 class="error-title">{{ t(title_key) }}</h1>
+    <p class="error-body">{{ t(body_key) }}</p>
     {% if back %}
-    <a href="{{ back }}" class="btn btn-default"><i class="fa fa-arrow-left"></i> {{ t('app.errors.back_home') if back == '/' else t('app.errors.back_dashboard') }}</a>
+    <a href="{{ back }}" class="btn btn-primary"><i class="fa fa-arrow-left"></i> {{ t('app.errors.back_home') if back == '/' else t('app.errors.back_dashboard') }}</a>
     {% endif %}
 </div>
 {% endmacro %}
 {% block content %}
 {% if shell %}
-<div class="box"><div class="box-body">{{ error_body(status, title_key, body_key, '/admin/dashboard' if is_admin else '/dashboard') }}</div></div>
+{{ error_body(status, title_key, body_key, '/admin/dashboard' if is_admin else '/dashboard') }}
 {% else %}
 {{ error_body(status, title_key, body_key, '' if status == 503 else '/') }}
 {% endif %}

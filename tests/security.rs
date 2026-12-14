@@ -153,18 +153,18 @@ async fn error_pages_keep_the_signed_in_shell(app: Application) -> laravel::Resu
         .assert_status(403)
         .assert_see("main-sidebar")
         .assert_see(r#"data-error="403""#)
-        .assert_see(r#"href="/dashboard" class="btn btn-default""#);
+        .assert_see(r#"href="/dashboard" class="btn btn-primary""#);
     app.get("/admin/teams/999")
         .acting_as(&admin)
         .await
         .assert_status(404)
         .assert_see("main-sidebar")
-        .assert_see(r#"href="/admin/dashboard" class="btn btn-default""#);
+        .assert_see(r#"href="/admin/dashboard" class="btn btn-primary""#);
     app.get("/no-such-page")
         .await
         .assert_status(404)
         .assert_dont_see("main-sidebar")
-        .assert_see(r#"href="/" class="btn btn-default""#);
+        .assert_see(r#"href="/" class="btn btn-primary""#);
     Ok(())
 }
 

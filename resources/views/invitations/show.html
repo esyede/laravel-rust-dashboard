@@ -1,10 +1,8 @@
 {% extends "layouts.guest" %}
+{% from "components.auth" import head %}
 {% block title %}{{ t('invitation.show.title', team=team_name) }} · {{ app_name }}{% endblock %}
 {% block content %}
-<p class="login-box-msg">
-    <strong>{{ t('invitation.show.title', team=team_name) }}</strong>
-    <br><small class="text-muted">{{ t('invitation.show.subtitle', email=email) }}</small>
-</p>
+{{ head('users', t('invitation.show.title', team=team_name), t('invitation.show.subtitle', email=email)) }}
 {% if flash_error %}<div class="alert alert-danger" role="alert" data-alert="danger">{{ flash_error }}</div>{% endif %}
 <div class="callout callout-info">
     <h4>{{ t('invitation.show.permissions_title') }}</h4>

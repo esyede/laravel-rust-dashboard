@@ -1,13 +1,14 @@
 {% extends "layouts.guest" %}
+{% from "components.auth" import head %}
 {% block title %}{{ t('auth.two_factor.title') }} · {{ app_name }}{% endblock %}
 {% block content %}
 <div x-data="{ recovery: false }">
-    <p class="login-box-msg">
-        <strong>{{ t('auth.two_factor.title') }}</strong>
-        <br>
-        <small class="text-muted" x-show="!recovery">{{ t('auth.two_factor.subtitle') }}</small>
-        <small class="text-muted" x-show="recovery" x-cloak>{{ t('auth.two_factor.recovery_hint') }}</small>
-    </p>
+    <div class="auth-head">
+        <span class="auth-icon auth-icon-primary"><i class="fa fa-shield"></i></span>
+        <h1 class="auth-title">{{ t('auth.two_factor.title') }}</h1>
+        <p class="auth-subtitle" x-show="!recovery">{{ t('auth.two_factor.subtitle') }}</p>
+        <p class="auth-subtitle" x-show="recovery" x-cloak>{{ t('auth.two_factor.recovery_hint') }}</p>
+    </div>
     {% if flash_error %}<div class="alert alert-danger" role="alert" data-alert="danger">{{ flash_error }}</div>{% endif %}
     {% if passkey %}
     <div class="passkey-login" x-show="!recovery">

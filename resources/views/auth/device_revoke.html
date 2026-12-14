@@ -1,7 +1,8 @@
 {% extends "layouts.guest" %}
+{% from "components.auth" import head %}
 {% block title %}{{ t('devices.email_revoke_title') }} · {{ app_name }}{% endblock %}
 {% block content %}
-<p class="login-box-msg"><strong>{{ t('devices.email_revoke_title') }}</strong></p>
+{{ head('desktop', t('devices.email_revoke_title'), tone='danger') }}
 {% if missing %}
 <div class="alert alert-info" role="alert" data-alert="info">{{ t('devices.email_revoke_missing') }}</div>
 <a href="/login" class="btn btn-default btn-block">{{ t('devices.email_revoke_login') }}</a>

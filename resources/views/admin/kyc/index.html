@@ -38,8 +38,8 @@
                     {% set pick = {'id': row.id, 'name': row.name or row.email, 'email': row.email, 'status': row.status, 'status_label': t('kyc.status.' ~ row.status), 'submitted': row.created_at|date('%Y-%m-%d %H:%M', tz=tz), 'reviewed': (row.reviewed_at|date('%Y-%m-%d %H:%M', tz=tz)) if row.reviewed_at else '', 'reviewer': row.reviewer or '', 'note': row.note or ''} %}
                     <tr data-kyc="{{ row.id }}">
                         <td><a href="/admin/users/{{ row.user_id }}"><strong>{{ row.name or row.email }}</strong></a><br><small class="text-muted">{{ row.email }}</small></td>
-                        <td><a href="/admin/kyc/{{ row.id }}/files/document" target="_blank" rel="noopener" hx-boost="false">{{ t('admin.kyc.view_file') }}</a></td>
-                        <td><a href="/admin/kyc/{{ row.id }}/files/selfie" target="_blank" rel="noopener" hx-boost="false">{{ t('admin.kyc.view_file') }}</a></td>
+                        <td><a href="/admin/kyc/{{ row.id }}/files/document" class="kyc-thumb" target="_blank" rel="noopener" hx-boost="false" title="{{ t('admin.kyc.view_file') }}"><img src="/admin/kyc/{{ row.id }}/files/document" alt="{{ t('kyc.document') }}" loading="lazy"></a></td>
+                        <td><a href="/admin/kyc/{{ row.id }}/files/selfie" class="kyc-thumb" target="_blank" rel="noopener" hx-boost="false" title="{{ t('admin.kyc.view_file') }}"><img src="/admin/kyc/{{ row.id }}/files/selfie" alt="{{ t('kyc.selfie') }}" loading="lazy"></a></td>
                         <td>{{ status_label(row.status) }}</td>
                         <td class="hidden-xs text-muted text-mono">{{ row.created_at|date('%Y-%m-%d %H:%M', tz=tz) }}</td>
                         <td style="white-space:nowrap">
