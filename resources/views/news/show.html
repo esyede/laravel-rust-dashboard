@@ -5,8 +5,8 @@
 {% block actions %}<div class="content-header-actions"><a href="/news" class="btn btn-default btn-sm"><i class="fa fa-arrow-left"></i> {{ t('news.back') }}</a></div>{% endblock %}
 {% block heading %}{{ t('news.title') }}{% endblock %}
 {% block content %}
-<div class="row">
-    <div class="{{ 'col-lg-8' if others else 'col-lg-10' }}">
+<div class="row row-stretch">
+    <div class="{{ 'col-lg-8' if others else 'col-lg-8 col-lg-offset-2' }}">
         <article class="box news-article" data-article="{{ article.id }}">
             <div class="box-body">
                 <span class="label label-primary news-kicker"><i class="fa fa-megaphone"></i> {{ t('news.announcement') }}</span>

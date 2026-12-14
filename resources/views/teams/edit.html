@@ -4,8 +4,8 @@
 {% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('team.settings.general.title')]]) }}{% endblock %}
 {% block heading %}{{ t('team.settings.general.title') }} <small>{{ t('team.settings.general.subtitle') }}</small>{% endblock %}
 {% block content %}
-<div class="row">
-    <div class="col-md-8">
+<div class="row row-stretch">
+    <div class="{{ 'col-md-7' if is_owner else 'col-xs-12' }}">
         <form method="post" action="/teams/{{ team.id }}" novalidate>
             {{ csrf_field() }}
             <input type="hidden" name="_method" value="PATCH">
@@ -23,7 +23,9 @@
                 {% endif %}
             </div>
         </form>
-        {% if is_owner %}
+    </div>
+    {% if is_owner %}
+    <div class="col-md-5">
         <div class="box box-danger" data-delete-team>
             <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('team.settings.general.delete_title') }}</h3><p class="box-subtitle">{{ t('team.settings.general.delete_body') }}</p></div></div>
             <div class="box-body">
@@ -34,7 +36,7 @@
                 </form>
             </div>
         </div>
-        {% endif %}
     </div>
+    {% endif %}
 </div>
 {% endblock %}

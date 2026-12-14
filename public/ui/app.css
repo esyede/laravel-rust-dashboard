@@ -58,11 +58,15 @@
   .masonry-column { display: contents; }
 }
 
-/* Dashboard rows: the last box of every column grows to the row's height,
+/* Side-by-side rows: the last box of every column grows to the row's height,
    so side-by-side boxes end on one line. */
 .row-stretch { align-items: stretch; }
 .row-stretch > [class*="col-"] { display: flex; flex-direction: column; }
-.row-stretch > [class*="col-"] > .box:last-child { flex: 1 1 auto; }
+.row-stretch > [class*="col-"] > .box:last-child,
+.row-stretch > [class*="col-"] > form:last-child > .box:last-child { flex: 1 1 auto; display: flex; flex-direction: column; }
+.row-stretch > [class*="col-"] > form:last-child { flex: 1 1 auto; display: flex; flex-direction: column; }
+.row-stretch > [class*="col-"] > .box:last-child > .box-footer,
+.row-stretch > [class*="col-"] > form:last-child > .box:last-child > .box-footer { margin-top: auto; }
 .feature-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; padding: 12px 16px; border-top: 1px solid var(--border); }
 .feature-row:first-child { border-top: 0; }
 .feature-row p { margin: 2px 0 0; }
@@ -324,6 +328,8 @@ img.img-loading { color: transparent; }
 
 /* Billing (D25). */
 .billing-current { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
+/* The box-body clearfix would be a third flex item and pull the actions off the right edge. */
+.billing-current::before, .billing-current::after { display: none; }
 .billing-plan-name { margin: 2px 0 4px; font-size: 22px; font-weight: 700; }
 .billing-plan-name .label { margin-left: 6px; font-size: 11px; vertical-align: middle; }
 .billing-current-actions { display: flex; flex-wrap: wrap; gap: 8px; }

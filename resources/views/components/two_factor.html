@@ -1,9 +1,10 @@
 {# The 2FA management body shared by the member area and the admin panel;
    base is the endpoint prefix. #}
-{% macro box(title, subtitle='', tone='default') %}
+{% macro box(title, subtitle='', tone='default', status='') %}
 <div class="box box-{{ tone }}">
     <div class="box-header with-border">
         <div class="box-heading"><h3 class="box-title">{{ title }}</h3>{% if subtitle %}<p class="box-subtitle">{{ subtitle }}</p>{% endif %}</div>
+        {% if status %}<div class="box-tools"><span class="label {{ 'label-success' if status == 'on' else 'label-default' }}" data-two-factor="{{ status }}">{{ t('settings.two_factor.status_' ~ status) }}</span></div>{% endif %}
     </div>
     <div class="box-body">{{ caller() }}</div>
 </div>
@@ -40,8 +41,7 @@
 </div>
 {% endcall %}
 {% elif confirmed %}
-{% call box(t('settings.two_factor.status_title'), t('settings.two_factor.recovery_hint')) %}
-<p><span class="label label-success" data-two-factor="on">{{ t('settings.two_factor.status_on') }}</span></p>
+{% call box(t('settings.two_factor.status_title'), t('settings.two_factor.recovery_hint'), status='on') %}
 <form class="form-inline" method="post" action="{{ base }}/recovery-codes" hx-disabled-elt="find button[type=submit]">
     {{ csrf_field() }}
     <label class="sr-only" for="regenerate-code">{{ t('settings.two_factor.disable_label') }}</label>
@@ -62,14 +62,27 @@
 </form>
 {% endcall %}
 {% else %}
-{% call box(t('settings.two_factor.status_title'), t('settings.two_factor.enable_hint')) %}
-<p><span class="label label-default" data-two-factor="off">{{ t('settings.two_factor.status_off') }}</span></p>
+{% call box(t('settings.two_factor.status_title'), t('settings.two_factor.enable_hint'), status='off') %}
 <form method="post" action="{{ base }}/enable" hx-disabled-elt="find button[type=submit]">
     {{ csrf_field() }}
     <button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-shield"></i> {{ t('settings.two_factor.enable') }}</button>
 </form>
 {% endcall %}
 {% endif %}
+{% endmacro %}
+
+{# Beside the forms: what 2FA asks for at sign-in. #}
+{% macro info_box() %}
+<div class="box">
+    <div class="box-header with-border"><h3 class="box-title">{{ t('settings.two_factor.info_title') }}</h3></div>
+    <div class="box-body">
+        <ul class="checklist plain-list">
+            <li><i class="fa fa-mobile text-success"></i> {{ t('settings.two_factor.info_app') }}</li>
+            <li><i class="fa fa-key text-success"></i> {{ t('settings.two_factor.info_recovery') }}</li>
+            <li><i class="fa fa-shield text-success"></i> {{ t('settings.two_factor.info_passkeys') }}</li>
+        </ul>
+    </div>
+</div>
 {% endmacro %}
 
 {# Lists the passkeys and, while the feature is on, adds one: app.js runs

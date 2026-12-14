@@ -55,9 +55,12 @@
         {% if not plans %}
         {{ empty_state('credit-card', t('billing.no_plans')) }}
         {% else %}
+        {# Fill the row whatever the number of plans: two halves, four quarters, or thirds. #}
+        {% set n = plans|length %}
+        {% set card_cols = 'col-sm-6 col-sm-offset-3' if n == 1 else 'col-sm-6' if n == 2 else 'col-lg-3 col-sm-6' if n == 4 else 'col-lg-4 col-sm-6' %}
         <div class="row row-equal plan-cards">
             {% for plan in plans %}
-            <div class="col-lg-4 col-sm-6">
+            <div class="{{ card_cols }}">
                 <div class="box plan-card{% if plan.current %} box-primary{% endif %}" data-plan="{{ plan.id }}">
                     <div class="box-body">
                         <h4 class="plan-name">{{ plan.name }}</h4>
@@ -100,19 +103,17 @@
 
 <div id="invoices"></div>
 <div class="box">
-    <div class="box-header with-border">
-        <h3 class="box-title">{{ t('billing.invoices_title') }}</h3>
-        {% call filter_bar(base, active, per_page) %}
-            {% if period == 'yearly' %}<input type="hidden" name="period" value="yearly">{% endif %}
-            {{ filter_select('invoice_status', t('billing.invoice.status'), [
-                ['', t('billing.admin.status_all')],
-                ['unpaid', t('billing.invoice.statuses.unpaid')],
-                ['paid', t('billing.invoice.statuses.paid')],
-                ['expired', t('billing.invoice.statuses.expired')],
-                ['canceled', t('billing.invoice.statuses.canceled')],
-            ], filters.invoice_status or '') }}
-        {% endcall %}
-    </div>
+    <div class="box-header with-border"><h3 class="box-title">{{ t('billing.invoices_title') }}</h3></div>
+    {% call filter_bar(base, active, per_page) %}
+        {% if period == 'yearly' %}<input type="hidden" name="period" value="yearly">{% endif %}
+        {{ filter_select('invoice_status', t('billing.invoice.status'), [
+            ['', t('billing.admin.status_all')],
+            ['unpaid', t('billing.invoice.statuses.unpaid')],
+            ['paid', t('billing.invoice.statuses.paid')],
+            ['expired', t('billing.invoice.statuses.expired')],
+            ['canceled', t('billing.invoice.statuses.canceled')],
+        ], filters.invoice_status or '') }}
+    {% endcall %}
     <div class="box-body no-padding">
         {% if not invoices %}{{ empty_state('file-text-o', t('billing.no_invoices')) }}{% else %}{{ invoice_table(invoices) }}{% endif %}
     </div>

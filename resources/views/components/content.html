@@ -6,7 +6,7 @@
 {% set show_news = features.news and news %}
 {% if show_banners or show_news %}
 <div class="row dashboard-content">
-    {% if show_banners %}<div class="{{ 'col-lg-7' if show_news else 'col-lg-8' }}">{{ banner_carousel(banners) }}</div>{% endif %}
+    {% if show_banners %}<div class="{{ 'col-lg-7' if show_news else 'col-xs-12' }}">{{ banner_carousel(banners) }}</div>{% endif %}
     {% if show_news %}<div class="{{ 'col-lg-5' if show_banners else 'col-lg-12' }}">{{ news_box(news) }}</div>{% endif %}
 </div>
 {% endif %}

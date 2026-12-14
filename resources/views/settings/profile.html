@@ -6,8 +6,8 @@
 {% block actions %}<div class="content-header-actions">{% if features.two_factor %}<a href="/settings/two-factor" class="btn btn-default btn-sm"><i class="fa fa-shield"></i> {{ t('settings.profile.two_factor_manage') }}</a>{% endif %}</div>{% endblock %}
 {% block heading %}{{ t('settings.profile.title') }} <small>{{ t('settings.profile.subtitle') }}</small>{% endblock %}
 {% block content %}
-<div class="row">
-    <div class="col-md-8">
+<div class="row row-stretch">
+    <div class="{{ 'col-md-7' if features.email_change else 'col-xs-12' }}">
         <form method="post" action="/settings/profile" novalidate>
             {{ csrf_field() }}
             <input type="hidden" name="_method" value="PATCH">
@@ -27,7 +27,7 @@
                         </div>
                     </div>
                     <div class="row">
-                        <div class="col-sm-7">
+                        <div class="col-xs-12">
                             <div class="form-group{% if error('timezone') %} has-error{% endif %}">
                                 <label class="control-label" for="timezone">{{ t('settings.profile.timezone') }}</label>
                                 {% if timezone_locked %}
@@ -44,7 +44,9 @@
                 <div class="box-footer form-actions"><button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('settings.profile.save') }}</button></div>
             </div>
         </form>
-        {% if features.email_change %}
+    </div>
+    {% if features.email_change %}
+    <div class="col-md-5">
         <form method="post" action="/settings/email" novalidate>
             {{ csrf_field() }}
             <div class="box" data-email-change>
@@ -69,45 +71,54 @@
                 <div class="box-footer form-actions"><button type="submit" class="btn btn-primary"><i class="fa fa-envelope"></i> {{ t('settings.profile.email_submit') }}</button></div>
             </div>
         </form>
-        {% endif %}
     </div>
-    <div class="col-md-4">
-        {% if features.data_export %}
+    {% endif %}
+</div>
+{% set side_by_side = features.data_export and features.account_deletion %}
+{% if features.data_export or features.account_deletion %}
+<div class="row row-stretch">
+    {% if features.data_export %}
+    <div class="{{ 'col-md-6' if side_by_side else 'col-xs-12' }}">
         <div class="box" data-privacy>
             <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('settings.profile.export_title') }}</h3><p class="box-subtitle">{{ t('settings.profile.data_body') }}</p></div></div>
             <div class="box-body"><a href="/settings/export" class="btn btn-default btn-sm" hx-boost="false" download><i class="fa fa-download"></i> {{ t('settings.profile.export') }}</a></div>
         </div>
-        {% endif %}
-        {% if features.account_deletion %}
+    </div>
+    {% endif %}
+    {% if features.account_deletion %}
+    <div class="{{ 'col-md-6' if side_by_side else 'col-xs-12' }}">
         <div class="box box-danger" data-delete-account>
             <div class="box-header with-border"><div class="box-heading"><h3 class="box-title">{{ t('settings.profile.delete_title') }}</h3><p class="box-subtitle">{{ t('settings.profile.delete_body') }}</p></div></div>
             <div class="box-body"><button type="button" class="btn btn-danger btn-sm" data-toggle="modal" data-target="#delete-account-modal"><i class="fa fa-trash"></i> {{ t('settings.profile.delete_action') }}</button></div>
         </div>
-        <div class="modal modal-danger" id="delete-account-modal" tabindex="-1" aria-hidden="true" aria-labelledby="delete-account-title" x-data="{ confirm: '' }">
-            <div class="modal-dialog modal-sm">
-                <form class="modal-content" method="post" action="/settings/profile" hx-boost="false">
-                    {{ csrf_field() }}
-                    <input type="hidden" name="_method" value="DELETE">
-                    <div class="modal-header">
-                        <span class="modal-icon"><i class="fa fa-trash"></i></span>
-                        <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
-                        <h4 class="modal-title" id="delete-account-title">{{ t('settings.profile.delete_dialog_title') }}</h4>
-                    </div>
-                    <div class="modal-body">
-                        <p>{{ t('settings.profile.delete_dialog_body') }}</p>
-                        <div class="form-group">
-                            <label class="control-label" for="delete-confirm">{{ t('settings.profile.delete_confirm_label') }}</label>
-                            <input type="text" id="delete-confirm" name="confirm" class="form-control text-mono" autocomplete="off" x-model="confirm">
-                        </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('settings.profile.cancel') }}</button>
-                        <button type="submit" class="btn btn-danger" x-bind:disabled="confirm !== 'DELETE'" disabled><i class="fa fa-trash"></i> {{ t('settings.profile.delete_submit') }}</button>
-                    </div>
-                </form>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+{% if features.account_deletion %}
+<div class="modal modal-danger" id="delete-account-modal" tabindex="-1" aria-hidden="true" aria-labelledby="delete-account-title" x-data="{ confirm: '' }">
+    <div class="modal-dialog modal-sm">
+        <form class="modal-content" method="post" action="/settings/profile" hx-boost="false">
+            {{ csrf_field() }}
+            <input type="hidden" name="_method" value="DELETE">
+            <div class="modal-header">
+                <span class="modal-icon"><i class="fa fa-trash"></i></span>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                <h4 class="modal-title" id="delete-account-title">{{ t('settings.profile.delete_dialog_title') }}</h4>
             </div>
-        </div>
-        {% endif %}
+            <div class="modal-body">
+                <p>{{ t('settings.profile.delete_dialog_body') }}</p>
+                <div class="form-group">
+                    <label class="control-label" for="delete-confirm">{{ t('settings.profile.delete_confirm_label') }}</label>
+                    <input type="text" id="delete-confirm" name="confirm" class="form-control text-mono" autocomplete="off" x-model="confirm">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('settings.profile.cancel') }}</button>
+                <button type="submit" class="btn btn-danger" x-bind:disabled="confirm !== 'DELETE'" disabled><i class="fa fa-trash"></i> {{ t('settings.profile.delete_submit') }}</button>
+            </div>
+        </form>
     </div>
 </div>
+{% endif %}
 {% endblock %}

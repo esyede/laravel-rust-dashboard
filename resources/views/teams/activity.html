@@ -8,7 +8,7 @@
 {% block content %}
 {% set base = '/teams/' ~ team.id ~ '/activity' %}
 <div class="row">
-    <div class="col-md-10">
+    <div class="col-xs-12">
         <div class="box">
             {% call filter_bar(base, active, per_page) %}
                     {{ date_range('activity', filters.from, filters.to) }}
