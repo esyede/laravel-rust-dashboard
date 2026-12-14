@@ -153,7 +153,7 @@ pub fn invoice_row(team_id: u64, invoice: &Invoice) -> Value {
         "kind": invoice.kind, "status": invoice.status, "amount": plans::idr(invoice.amount),
         "total": (invoice.total_amount > 0).then(|| plans::idr(invoice.total_amount)),
         "fee": (invoice.total_amount > 0).then(|| plans::idr(invoice.fee_customer)),
-        "url": billing::invoice_path(team_id, invoice.id),
+        "url": billing::invoice_path(team_id, invoice),
         "created_at": invoice.created_at, "due_at": invoice.due_at, "paid_at": invoice.paid_at,
         "method": invoice.payment_name, "pay_code": invoice.pay_code, "checkout_url": invoice.checkout_url,
         "qr_url": invoice.qr_url, "tx_status": invoice.gateway_status, "tx_expires_at": invoice.transaction_expires_at,

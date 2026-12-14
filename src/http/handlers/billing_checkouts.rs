@@ -29,7 +29,7 @@ pub async fn store(
     let plan = choice.plan.and_then(|plan| plan.parse().ok()).unwrap_or(0);
     let period = choice.period.unwrap_or_default();
     Ok(match outcome(billing::checkout(&user, &team, plan, &period).await) {
-        Ok(Some(invoice)) => Redirect::to(billing::invoice_path(team.id, invoice.id)).into_response(),
+        Ok(Some(invoice)) => Redirect::to(billing::invoice_path(team.id, &invoice)).into_response(),
         Ok(None) => {
             log(&request, &user, &team, "billing.downgrade_scheduled").await;
             request.session()?.flash("flash.success", "billing.flash.scheduled");

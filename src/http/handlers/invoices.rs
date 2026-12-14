@@ -20,11 +20,11 @@ pub struct Options {
 
 pub async fn show(
     Authenticated(user): Authenticated<User>,
-    Params((team_id, invoice_id)): Params<(u64, u64)>,
+    Params((team_id, invoice_key)): Params<(u64, String)>,
     Query(options): Query<Options>,
 ) -> laravel::Result<Response> {
     let team = owned_team(&user, team_id).await?;
-    let invoice = find(&team, invoice_id).await?;
+    let invoice = find(&team, &invoice_key).await?;
     let row = invoice_row(team.id, &invoice);
     if options.part.as_deref() == Some("status") {
         return Ok(view("billing.invoice_status", data! { invoice => row }).into_response());
@@ -83,8 +83,8 @@ fn plain_step(step: &str) -> String {
     out.trim().to_string()
 }
 
-pub async fn find(team: &Team, id: u64) -> laravel::Result<Invoice> {
-    match billing::invoice_of(team, id).await? {
+pub async fn find(team: &Team, key: &str) -> laravel::Result<Invoice> {
+    match billing::invoice_of(team, key).await? {
         Some(invoice) => Ok(invoice),
         None => laravel::abort!(404),
     }

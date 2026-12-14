@@ -11,11 +11,11 @@ use crate::services::{activity, billing};
 
 pub async fn store(
     Authenticated(admin): Authenticated<Admin>,
-    Params(id): Params<u64>,
+    Params(key): Params<String>,
     request: Request,
 ) -> laravel::Result<Redirect> {
     let session = request.session()?;
-    let invoice = find(id).await?;
+    let invoice = find(&key).await?;
     match outcome(billing::void_invoice(&invoice).await) {
         Ok(()) => {
             let entry = activity::Entry {
@@ -30,5 +30,5 @@ pub async fn store(
         }
         Err(key) => session.flash("flash.error", key),
     }
-    Ok(Redirect::to(format!("/admin/billing/invoices/{id}")))
+    Ok(Redirect::to(format!("/admin/billing/invoices/{}", invoice.number)))
 }

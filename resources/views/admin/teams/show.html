@@ -48,7 +48,7 @@
                         <i class="fa fa-{{ 'check' if e.kind == 'invoice_paid' else 'file-text-o' }} {{ 'bg-success' if e.kind == 'invoice_paid' else 'bg-gray' }}"></i>
                         <div class="timeline-item">
                             <span class="time">{{ when(e.at, tz, '%H:%M') }}</span>
-                            <p class="timeline-header">{{ t('admin.teams.timeline.' ~ e.kind) }} <a href="/admin/billing/invoices/{{ e.invoice_id }}">{{ e.number }}</a></p>
+                            <p class="timeline-header">{{ t('admin.teams.timeline.' ~ e.kind) }} <a href="/admin/billing/invoices/{{ e.number }}">{{ e.number }}</a></p>
                             <div class="timeline-body">{{ e.plan }} · {{ t('billing.periods.' ~ e.period) }} · <span class="text-mono">{{ e.amount }}</span>{% if e.kind == 'invoice_created' %} {{ invoice_status_label(e.status) }}{% endif %}</div>
                         </div>
                         {% elif e.kind == 'payment' %}
@@ -56,7 +56,7 @@
                         <i class="fa fa-credit-card {{ 'bg-danger' if alarm else ('bg-success' if e.outcome == 'paid' else 'bg-gray') }}"></i>
                         <div class="timeline-item">
                             <span class="time">{{ when(e.at, tz, '%H:%M') }}</span>
-                            <p class="timeline-header"><span class="label {{ 'label-danger' if alarm else 'label-default' }}" data-outcome="{{ e.outcome }}">{{ t('billing.admin.outcomes.' ~ e.outcome) }}</span> {% if e.invoice_id %}<a href="/admin/billing/invoices/{{ e.invoice_id }}">{{ e.number }}</a>{% endif %}</p>
+                            <p class="timeline-header"><span class="label {{ 'label-danger' if alarm else 'label-default' }}" data-outcome="{{ e.outcome }}">{{ t('billing.admin.outcomes.' ~ e.outcome) }}</span> {% if e.invoice_id %}<a href="/admin/billing/invoices/{{ e.number }}">{{ e.number }}</a>{% endif %}</p>
                             <div class="timeline-body">{{ e.gateway }} · {{ e.source }}{% if e.message %} · {{ e.message }}{% endif %}</div>
                         </div>
                         {% else %}

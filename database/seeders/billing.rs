@@ -282,7 +282,7 @@ impl Demo {
                     None => None,
                 };
                 let number = format!(
-                    "INV-{}-{}",
+                    "INV{}{}",
                     issued.strftime("%Y%m%d"),
                     hex::encode(random).to_uppercase()
                 );
@@ -346,7 +346,7 @@ impl Demo {
                         ("team", team.name.clone()),
                         ("date", date_for(&owner, until)),
                     ];
-                    let link = json!({ "url": invoice_path(team.id, invoice.id) });
+                    let link = json!({ "url": invoice_path(team.id, &invoice) });
                     d.notify(&owner, "billing.paid", &text, link, paid_at).await?;
                 }
                 Ok(())
@@ -450,7 +450,7 @@ impl Demo {
             Box::pin(async move {
                 let team = d.team(team_key).await?;
                 let link = match invoice.and_then(|name| d.invoices.get(name)) {
-                    Some(invoice) => json!({ "url": invoice_path(team.id, invoice.id) }),
+                    Some(invoice) => json!({ "url": invoice_path(team.id, invoice) }),
                     None => billing_link(&team),
                 };
                 if let Some(owner) = User::find(team.owner_id).await? {

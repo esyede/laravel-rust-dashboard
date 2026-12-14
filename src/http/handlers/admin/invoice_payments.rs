@@ -19,13 +19,13 @@ pub struct Payment {
 
 pub async fn store(
     Authenticated(admin): Authenticated<Admin>,
-    Params(id): Params<u64>,
+    Params(key): Params<String>,
     input: ValidRequest<Payment>,
 ) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     let session = request.session()?;
-    let back = Redirect::to(format!("/admin/billing/invoices/{id}"));
-    let invoice = find(id).await?;
+    let invoice = find(&key).await?;
+    let back = Redirect::to(format!("/admin/billing/invoices/{}", invoice.number));
     let reason = form.reason.as_deref().unwrap_or_default().trim().to_string();
     if reason.is_empty() || reason.chars().count() > 255 {
         session.flash("flash.error", "billing.admin.reason_required");

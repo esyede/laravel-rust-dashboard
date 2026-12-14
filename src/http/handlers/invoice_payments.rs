@@ -18,7 +18,7 @@ pub struct Method {
 
 pub async fn store(
     Authenticated(user): Authenticated<User>,
-    Params((team_id, invoice_id)): Params<(u64, u64)>,
+    Params((team_id, invoice_key)): Params<(u64, String)>,
     input: ValidRequest<Method>,
 ) -> laravel::Result<Response> {
     let (method, request) = input.into_parts();
@@ -26,11 +26,11 @@ pub async fn store(
         Ok(team) => team,
         Err(refused) => return Ok(refused),
     };
-    let invoice = find(&team, invoice_id).await?;
+    let invoice = find(&team, &invoice_key).await?;
     let code = method.method.unwrap_or_default();
     if let Err(error) = outcome(billing::pay(&user, &team, &invoice, &code).await) {
         tracing::error!(invoice = %invoice.number, %error, "billing pay");
         flash_error(&request, error)?;
     }
-    Ok(Redirect::to(billing::invoice_path(team.id, invoice.id)).into_response())
+    Ok(Redirect::to(billing::invoice_path(team.id, &invoice)).into_response())
 }

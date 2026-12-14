@@ -85,7 +85,7 @@ async fn an_owner_subscribes_and_pays_through_tripay(app: Application) -> larave
         (150_000, "unpaid", "new")
     );
 
-    let page = format!("{base}/invoices/{}", invoice.id);
+    let page = format!("{base}/invoices/{}", invoice.number);
     app.get(&page)
         .acting_as(&owner)
         .await
@@ -633,12 +633,27 @@ async fn admins_follow_an_invoice_and_settle_it(app: Application) -> laravel::Re
         .unwrap()
         .unwrap();
     billing::pay(&owner, &team, &invoice, "BRIVA").await?.unwrap();
-    let page = format!("/admin/billing/invoices/{}", invoice.id);
+    let page = format!("/admin/billing/invoices/{}", invoice.number);
+    assert!(!invoice.number.contains('-'), "one double-click selects the number");
 
     app.get("/admin/billing/invoices")
         .acting_as(&admin)
         .await
         .assert_see(&format!(r#"href="{page}""#));
+    // Links made before invoice URLs carried the number still open it.
+    app.get(format!("/admin/billing/invoices/{}", invoice.id))
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(&invoice.number);
+    app.get(format!("/teams/{}/billing/invoices/{}", team.id, invoice.number))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
+    app.get(format!("/teams/{}/billing/invoices/{}", team.id, invoice.id))
+        .acting_as(&owner)
+        .await
+        .assert_ok();
     app.get(&page)
         .acting_as(&admin)
         .await

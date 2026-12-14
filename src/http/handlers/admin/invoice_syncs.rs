@@ -12,13 +12,13 @@ use crate::services::billing;
 pub async fn store(
     Authenticated(_admin): Authenticated<Admin>,
     session: Session,
-    Params(id): Params<u64>,
+    Params(key): Params<String>,
 ) -> laravel::Result<Redirect> {
-    let invoice = find(id).await?;
+    let invoice = find(&key).await?;
     match outcome(billing::sync_invoice(&invoice).await) {
         Ok(billing::outcome::PAID) => session.flash("flash.success", "billing.admin.synced_paid"),
         Ok(_) => session.flash("flash.success", "billing.admin.synced"),
         Err(key) => session.flash("flash.error", key),
     }
-    Ok(Redirect::to(format!("/admin/billing/invoices/{id}")))
+    Ok(Redirect::to(format!("/admin/billing/invoices/{}", invoice.number)))
 }

@@ -528,8 +528,18 @@ pub async fn cancel_renewal(actor: &User, team: &Team, cancel: bool) -> laravel:
     Ok(Ok(()))
 }
 
-pub async fn invoice_of(team: &Team, id: u64) -> laravel::Result<Option<Invoice>> {
-    Invoice::first_where(Invoice::id.eq(id) & Invoice::team_id.eq(team.id)).await
+/// A team's invoice by its number, or by its id (links made before invoice
+/// URLs carried the number).
+pub async fn invoice_of(team: &Team, key: &str) -> laravel::Result<Option<Invoice>> {
+    Ok(find_invoice(key).await?.filter(|invoice| invoice.team_id == team.id))
+}
+
+/// Any team's invoice by its number or id (the admin panel).
+pub async fn find_invoice(key: &str) -> laravel::Result<Option<Invoice>> {
+    match key.parse::<u64>() {
+        Ok(id) => Invoice::find(id).await,
+        Err(_) => Invoice::first_where(Invoice::number.eq(key)).await,
+    }
 }
 
 pub async fn cancel_invoice(actor: &User, team: &Team, invoice: &Invoice) -> laravel::Result<Result<(), Error>> {
@@ -550,8 +560,8 @@ pub fn transaction_live(invoice: &Invoice) -> bool {
         && invoice.transaction_expires_at.is_none_or(|at| at > now())
 }
 
-pub fn invoice_path(team_id: u64, invoice_id: u64) -> String {
-    format!("/teams/{team_id}/billing/invoices/{invoice_id}")
+pub fn invoice_path(team_id: u64, invoice: &Invoice) -> String {
+    format!("/teams/{team_id}/billing/invoices/{}", invoice.number)
 }
 
 pub fn absolute(path: &str) -> String {
@@ -606,7 +616,7 @@ pub async fn pay(
     };
     let item_name = format!("{} ({})", invoice.plan_name, invoice.period);
     let callback = absolute(&gateway.callback_path());
-    let return_url = absolute(&invoice_path(team.id, invoice.id));
+    let return_url = absolute(&invoice_path(team.id, invoice));
     let request = PaymentRequest {
         channel: &channel.gateway_code,
         merchant_ref: &merchant_ref,
@@ -1080,8 +1090,9 @@ async fn issue(
     loop {
         let mut random = [0u8; 3];
         rand::thread_rng().fill_bytes(&mut random);
+        // No separators: a double-click selects the whole number.
         let number = format!(
-            "INV-{}-{}",
+            "INV{}{}",
             laravel::now().in_tz("UTC")?.strftime("%Y%m%d"),
             hex::encode(random).to_uppercase()
         );
@@ -1127,7 +1138,7 @@ async fn notify_paid(invoice: &Invoice) -> laravel::Result<()> {
         return Ok(());
     };
     let until = date_for(&owner, sub.ends_at).await?;
-    let path = invoice_path(team.id, invoice.id);
+    let path = invoice_path(team.id, invoice);
     let replace = [
         ("plan", invoice.plan_name.clone()),
         ("team", team.name.clone()),
@@ -1390,7 +1401,7 @@ async fn remind_once(sub: Subscription) -> laravel::Result<bool> {
         return Ok(true);
     }
     let (link, amount) = match open_invoice(team.id, Some(RENEWAL)).await? {
-        Some(invoice) => (invoice_path(team.id, invoice.id), plans::idr(invoice.amount)),
+        Some(invoice) => (invoice_path(team.id, &invoice), plans::idr(invoice.amount)),
         None => (billing, String::new()),
     };
     notify(&owner, "billing.reminder", &replace, Some(json!({ "url": link }))).await;

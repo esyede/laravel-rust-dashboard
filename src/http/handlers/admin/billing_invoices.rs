@@ -59,7 +59,7 @@ pub async fn index(
             json!({
                 "number": row.number, "plan_name": row.plan_name, "period": row.period, "status": row.status,
                 "amount": plans::idr(row.amount), "created_at": row.created_at,
-                "url": format!("/admin/billing/invoices/{}", row.id),
+                "url": format!("/admin/billing/invoices/{}", row.number),
                 "team": teams.get(&row.team_id), "team_url": format!("/admin/teams/{}", row.team_id),
             })
         })
@@ -75,8 +75,8 @@ pub async fn index(
 /// How much of an invoice's history the page lists, newest first.
 const EVENTS_SHOWN: u64 = 200;
 
-pub async fn show(Authenticated(_admin): Authenticated<Admin>, Params(id): Params<u64>) -> laravel::Result<Response> {
-    let invoice = find(id).await?;
+pub async fn show(Authenticated(_admin): Authenticated<Admin>, Params(key): Params<String>) -> laravel::Result<Response> {
+    let invoice = find(&key).await?;
     let team = Team::find(invoice.team_id).await?;
     let events: Vec<Value> = PaymentEvent::query()
         .filter(PaymentEvent::invoice_id.eq(invoice.id))
@@ -104,13 +104,14 @@ pub async fn show(Authenticated(_admin): Authenticated<Admin>, Params(id): Param
     let row = invoice_row(invoice.team_id, &invoice);
     Ok(view(
         "admin.billing.invoice",
-        data! { invoice => row, id, team, payment, events, syncable, payable, cancelable },
+        data! { invoice => row, id => invoice.id, team, payment, events, syncable, payable, cancelable },
     )
     .into_response())
 }
 
-pub async fn find(id: u64) -> laravel::Result<Invoice> {
-    match Invoice::find(id).await? {
+/// An invoice by its number, or by its id (older links).
+pub async fn find(key: &str) -> laravel::Result<Invoice> {
+    match billing::find_invoice(key).await? {
         Some(invoice) => Ok(invoice),
         None => laravel::abort!(404),
     }
