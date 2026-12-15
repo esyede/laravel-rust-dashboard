@@ -125,7 +125,9 @@ async fn the_team_page_tells_what_happened_to_the_team(app: Application) -> lara
 
     let page = app.get(format!("/admin/teams/{}", team.id)).acting_as(&admin).await;
     page.assert_ok()
-        .assert_see(r#"data-event="activity""#)
+        .assert_see_html(r#"<table class="table table-hover activity-table" data-timeline>"#)
+        .assert_see_html(r#"<tr data-event="activity">"#)
+        .assert_see_html(r#"<tr data-event="notification">"#)
         .assert_see("bank transfer")
         .assert_see("Invoice raised")
         .assert_see("Invoice paid")
