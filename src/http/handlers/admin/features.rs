@@ -2,6 +2,7 @@
 //! Changes apply at once and are logged.
 
 use laravel::auth::Authenticated;
+use laravel::http::HeaderValue;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
 use serde_json::{Value, json};
@@ -13,11 +14,22 @@ use crate::services::settings::{self, FEATURES, Feature, Settings};
 use crate::support::{htmx, lang};
 
 pub fn row(feature: &Feature, enabled: bool) -> Value {
+    let confirmation = match (enabled, feature.key) {
+        (true, _) if feature.compliance => Some("ui.features.confirm_compliance".into()),
+        (true, "api" | "mcp" | "billing" | "backup" | "alerts" | "turnstile") => {
+            Some(format!("ui.features.confirm_off.{}", feature.key))
+        }
+        (false, "api" | "mcp" | "impersonation" | "billing" | "backup" | "turnstile") => {
+            Some(format!("ui.features.confirm_on.{}", feature.key))
+        }
+        _ => None,
+    };
     json!({
         "key": feature.key,
         "enabled": enabled,
         "compliance": feature.compliance,
         "has_settings": !feature.settings.is_empty(),
+        "confirmation": confirmation,
     })
 }
 
@@ -45,6 +57,14 @@ fn columns(settings: &Settings) -> [Vec<Value>; 2] {
 pub async fn index(Authenticated(_admin): Authenticated<Admin>) -> laravel::Result<Response> {
     let settings = Settings::load().await?;
     Ok(view("admin.features.index", data! { columns => columns(&settings) }).into_response())
+}
+
+pub async fn sidebar(Authenticated(_admin): Authenticated<Admin>) -> Response {
+    let mut response = view("components.sidebar_items", data! {}).into_response();
+    response
+        .headers_mut()
+        .insert("cache-control", HeaderValue::from_static("no-store"));
+    response
 }
 
 #[laravel::input]
@@ -85,6 +105,10 @@ pub async fn update(
         return Ok(Redirect::to("/admin/features").status(303).into_response());
     }
     let locale = resolve_locale(&request).await;
-    let response = view("admin.features.row", data! { row => row(feature, enabled) }).into_response();
+    let mut response = view("admin.features.row", data! { row => row(feature, enabled) }).into_response();
+    response.headers_mut().insert(
+        "HX-Trigger-After-Swap",
+        HeaderValue::from_static("admin-features-changed"),
+    );
     Ok(htmx::toast(response, "success", &lang::get(&locale, message)))
 }

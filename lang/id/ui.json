@@ -110,6 +110,23 @@
     "compliance": "Mungkin diwajibkan hukum (GDPR: hak akses / penghapusan data).",
     "confirm_compliance": "Fitur ini mungkin diwajibkan hukum untuk pengguna Anda (GDPR). Tetap matikan?",
     "switch_off": "Matikan",
+    "switch_on": "Aktifkan",
+    "confirm_off": {
+      "api": "Permintaan ke API tim akan berhenti berfungsi, termasuk yang memakai token lama.",
+      "mcp": "Klien yang terhubung akan kehilangan akses ke data admin melalui MCP.",
+      "billing": "Checkout, penerbitan invoice perpanjangan, dan pengingat tagihan akan berhenti. Pembayaran yang sudah dibuat di gateway masih bisa dicatat.",
+      "backup": "Backup terjadwal akan berhenti. Arsip backup yang sudah ada tetap tersimpan.",
+      "alerts": "Admin akan berhenti menerima peringatan otomatis tentang masalah operasional.",
+      "turnstile": "Login member tidak lagi memakai tantangan Turnstile."
+    },
+    "confirm_on": {
+      "api": "Klien dengan token API tim yang valid akan bisa mengakses API tim.",
+      "mcp": "Klien dengan token MCP yang valid akan bisa membaca data admin melalui MCP.",
+      "impersonation": "Admin yang berwenang akan bisa masuk sebagai member untuk membantu menangani masalah.",
+      "billing": "Member bisa memakai checkout. Jadwal billing juga bisa menerbitkan invoice perpanjangan dan mengirim pengingat tagihan.",
+      "backup": "Backup terjadwal akan menulis arsip ke penyimpanan yang sudah dikonfigurasi.",
+      "turnstile": "Login member akan memakai tantangan Turnstile jika kuncinya sudah dikonfigurasi."
+    },
     "groups": {
       "team": "Modul tim",
       "integrations": "Integrasi",

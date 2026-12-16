@@ -83,6 +83,10 @@
   });
 
   d.addEventListener('htmx:afterSwap', function (e) {
+    if (e.detail.target.id === 'app-sidebar-menu') {
+      var search = d.querySelector('.sidebar-form input');
+      if (search && search.value) w.AdminLTE.filterSidebar(search.value);
+    }
     if (e.detail.target !== d.body) return;
     kept.forEach(function (node) { d.body.appendChild(node); });
     kept = [];
@@ -445,22 +449,27 @@
     w.AdminLTE.toast({ type: 'danger', message: message('offline') });
   });
 
-  // Switching off a feature marked data-confirm-off asks first: the switch
-  // goes back on and htmx never sees the change (capture phase) until the
-  // dialog is confirmed, which switches it off again and lets it through.
   d.addEventListener('change', function (e) {
     var el = e.target;
-    var question = el && el.getAttribute && el.getAttribute('data-confirm-off');
-    if (!question || el.checked) return;
-    if (el._confirmedOff) { el._confirmedOff = false; return; }
+    var question = el && el.getAttribute && el.getAttribute('data-feature-confirm');
+    if (!question || el.checked === el.defaultChecked) return;
+    if (el._featureConfirmed) { el._featureConfirmed = false; return; }
     e.stopPropagation();
-    el.checked = true;
+    var enabled = el.checked;
+    el.checked = el.defaultChecked;
     ask(el, question, function () {
-      el.checked = false;
-      el._confirmedOff = true;
+      el.checked = enabled;
+      el._featureConfirmed = true;
       el.dispatchEvent(new Event('change', { bubbles: true }));
     });
   }, true);
+
+  d.addEventListener('htmx:afterRequest', function (e) {
+    var el = e.detail.elt;
+    if (!e.detail.successful && el && el.hasAttribute && el.hasAttribute('data-feature-confirm')) {
+      el.checked = el.defaultChecked;
+    }
+  });
 
   // Passkeys (WebAuthn). The server sends the options as JSON with binary
   // fields in base64url; the browser wants ArrayBuffers, and its answer goes

@@ -24,7 +24,28 @@ async fn the_features_page_lists_every_group_with_its_state(app: Application) ->
         .assert_see(r#"data-feature-group="admin""#)
         .assert_see(r#"id="feature-kyc""#)
         .assert_see(r#"data-feature-settings="kyc""#)
+        .assert_see("This feature may be legally required")
         .assert_see("Identity verification (KYC)");
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_high_impact_feature_changes_display_a_confirmation(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    for (feature, enabled, confirmation) in [
+        ("mcp", "true", "Connected clients will lose access"),
+        ("mcp", "false", "Clients with valid MCP tokens"),
+        ("api", "true", "Team API requests will stop working"),
+        ("banners", "false", r#"data-feature-confirm="""#),
+    ] {
+        app.patch(format!("/admin/features/{feature}"))
+            .acting_as(&admin)
+            .header("HX-Request", "true")
+            .form([("enabled", enabled)])
+            .await
+            .assert_ok()
+            .assert_see(confirmation);
+    }
     Ok(())
 }
 
@@ -50,6 +71,7 @@ async fn switching_a_feature_off_closes_its_routes_and_logs_it(app: Application)
             "HX-Trigger",
             r#"{"toast":{"type":"success","message":"Feature switched off."}}"#,
         )
+        .assert_header("HX-Trigger-After-Swap", "admin-features-changed")
         .assert_see(r#"id="feature-notifications""#);
     assert!(!Settings::load().await?.feature("notifications"));
     app.assert_database_has(
@@ -72,6 +94,36 @@ async fn switching_a_feature_off_closes_its_routes_and_logs_it(app: Application)
         .form([("enabled", "true")])
         .await
         .assert_not_found();
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_sidebar_refresh_reflects_a_feature_switch(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    app.get("/admin/features")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see(r#"hx-get="/admin/features/sidebar""#);
+
+    for enabled in ["true", "false"] {
+        app.patch("/admin/features/mcp")
+            .acting_as(&admin)
+            .header("HX-Request", "true")
+            .form([("enabled", enabled)])
+            .await
+            .assert_ok()
+            .assert_header("HX-Trigger-After-Swap", "admin-features-changed");
+        let sidebar = app.get("/admin/features/sidebar").acting_as(&admin).await;
+        sidebar
+            .assert_ok()
+            .assert_see(r#"href="/admin/features" aria-current="page""#);
+        if enabled == "true" {
+            sidebar.assert_see(r#"href="/admin/mcp""#);
+        } else {
+            sidebar.assert_dont_see(r#"href="/admin/mcp""#);
+        }
+    }
     Ok(())
 }
 

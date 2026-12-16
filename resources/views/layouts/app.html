@@ -102,29 +102,10 @@
                     <kbd>/</kbd>
                 </div>
             </form>
-            <ul class="sidebar-menu" data-widget="tree">
-                {% for group in nav %}{% if group.items %}
-                <li class="header">{{ t(group.label) }}</li>
-                {% for item in group.items %}
-                {% if item.children %}
-                <li class="treeview{% if item.active %} active menu-open{% endif %}">
-                    <a href="#"><i class="fa fa-{{ item.icon }}"></i> <span>{{ t(item.label) }}</span><span class="pull-right-container"><i class="fa fa-angle-left pull-right"></i></span></a>
-                    <ul class="treeview-menu">
-                        {% for child in item.children %}
-                        <li{% if child.active %} class="active"{% endif %}><a href="{{ child.href }}"{% if child.active %} aria-current="page"{% endif %}><i class="fa fa-{{ child.icon }}"></i> <span>{{ t(child.label) }}</span></a></li>
-                        {% endfor %}
-                    </ul>
-                </li>
-                {% else %}
-                <li{% if item.active %} class="active"{% endif %}>
-                    <a href="{{ item.href }}"{% if item.active %} aria-current="page"{% endif %}>
-                        <i class="fa fa-{{ item.icon }}"></i> <span>{{ t(item.label) }}</span>
-                        {% if item.badge > 0 %}<span class="pull-right-container"><span class="label label-primary pull-right">{{ item.badge }}</span></span>{% endif %}
-                    </a>
-                </li>
-                {% endif %}
-                {% endfor %}
-                {% endif %}{% endfor %}
+            <ul id="app-sidebar-menu" class="sidebar-menu" data-widget="tree"
+                {% if is_admin and path == '/admin/features' %}hx-get="/admin/features/sidebar"
+                hx-trigger="admin-features-changed from:body" hx-swap="innerHTML" hx-sync="this:replace"{% endif %}>
+                {% include "components.sidebar_items" %}
             </ul>
         </section>
     </aside>

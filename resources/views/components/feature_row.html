@@ -13,7 +13,16 @@
         <a href="/admin/features/{{ row.key }}/settings" class="btn btn-default btn-xs" hx-get="/admin/features/{{ row.key }}/settings" hx-target="#feature-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#feature-modal')" data-feature-settings="{{ row.key }}"><i class="fa fa-sliders"></i> {{ t('ui.features.settings') }}</a>
         {% endif %}
         <label aria-label="{{ name }}">
-            <span class="switch"><input type="checkbox" name="enabled" value="true"{% if row.enabled %} checked{% endif %} hx-patch="/admin/features/{{ row.key }}" hx-trigger="change" hx-target="#feature-{{ row.key }}" hx-swap="outerHTML" data-confirm-off="{{ t('ui.features.confirm_compliance') if row.compliance else '' }}" data-confirm-title="{{ name }}" data-confirm-label="{{ t('ui.features.switch_off') }}"><span></span></span>
+            <span class="switch">
+                <input type="checkbox" name="enabled" value="true"{% if row.enabled %} checked{% endif %}
+                    hx-patch="/admin/features/{{ row.key }}" hx-trigger="change" hx-target="#feature-{{ row.key }}"
+                    hx-swap="outerHTML" hx-disabled-elt="this"
+                    data-feature-confirm="{{ t(row.confirmation) if row.confirmation else '' }}"
+                    data-confirm-title="{{ name }}"
+                    data-confirm-label="{{ t('ui.features.switch_off' if row.enabled else 'ui.features.switch_on') }}"
+                    data-confirm-tone="{{ 'danger' if row.enabled else 'primary' }}">
+                <span></span>
+            </span>
         </label>
     </div>
 </li>

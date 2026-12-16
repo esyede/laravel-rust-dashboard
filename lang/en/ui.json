@@ -110,6 +110,23 @@
     "compliance": "May be legally required (GDPR right of access / erasure).",
     "confirm_compliance": "This feature may be legally required for your users (GDPR). Switch it off anyway?",
     "switch_off": "Switch off",
+    "switch_on": "Switch on",
+    "confirm_off": {
+      "api": "Team API requests will stop working, including requests with existing tokens.",
+      "mcp": "Connected clients will lose access to admin data through MCP.",
+      "billing": "Checkout, renewal invoices, and billing reminders will stop. Existing gateway payments can still be recorded.",
+      "backup": "Scheduled backups will stop. Existing backup archives will be kept.",
+      "alerts": "Admins will stop receiving automated alerts about operational issues.",
+      "turnstile": "Member sign-ins will stop using the Turnstile challenge."
+    },
+    "confirm_on": {
+      "api": "Clients with valid team API tokens will be able to access the team API.",
+      "mcp": "Clients with valid MCP tokens will be able to read admin data through MCP.",
+      "impersonation": "Authorized admins will be able to sign in as members for support.",
+      "billing": "Members can use checkout, and scheduled billing can issue renewal invoices and send reminders.",
+      "backup": "Scheduled backups will write archives to the configured storage.",
+      "turnstile": "Member sign-ins will use a Turnstile challenge when its keys are configured."
+    },
     "groups": {
       "team": "Team modules",
       "integrations": "Integrations",

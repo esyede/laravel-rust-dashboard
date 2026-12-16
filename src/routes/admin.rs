@@ -137,6 +137,7 @@ pub fn routes(route: &mut Router) {
                 two_factor_settings::admin_passkey_destroy,
             );
             route.get("/admin/features", features::index);
+            route.get("/admin/features/sidebar", features::sidebar);
             route.patch("/admin/features/{feature}", features::update);
             route.post("/admin/features/backup/test/{disk}", backup_disk_tests::store);
             route.post("/admin/features/backup/gdrive-client", gdrive_clients::store);
