@@ -71,7 +71,7 @@ fn connection() -> laravel::Result<db::Connection> {
 
 fn quote(driver: Driver, name: &str) -> String {
     match driver {
-        Driver::MySql => format!("`{}`", name.replace('`', "``")),
+        Driver::MySql | Driver::MariaDb => format!("`{}`", name.replace('`', "``")),
         _ => format!("\"{}\"", name.replace('"', "\"\"")),
     }
 }
@@ -81,6 +81,7 @@ pub fn driver_name() -> laravel::Result<&'static str> {
     Ok(match connection()?.driver() {
         Driver::Postgres => "postgres",
         Driver::MySql => "mysql",
+        Driver::MariaDb => "mariadb",
         _ => "sqlite",
     })
 }
