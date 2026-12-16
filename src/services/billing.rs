@@ -1,6 +1,7 @@
 //! Team subscriptions: trial, checkout, invoices, gateway payments and the
 //! billing heartbeat. Only the team owner manages billing.
 
+use laravel::cache;
 use laravel::db::{self, col, values};
 use laravel::model::create;
 use laravel::time::{SignedDuration, Timestamp, ToSpan};
@@ -1533,6 +1534,13 @@ async fn reconcile() -> u64 {
     for invoice in logged("open payments", open) {
         match sync_invoice(&invoice).await {
             Ok(Ok(_)) => checked += 1,
+            Ok(Err(Error::Gateway(payment_gateways::Error::NotConfigured))) => {
+                let gateway = invoice.gateway.as_deref().unwrap_or_default();
+                let key = format!("billing:reconcile:gateway-not-configured:{gateway}");
+                if cache::add(&key, true, 1.hours()).await.unwrap_or(true) {
+                    tracing::warn!(gateway, invoice = %invoice.number, "billing run: payment gateway not configured");
+                }
+            }
             Ok(Err(error)) => tracing::warn!(?error, invoice = %invoice.number, "billing run: payment status"),
             Err(error) => tracing::error!(%error, invoice = %invoice.number, "billing run: payment status"),
         }
