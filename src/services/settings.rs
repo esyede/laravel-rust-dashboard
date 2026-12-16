@@ -455,6 +455,11 @@ impl Settings {
         self.string(key) == "true"
     }
 
+    pub fn admin_mfa_required(&self) -> bool {
+        laravel::config().section::<Site>().admin_require_mfa
+            || (self.bool("security.two_factor_enabled") && self.bool("security.require_admin_2fa"))
+    }
+
     /// Whether the panel holds a (non-empty) value for `key`.
     pub fn stored(&self, key: &str) -> bool {
         self.stored.get(key).is_some_and(|value| !value.is_empty())

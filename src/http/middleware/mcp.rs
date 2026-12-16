@@ -39,10 +39,11 @@ pub async fn authenticate_mcp(mut request: Request, next: Next) -> laravel::Resu
         response.headers_mut().insert("WWW-Authenticate", "Bearer".parse()?);
         return Ok(response);
     };
-    let per_minute = Settings::load()
-        .await?
-        .int("mcp.rate_per_minute")
-        .clamp(1, u32::MAX as i64) as u32;
+    let settings = Settings::load().await?;
+    if !admin.is_platform_operator() || (settings.admin_mfa_required() && admin.totp_confirmed_at.is_none()) {
+        return Ok(refusal(StatusCode::FORBIDDEN, "operator access denied"));
+    }
+    let per_minute = settings.int("mcp.rate_per_minute").clamp(1, u32::MAX as i64) as u32;
     let key = format!("mcp:{per_minute}:{}", token.id);
     if let Err(throttled) = rate_limit::attempt(&key, Limit::per_minute(per_minute)).await? {
         warn_throttled(&request, "mcp");

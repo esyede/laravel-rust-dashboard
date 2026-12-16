@@ -8,7 +8,7 @@
 {# Equal heights only while the forms are short; once 2FA is on they run long. #}
 <div class="row{% if not confirmed %} row-stretch{% endif %}">
     <div class="col-md-8">
-        {{ manage(base, confirmed, setup, recovery_codes, passkeys, passkeys_enabled, tz) }}
+        {{ manage(base, confirmed, setup, recovery_codes, passkeys, passkeys_enabled, tz, can_disable) }}
     </div>
     <div class="col-md-4">{{ info_box() }}</div>
 </div>

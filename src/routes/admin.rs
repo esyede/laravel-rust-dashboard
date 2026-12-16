@@ -12,7 +12,7 @@ use crate::http::handlers::admin::{
 };
 use crate::http::handlers::two_factor_settings;
 use crate::http::middleware::{
-    AdminSession, feature, redirect_if_signed_in, require_admin, require_admin_two_factor, throttle_admin_magic_link,
+    AdminSession, authorize_admin_panel, feature, redirect_if_signed_in, require_admin, throttle_admin_magic_link,
     throttle_two_factor,
 };
 
@@ -32,7 +32,7 @@ pub fn routes(route: &mut Router) {
         .middleware((
             require_admin,
             Authenticate::via::<AdminSession>(),
-            require_admin_two_factor,
+            authorize_admin_panel,
         ))
         .group(|route| {
             route.redirect("/admin", "/admin/dashboard");

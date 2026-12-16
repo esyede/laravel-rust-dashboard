@@ -17,7 +17,7 @@ mod session;
 mod throttles;
 mod turnstile;
 
-pub use admin::{AdminSession, current_admin, redirect_if_signed_in, require_admin, require_admin_two_factor};
+pub use admin::{AdminSession, authorize_admin_panel, current_admin, redirect_if_signed_in, require_admin};
 pub use api_token::{ApiCaller, api_error, authenticate_token, throttle_api};
 pub use assets::static_cache;
 pub use devices::check_device;

@@ -62,7 +62,18 @@ pub async fn share_page(request: Request, next: Next) -> Response {
         );
         laravel::view::share(
             "nav",
-            nav::admin(&path, &features, crate::services::kyc::pending_count().await),
+            if admin.is_platform_operator() {
+                nav::admin(&path, &features, crate::services::kyc::pending_count().await)
+            } else {
+                nav::scoped_admin(
+                    &path,
+                    &features,
+                    &admin,
+                    settings.admin_mfa_required()
+                        || settings.bool("security.two_factor_enabled")
+                        || admin.totp_confirmed_at.is_some(),
+                )
+            },
         );
     }
 

@@ -13,6 +13,8 @@ pub struct Admin {
     pub name: String,
     pub email: String,
     #[default]
+    pub access_role: String,
+    #[default]
     pub locale: String,
     pub email_verified_at: Option<Timestamp>,
     pub last_login_at: Option<Timestamp>,
@@ -28,6 +30,53 @@ pub struct Admin {
     pub totp_last_step: i64,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+impl Admin {
+    pub const ACCESS_ROLES: [&str; 4] = ["platform", "kyc", "billing", "backup"];
+
+    pub fn is_platform_operator(&self) -> bool {
+        self.access_role == "platform"
+    }
+
+    pub fn section(&self) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
+        match self.access_role.as_str() {
+            "kyc" => Some(("kyc", "/admin/kyc", "ui.admin.kyc", "id-card")),
+            "billing" => Some((
+                "billing",
+                "/admin/billing/invoices",
+                "ui.admin.billing_invoices",
+                "file-text-o",
+            )),
+            "backup" => Some(("backup", "/admin/backups", "ui.admin.backups", "archive")),
+            _ => None,
+        }
+    }
+
+    pub fn can_access(&self, method: &str, path: &str) -> bool {
+        if self.is_platform_operator()
+            || matches!(path, "/admin" | "/admin/dashboard" | "/admin/logout")
+            || path == "/admin/settings/two-factor"
+            || path.starts_with("/admin/settings/two-factor/")
+        {
+            return true;
+        }
+        let in_section =
+            |section: &str| path == section || path.strip_prefix(section).is_some_and(|tail| tail.starts_with('/'));
+        match self.access_role.as_str() {
+            "kyc" => in_section("/admin/kyc"),
+            "billing" => in_section("/admin/billing/invoices"),
+            "backup" if path == "/admin/backups" => matches!(method, "GET" | "HEAD" | "POST"),
+            "backup" => {
+                matches!(method, "GET" | "HEAD")
+                    && path
+                        .strip_prefix("/admin/backups/")
+                        .and_then(|tail| tail.split_once('/'))
+                        .is_some_and(|(_, action)| action == "download")
+            }
+            _ => false,
+        }
+    }
 }
 
 /// Admins are not the session guard's users: `middleware::admin` finds them

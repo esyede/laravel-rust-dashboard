@@ -19,6 +19,15 @@ pub struct Site {
     #[env("BACKUP_SCHEDULE", default = "30 2 * * *")]
     pub backup_schedule: String,
 
+    #[env("ADMIN_REQUIRE_MFA", default = false)]
+    pub admin_require_mfa: bool,
+
+    #[env("BACKUP_MAX_AGE_HOURS", default = 30)]
+    pub backup_max_age_hours: u32,
+
+    #[env("AUDIT_LOG_EXPORT", default = false)]
+    pub audit_log_export: bool,
+
     /// When the scheduler prunes old rows (a cron line).
     #[env("PRUNE_SCHEDULE", default = "0 3 * * *")]
     pub prune_schedule: String,

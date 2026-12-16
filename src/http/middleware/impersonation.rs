@@ -37,6 +37,18 @@ pub async fn impersonation_audit(request: Request, next: Next) -> laravel::Resul
         .session()
         .ok()
         .and_then(|session| session.get::<u64>(IMPERSONATOR_KEY));
+    if let Some(admin_id) = admin_id {
+        let settings = Box::pin(crate::services::settings::Settings::load()).await?;
+        let admin = Box::pin(crate::models::Admin::find(admin_id)).await?;
+        if !admin.is_some_and(|admin| {
+            admin.is_platform_operator()
+                && admin.suspended_at.is_none()
+                && (!settings.admin_mfa_required() || admin.totp_confirmed_at.is_some())
+        }) {
+            request.session()?.invalidate()?;
+            return Ok(Redirect::to("/admin/login").into_response());
+        }
+    }
     let method = request.method().as_str().to_string();
     let path = request.path().to_string();
     if let Some(admin_id) = admin_id

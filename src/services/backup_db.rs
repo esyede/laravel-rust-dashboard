@@ -18,7 +18,7 @@ const RESTORE_PARAMS: usize = 30_000;
 const RESTORE_BATCH: usize = 500;
 
 /// Tables that hold no data worth keeping: the framework's own.
-const SKIP: [&str; 9] = [
+const SKIP: [&str; 10] = [
     "migrations",
     "jobs",
     "job_batches",
@@ -28,6 +28,7 @@ const SKIP: [&str; 9] = [
     "sessions",
     "locks",
     "app_instances",
+    "backup_health",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq)]

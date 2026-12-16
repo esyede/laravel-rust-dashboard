@@ -52,7 +52,11 @@ async fn log(request: &Request, account: &Account, action: &str, properties: Opt
 
 /// The page is there while 2FA is offered or the account relies on it.
 async fn ensure_reachable(account: &Account) -> laravel::Result<()> {
-    if !two_factor::available(&Settings::load().await?) && !account.confirmed() {
+    let settings = Settings::load().await?;
+    if !(account.confirmed()
+        || two_factor::available(&settings)
+        || matches!(account, Account::Admin(_)) && settings.admin_mfa_required())
+    {
         laravel::abort!(404);
     }
     Ok(())
@@ -71,6 +75,8 @@ async fn show(account: Account, side: Side, session: &Session) -> laravel::Resul
         data! {
             base => side.base,
             confirmed => account.confirmed(),
+            can_disable => !matches!(account, Account::Admin(_))
+                || !laravel::config().section::<crate::config::site::Site>().admin_require_mfa,
             setup => session.get::<Value>(SETUP),
             recovery_codes => session.get::<Vec<String>>(RECOVERY).unwrap_or_default(),
             passkeys_enabled => passkeys::enabled(&settings),
@@ -99,7 +105,8 @@ impl Code {
 async fn enable(mut account: Account, side: Side, input: ValidRequest<Code>) -> laravel::Result<Redirect> {
     let (form, request) = input.into_parts();
     let session = request.session()?;
-    if !two_factor::available(&Settings::load().await?) {
+    let settings = Settings::load().await?;
+    if !(two_factor::available(&settings) || matches!(account, Account::Admin(_)) && settings.admin_mfa_required()) {
         laravel::abort!(404);
     }
     if form.code().is_empty() {
@@ -131,6 +138,13 @@ async fn disable(mut account: Account, side: Side, input: ValidRequest<Code>) ->
     let (form, request) = input.into_parts();
     let session = request.session()?;
     ensure_reachable(&account).await?;
+    if matches!(account, Account::Admin(_))
+        && laravel::config()
+            .section::<crate::config::site::Site>()
+            .admin_require_mfa
+    {
+        laravel::abort!(403);
+    }
     match two_factor::disable(&mut account, form.code()).await? {
         Ok(()) => {
             log(&request, &account, "2fa.disabled", None).await;

@@ -37,6 +37,21 @@ pub async fn app_backup(
     Ok(0)
 }
 
+/// Check backup completion, freshness and archive presence for remote monitoring.
+#[command("backup:check")]
+pub async fn backup_check(console: &mut Console) -> laravel::Result<u8> {
+    if !Settings::load().await?.feature("backup") {
+        console.error("the backup feature is off");
+        return Ok(1);
+    }
+    if let Some(issue) = backup::health_issue().await? {
+        console.error(issue);
+        return Ok(1);
+    }
+    console.info("backup healthy");
+    Ok(0)
+}
+
 /// Servers left running would write into the tables being replaced and
 /// keep serving what they cached from the old data.
 async fn servers_stopped(console: &mut Console) -> laravel::Result<bool> {
@@ -125,6 +140,7 @@ pub async fn app_restore(
             return Ok(0);
         }
     };
+    crate::services::activity::backup_restored(&restored.created_at);
     for (table, count) in &restored.tables {
         console.line(format!("  {table:<28} {count}"));
     }

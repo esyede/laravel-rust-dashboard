@@ -129,6 +129,47 @@ database, and `app:restore` refuses while any is up (one that died stops
 counting within 90 seconds; `--while-running` overrides). Start the app again
 afterwards.
 
+
+## Health checks and restore drills
+
+Enable Backup and Admin Alerts to receive a dashboard and email alert when the most recent run
+failed or missed uploads, the latest complete archive is missing, or the last complete snapshot
+is older than `BACKUP_MAX_AGE_HOURS` (default 30). The health record lives in the database so
+web and scheduler processes share it. A deployment starts reporting a healthy backup after its
+first complete run on this version. Choose the maximum age against your schedule and RPO.
+
+```sh
+laravel backup:check
+```
+
+Run this command from an independent monitoring schedule with the deployment's database and
+backup-disk configuration. Alert on a nonzero exit, timeout, or missing check result. For an
+acceptance check in staging, run a complete backup, confirm a healthy result, then check again
+after making the archive unavailable. Also check that stopping the scheduler eventually alerts
+through the age threshold. The check uses backup metadata and archive presence. The restore drill
+verifies the archive and uploads end to end.
+
+Record a recovery point objective (RPO) and recovery time objective (RTO) for the service before
+the drill. As an example, a 24-hour RPO limits acceptable data loss to 24 hours and a two-hour RTO
+limits recovery time to two hours. Pick a recurring calendar slot and repeat after changing the
+database engine, backup storage, or key management.
+
+1. Record the simulated outage time. Provision a disposable environment with a separate database,
+   upload storage, and cache. Stop its app processes and workers. Isolate mail and payment
+   delivery. Give the drill environment access to a read-only copy of the production archive and
+   its referenced blobs, plus the correct recovery key.
+2. Record the start time for recovery. Run migrations in the drill environment, then run
+   `laravel app:restore /path/to/archive.zip --force` there. Configure the
+   drill backup disk to read the archive's companion blobs if the archive stores files separately.
+3. Start only the drill web instance. Check `/ready`, a login flow, a representative record from
+   more than one tenant, and an uploaded file. Confirm a tenant account cannot access another
+   tenant's records. Keep outbound integrations isolated.
+4. Confirm the restore reported success. Compare the outage time with the recovered snapshot time for the measured recovery point.
+   Compare start time with the time the app passed the checks for the measured recovery time.
+   Record archive ID, timings, data checks, and failures. Investigate missed targets and repeat
+   the drill after correcting the cause.
+
+
 ---
 
 [← Back to README](../README.md)

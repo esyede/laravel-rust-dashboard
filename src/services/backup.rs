@@ -258,7 +258,14 @@ pub async fn last() -> laravel::Result<Option<Last>> {
 async fn run_locked() -> laravel::Result<RunResult> {
     // Boxed here and below: the archive work is a deep future, kept off
     // the caller's stack (debug builds on MySQL overflowed it).
+    let started_at = laravel::now().timestamp().as_second();
     let result = Box::pin(run_inner()).await;
+    if let Err(error) = record_health(started_at, result.as_ref().ok()).await {
+        tracing::error!(%error, "backup health update failed");
+        if result.is_ok() {
+            return Err(error);
+        }
+    }
     let last = Last {
         at: laravel::now().strftime("%Y-%m-%d %H:%M:%S").to_string(),
         name: result.as_ref().ok().map(|result| result.name.clone()),
@@ -268,6 +275,58 @@ async fn run_locked() -> laravel::Result<RunResult> {
         tracing::error!("backup last: {error}");
     }
     result
+}
+
+#[laravel::model::model(table = "backup_health")]
+struct BackupHealth {
+    id: u64,
+    outcome: String,
+    success_at: Option<i64>,
+    archive: Option<String>,
+}
+
+async fn record_health(started_at: i64, result: Option<&RunResult>) -> laravel::Result<()> {
+    let outcome = match result {
+        Some(result) if result.missing == 0 => {
+            laravel::db::table("backup_health")
+                .upsert(
+                    [laravel::db::values! { id: 1, outcome: "complete", success_at: started_at, archive: &result.name }],
+                    ["id"], ["outcome", "success_at", "archive"],
+                ).await?;
+            return Ok(());
+        }
+        Some(_) => "incomplete",
+        None => "failed",
+    };
+    laravel::db::table("backup_health")
+        .upsert([laravel::db::values! { id: 1, outcome: outcome }], ["id"], ["outcome"])
+        .await?;
+    Ok(())
+}
+
+pub async fn health_issue() -> laravel::Result<Option<&'static str>> {
+    let Some(state) = BackupHealth::find(1u64).await? else {
+        return Ok(Some("no complete backup has been recorded"));
+    };
+    match state.outcome.as_str() {
+        "failed" => return Ok(Some("the latest backup failed")),
+        "incomplete" => return Ok(Some("the latest backup is missing uploads")),
+        _ => {}
+    }
+    let max_age = i64::from(
+        laravel::config()
+            .section::<crate::config::site::Site>()
+            .backup_max_age_hours
+            .max(1),
+    );
+    let cutoff = laravel::now().timestamp().as_second() - max_age * 3600;
+    if state.success_at.is_none_or(|at| at < cutoff) {
+        return Ok(Some("the latest complete backup is too old"));
+    }
+    match state.archive {
+        Some(name) if has(&name).await? => Ok(None),
+        _ => Ok(Some("the latest complete archive is absent from the backup disk")),
+    }
 }
 
 async fn run_inner() -> laravel::Result<RunResult> {

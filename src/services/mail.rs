@@ -34,6 +34,7 @@ const PLACEHOLDERS: &[(&str, &[&str])] = &[
     ("admin.alert_failed_jobs", &["app", "count", "link"]),
     ("admin.alert_queue_stuck", &["app", "count", "link"]),
     ("admin.alert_payments_refused", &["app", "count", "link"]),
+    ("admin.alert_backup_unhealthy", &["app", "link"]),
 ];
 
 fn placeholder() -> &'static Regex {

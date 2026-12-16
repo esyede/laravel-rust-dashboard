@@ -120,6 +120,33 @@ pub fn member(path: &str, unread: i64, features: &HashMap<&str, bool>, team: Opt
     groups
 }
 
+pub fn scoped_admin(
+    path: &str,
+    features: &HashMap<&str, bool>,
+    admin: &crate::models::Admin,
+    two_factor: bool,
+) -> Vec<NavGroup> {
+    let mut items = Vec::new();
+    if let Some((_, url, label, icon)) = admin
+        .section()
+        .filter(|(feature, ..)| features.get(feature) == Some(&true))
+    {
+        items.push(item(path, url, label, icon));
+    }
+    if two_factor {
+        items.push(item(
+            path,
+            "/admin/settings/two-factor",
+            "settings.two_factor.title",
+            "lock",
+        ));
+    }
+    vec![NavGroup {
+        label: "ui.admin.manage",
+        items,
+    }]
+}
+
 /// The admin panel sidebar.
 pub fn admin(path: &str, features: &HashMap<&str, bool>, kyc_pending: i64) -> Vec<NavGroup> {
     let enabled = |key: &str| features.get(key).copied().unwrap_or(false);

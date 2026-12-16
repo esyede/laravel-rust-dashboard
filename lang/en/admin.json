@@ -136,6 +136,11 @@
         "body": "{1} A test job has waited 1 minute for a worker; check the queue worker.|[2,*] A test job has waited :count minutes for a worker; check the queue worker.",
         "action": "See the queue"
       },
+      "backup_unhealthy": {
+        "title": "Backup needs attention",
+        "body": "The latest backup failed, is incomplete, or could not be verified within the configured time.",
+        "action": "Open backups"
+      },
       "payments_refused": {
         "title": "Payment messages were refused",
         "body": "{1} 1 gateway message had a wrong signature or amount.|[2,*] :count gateway messages had a wrong signature or amount.",

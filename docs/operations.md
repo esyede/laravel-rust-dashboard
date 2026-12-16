@@ -40,6 +40,58 @@ laravel app:rotate-key                                 # after changing APP_KEY
   binary), the container image and older environment names:
   [Deployment](deployment.md). Backups: [Backups and Restore](backups.md).
 
+## Platform operators and audit
+
+Run migrations from the new release before starting its web processes. Review existing operator access after migration.
+Existing accounts and `admin:create` without a role start with platform access.
+Use the deployment console to assign the smallest role needed.
+
+| Role | Panel access |
+| --- | --- |
+| platform | Full platform administration, including impersonation, configuration and MCP |
+| kyc | Review KYC submissions and open their documents |
+| billing | View invoices and perform invoice operations |
+| backup | List, run and download backups |
+
+To create or reassign an operator:
+
+```sh
+laravel admin:create reviewer@example.com "KYC Reviewer" --role=kyc
+laravel admin:role operator@example.com backup
+```
+
+Role changes are checked on subsequent requests and revoke the operator's MCP tokens.
+Keep at least one platform operator for provisioning and recovery. Enable the relevant panel
+feature for each scoped role before handing over the account.
+
+`ADMIN_REQUIRE_MFA` defaults to `false` for development. In production, have existing platform
+operators enroll in TOTP, store recovery codes securely and verify a fresh sign-in first. Set
+`ADMIN_REQUIRE_MFA=true` on every application instance and restart them. This deployment setting
+requires operator enrollment independently of the general 2FA switch and prevents removal of
+operator TOTP while enabled. Existing enrolled operators still complete the normal login
+challenge. Verify that an unenrolled operator is redirected to setup and that a protected panel
+page becomes reachable after enrollment. Coordinate new operator enrollment with the account owner
+using a verified mailbox. Review or revoke pre-existing MCP credentials during rollout because the
+MCP endpoint authenticates bearer tokens issued through the panel.
+
+For off-host audit retention, set `AUDIT_LOG_EXPORT=true`. Use `LOG_CHANNEL=stderr` and
+`LOG_FORMAT=json` at `LOG_LEVEL=info` or more verbose. Collect JSON lines whose message is
+`audit.event` and decode the `fields.audit_event` JSON string.
+Forward only the resulting event objects. Include service and deployment identifiers at the
+collector so IDs scoped to different databases remain distinguishable. The export includes
+action, time, actor, team and subject identifiers when available, and the local activity ID when
+the database insert succeeded. Operator provisioning, role changes, and completed restores made through the CLI also
+emit events. Correlate these console events with your shell or deployment audit logs for operator identity. The export excludes free-form activity properties and request headers.
+
+Run the collector with a persistent buffer and its own credentials. Route events over TLS to a
+destination with append-only ingestion and retention managed separately from the app. Give the
+app and collector writer no permission to rewrite or delete stored events. Configure alerts for
+collector failures or missing ingestion. To validate, change a disposable operator's role and
+check that the destination records its ID and new role. Then test a panel action and trace its
+actor and subject IDs. Local activity pruning still follows `PRUNE_ACTIVITY_LOGS_DAYS`. Set the
+destination's retention for your investigation and privacy requirements. Log forwarding depends on
+the deployed collector and storage policy.
+
 ---
 
 [← Back to README](../README.md)

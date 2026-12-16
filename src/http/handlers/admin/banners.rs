@@ -115,7 +115,8 @@ pub async fn store(
     if !errors.is_empty() {
         return Ok(invalid(&request, None, echo, errors, max_mb));
     }
-    let row = content::create_banner(input).await?;
+    // Keep the locked upload future off the request stack.
+    let row = Box::pin(content::create_banner(input)).await?;
     log(&request, &admin, "admin.banner_created", &row).await;
     request.session()?.flash("flash.success", "banners.admin.created");
     Ok(htmx::location(&request, "/admin/banners"))

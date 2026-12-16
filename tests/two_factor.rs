@@ -201,10 +201,14 @@ async fn a_member_arms_and_disarms_two_factor(app: Application) -> laravel::Resu
 async fn an_impersonating_admin_cannot_change_the_factors(app: Application) -> laravel::Result<()> {
     switch("security.two_factor_enabled", true).await?;
     let user = member("viewed@example.com").await?;
+    let admin = create!(Admin {
+        email: "impersonator@example.com"
+    })
+    .await?;
 
     app.post("/settings/two-factor/enable")
         .acting_as(&user)
-        .with_session(json!({ admin_auth::IMPERSONATOR_KEY: 1 }))
+        .with_session(json!({ admin_auth::IMPERSONATOR_KEY: admin.id }))
         .await
         .assert_redirect_to("/settings/two-factor")
         .assert_session_has("flash.error", "settings.two_factor.impersonating");
@@ -405,5 +409,38 @@ async fn a_stale_tab_regenerating_codes_does_not_rearm_a_disabled_secret(_app: A
     let stored = User::find(user.id).await?.unwrap();
     assert!(stored.totp_confirmed_at.is_none());
     assert!(stored.totp_secret.is_none());
+    Ok(())
+}
+
+fn app_with_required_operator_mfa() -> Application {
+    app::testing::configure().with_env("ADMIN_REQUIRE_MFA", "true").create()
+}
+
+#[laravel::test(app = app_with_required_operator_mfa)]
+async fn required_operator_mfa_can_enroll_with_global_two_factor_off(app: Application) -> laravel::Result<()> {
+    switch("security.two_factor_enabled", false).await?;
+    let admin = create!(Admin {
+        email: "operator@example.com"
+    })
+    .await?;
+    app.get("/admin/dashboard")
+        .acting_as(&admin)
+        .await
+        .assert_redirect_to("/admin/settings/two-factor");
+    app.get("/admin/settings/two-factor")
+        .acting_as(&admin)
+        .await
+        .assert_ok();
+    app.post("/admin/settings/two-factor/enable")
+        .acting_as(&admin)
+        .form([("code", "")])
+        .await
+        .assert_redirect_to("/admin/settings/two-factor");
+    assert!(Admin::find(admin.id).await?.expect("admin").totp_secret.is_some());
+    app.post("/admin/settings/two-factor/disable")
+        .acting_as(&admin)
+        .form([("code", "123456")])
+        .await
+        .assert_status(403);
     Ok(())
 }

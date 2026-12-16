@@ -1,8 +1,12 @@
 //! The audit trail: who did what, from where.
 
+use std::future::IntoFuture;
+
 use laravel::http::Request;
 use laravel::model::create;
-use serde_json::Value;
+use serde_json::{Value, json};
+
+use crate::config::site::Site;
 
 use laravel::time::Timestamp;
 use serde::Serialize;
@@ -102,23 +106,79 @@ pub async fn log_system(request: &Request, entry: Entry<'_>) {
 async fn record(request: &Request, actor_type: &str, actor_id: Option<u64>, entry: Entry<'_>) {
     let user_agent = request.header("user-agent").unwrap_or_default();
     let category = entry.action.split('.').next().unwrap_or_default();
-    let row = create!(ActivityLog {
-        actor_type: actor_type,
-        actor_id: actor_id,
-        team_id: entry.team_id,
-        action: entry.action,
-        category: category,
-        subject_type: (!entry.subject_type.is_empty()).then_some(entry.subject_type),
-        subject_id: (!entry.subject_type.is_empty()).then_some(entry.subject_id),
-        properties: entry.properties,
-        ip: truncate(&request.ip().to_string(), 45),
-        user_agent: truncate(user_agent, 255),
-        created_at: laravel::now(),
-    })
+    let target = match entry.action {
+        "admin.backup_downloaded" | "admin.backup_deleted" => Some("archive"),
+        "admin.kyc_file_viewed" => Some("file_kind"),
+        _ => None,
+    };
+    let target = target.zip(
+        entry
+            .properties
+            .as_ref()
+            .and_then(|properties| properties.get("file"))
+            .cloned(),
+    );
+    let row = Box::pin(
+        create!(ActivityLog {
+            actor_type: actor_type,
+            actor_id: actor_id,
+            team_id: entry.team_id,
+            action: entry.action,
+            category: category,
+            subject_type: (!entry.subject_type.is_empty()).then_some(entry.subject_type),
+            subject_id: (!entry.subject_type.is_empty()).then_some(entry.subject_id),
+            properties: entry.properties,
+            ip: truncate(&request.ip().to_string(), 45),
+            user_agent: truncate(user_agent, 255),
+            created_at: laravel::now(),
+        })
+        .into_future(),
+    )
     .await;
-    if let Err(error) = row {
-        tracing::error!(%error, action = entry.action, "activity log failed");
+    let row_id = match row {
+        Ok(row) => Some(row.id),
+        Err(error) => {
+            tracing::error!(%error, action = entry.action, "activity log failed");
+            None
+        }
+    };
+    if laravel::config().section::<Site>().audit_log_export {
+        let mut event = json!({
+            "action": entry.action,
+            "actor_type": actor_type,
+            "actor_id": actor_id,
+            "team_id": entry.team_id,
+            "subject_type": entry.subject_type,
+            "subject_id": (!entry.subject_type.is_empty()).then_some(entry.subject_id),
+            "activity_id": row_id,
+        });
+        if let Some((key, value)) = target {
+            event[key] = value;
+        }
+        emit(event);
     }
+}
+
+pub fn backup_restored(snapshot_at: &str) {
+    if laravel::config().section::<Site>().audit_log_export {
+        emit(json!({
+            "action": "backup.restored", "actor_type": "console", "snapshot_at": snapshot_at,
+        }));
+    }
+}
+
+pub fn operator_access_changed(action: &str, id: u64, role: &str) {
+    if laravel::config().section::<Site>().audit_log_export {
+        emit(json!({
+            "action": action, "actor_type": "console", "subject_type": "admin",
+            "subject_id": id, "access_role": role,
+        }));
+    }
+}
+
+fn emit(mut event: Value) {
+    event["occurred_at"] = json!(laravel::now().timestamp().to_string());
+    tracing::info!(audit_event = %event, "audit.event");
 }
 
 fn truncate(value: &str, max: usize) -> String {

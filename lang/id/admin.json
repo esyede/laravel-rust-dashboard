@@ -136,6 +136,11 @@
         "body": "{1} Job uji sudah menunggu worker 1 menit; periksa worker antrean.|[2,*] Job uji sudah menunggu worker :count menit; periksa worker antrean.",
         "action": "Lihat antrean"
       },
+      "backup_unhealthy": {
+        "title": "Backup perlu diperiksa",
+        "body": "Backup terakhir gagal, tidak lengkap, atau tidak dapat diverifikasi dalam batas waktu yang ditetapkan.",
+        "action": "Buka backup"
+      },
       "payments_refused": {
         "title": "Pesan pembayaran ditolak",
         "body": "{1} 1 pesan gateway bertanda tangan atau berjumlah salah.|[2,*] :count pesan gateway bertanda tangan atau berjumlah salah.",

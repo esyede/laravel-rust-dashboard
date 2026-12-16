@@ -535,3 +535,63 @@ async fn uploads_added_after_the_backup_go_with_their_rows(_app: Application) ->
     assert!(storage::missing("kyc/0123abcd.bin").await?);
     Ok(())
 }
+
+#[laravel::test]
+async fn scoped_operators_are_limited_to_their_work(app: Application) -> laravel::Result<()> {
+    enable().await?;
+    let reviewer = create!(Admin {
+        email: "reviewer@example.com",
+        access_role: "kyc"
+    })
+    .await?;
+    let backup_operator = create!(Admin {
+        email: "backups@example.com",
+        access_role: "backup"
+    })
+    .await?;
+
+    app.get("/admin/backups").acting_as(&reviewer).await.assert_status(403);
+    app.get("/admin/settings").acting_as(&reviewer).await.assert_status(403);
+    app.get("/admin/dashboard")
+        .acting_as(&backup_operator)
+        .await
+        .assert_redirect_to("/admin/backups");
+    app.get("/admin/backups").acting_as(&backup_operator).await.assert_ok();
+    app.delete("/admin/backups/backup-20261216-000000.zip")
+        .acting_as(&backup_operator)
+        .await
+        .assert_status(403);
+    Ok(())
+}
+
+#[laravel::test]
+async fn backup_health_tracks_completion_failure_and_staleness(app: Application) -> laravel::Result<()> {
+    use app::services::admin_alerts;
+    use laravel::time::ToSpan;
+
+    let root = admin().await?;
+    let mail = laravel::mail::fake();
+    enable().await?;
+    storage::fake("local")?;
+    assert!(backup::health_issue().await?.is_some());
+    backup::run().await?.expect("backup");
+    assert_eq!(backup::health_issue().await?, None);
+
+    settings::update(&[("backup.disk".into(), "s3".into())]).await?.ok();
+    assert!(backup::run().await.is_err());
+    assert_eq!(backup::health_issue().await?, Some("the latest backup failed"));
+    assert!(admin_alerts::check().await?.contains(&admin_alerts::kind::BACKUP));
+    mail.assert_sent_where::<laravel::mail::Message>(|message| {
+        message.has_to(&root.email) && message.subject().contains("Backup needs attention")
+    });
+
+    settings::update(&[("backup.disk".into(), "local".into())]).await?.ok();
+    backup::run().await?.expect("backup after failure");
+    assert_eq!(backup::health_issue().await?, None);
+    app.travel(31.hours());
+    assert_eq!(
+        backup::health_issue().await?,
+        Some("the latest complete backup is too old")
+    );
+    Ok(())
+}

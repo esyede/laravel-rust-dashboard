@@ -14,10 +14,11 @@ use crate::services::{billing, failed_jobs, mail, mail_suppressions};
 pub mod kind {
     pub const FAILED_JOBS: &str = "failed_jobs";
     pub const QUEUE_STUCK: &str = "queue_stuck";
+    pub const BACKUP: &str = "backup_unhealthy";
     pub const PAYMENTS: &str = "payments_refused";
 }
 
-const KINDS: [&str; 3] = [kind::FAILED_JOBS, kind::QUEUE_STUCK, kind::PAYMENTS];
+const KINDS: [&str; 4] = [kind::FAILED_JOBS, kind::QUEUE_STUCK, kind::PAYMENTS, kind::BACKUP];
 
 /// How long an alert shows on the dashboard.
 pub const SHOWN_HOURS: i64 = 24;
@@ -81,6 +82,18 @@ async fn measure(kind: &str, since: Timestamp, now: Timestamp, settings: &Settin
     match kind {
         kind::FAILED_JOBS => FailedJob::query().filter(FailedJob::failed_at.gt(since)).count().await,
         kind::QUEUE_STUCK => queue_stuck(now, settings).await,
+        kind::BACKUP if !settings.feature("backup") => Ok(0),
+        kind::BACKUP => match crate::services::backup::health_issue().await {
+            Ok(None) => Ok(0),
+            Ok(Some(issue)) => {
+                tracing::warn!(issue, "backup unhealthy");
+                Ok(1)
+            }
+            Err(error) => {
+                tracing::error!(%error, "backup health check failed");
+                Ok(1)
+            }
+        },
         _ => {
             let refused = [billing::outcome::AMOUNT, billing::outcome::SIGNATURE];
             PaymentEvent::query()
@@ -158,6 +171,9 @@ async fn raise(kind: &str, count: u64, now: Timestamp) {
         tracing::error!(%error, kind, "admin alert recipients");
         Vec::new()
     }) {
+        if !(admin.is_platform_operator() || (kind == kind::BACKUP && admin.access_role == "backup")) {
+            continue;
+        }
         if mail_suppressions::suppressed(&admin.email).await.unwrap_or(false) {
             continue;
         }
@@ -181,6 +197,7 @@ async fn raise(kind: &str, count: u64, now: Timestamp) {
 pub fn link(kind: &str) -> &'static str {
     match kind {
         kind::PAYMENTS => "/admin/billing/invoices",
+        kind::BACKUP => "/admin/backups",
         _ => "/admin/failed-jobs",
     }
 }

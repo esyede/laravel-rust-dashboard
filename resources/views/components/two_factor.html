@@ -10,7 +10,7 @@
 </div>
 {% endmacro %}
 
-{% macro manage(base, confirmed, setup, recovery_codes, passkeys, passkeys_enabled, tz) %}
+{% macro manage(base, confirmed, setup, recovery_codes, passkeys, passkeys_enabled, tz, can_disable=true) %}
 {% if recovery_codes %}
 {% call box(t('settings.two_factor.recovery_title'), t('settings.two_factor.recovery_warning'), 'warning') %}
 <ul class="plain-list text-mono row" data-recovery-codes>
@@ -50,6 +50,7 @@
 </form>
 {% endcall %}
 {{ passkey_box(base, passkeys, passkeys_enabled, tz) }}
+{% if can_disable %}
 {% call box(t('settings.two_factor.disable'), '', 'danger') %}
 <form method="post" action="{{ base }}/disable" hx-disabled-elt="find button[type=submit]">
     {{ csrf_field() }}
@@ -61,6 +62,7 @@
     <button type="submit" class="btn btn-danger btn-sm"><i class="fa fa-times"></i> {{ t('settings.two_factor.disable') }}</button>
 </form>
 {% endcall %}
+{% endif %}
 {% else %}
 {% call box(t('settings.two_factor.status_title'), t('settings.two_factor.enable_hint'), status='off') %}
 <div class="second-step-hero">

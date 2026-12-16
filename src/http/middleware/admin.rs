@@ -78,27 +78,38 @@ pub async fn redirect_if_signed_in(members: Auth<User>, request: Request, next: 
     Ok(next.run(request).await)
 }
 
-/// Paths an admin without 2FA can still reach while it is mandatory.
-const SETUP_PATHS: &[&str] = &["/admin/settings/two-factor", "/admin/logout"];
+const SETUP_PATH: &str = "/admin/settings/two-factor";
 
-/// Keeps admins without 2FA on its setup page while
-/// `security.require_admin_2fa` is on. Run after `require_admin`.
+/// Enforces operator enrollment and access after the admin guard.
 #[middleware]
-pub async fn require_admin_two_factor(request: Request, next: Next) -> laravel::Result<Response> {
+pub async fn authorize_admin_panel(request: Request, next: Next) -> laravel::Result<Response> {
     let path = request.path();
-    if SETUP_PATHS.iter().any(|prefix| path.starts_with(prefix)) {
+    if path == "/admin/logout" || path == SETUP_PATH || path.starts_with("/admin/settings/two-factor/") {
         return Ok(next.run(request).await);
     }
     let Some(admin) = current_admin(&request).await else {
-        return Ok(next.run(request).await);
+        laravel::abort!(403);
     };
-    let settings = crate::services::settings::Settings::load().await?;
-    if admin.totp_confirmed_at.is_some()
-        || !settings.bool("security.two_factor_enabled")
-        || !settings.bool("security.require_admin_2fa")
+    if admin.totp_confirmed_at.is_none()
+        && Box::pin(crate::services::settings::Settings::load())
+            .await?
+            .admin_mfa_required()
     {
-        return Ok(next.run(request).await);
+        request.session()?.flash("flash.error", "admin.two_factor.required");
+        return Ok(Redirect::to(SETUP_PATH).into_response());
     }
-    request.session()?.flash("flash.error", "admin.two_factor.required");
-    Ok(Redirect::to("/admin/settings/two-factor").into_response())
+    if !admin.can_access(request.method().as_str(), path) {
+        laravel::abort!(403);
+    }
+    if !admin.is_platform_operator() && matches!(path, "/admin" | "/admin/dashboard") {
+        let settings = Box::pin(crate::services::settings::Settings::load()).await?;
+        if let Some((_, path, _, _)) = admin.section().filter(|(feature, ..)| settings.feature(feature)) {
+            return Ok(Redirect::to(path).into_response());
+        }
+        if admin.totp_confirmed_at.is_some() || settings.bool("security.two_factor_enabled") {
+            return Ok(Redirect::to(SETUP_PATH).into_response());
+        }
+        laravel::abort!(403);
+    }
+    Ok(next.run(request).await)
 }
