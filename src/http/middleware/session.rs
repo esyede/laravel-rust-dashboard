@@ -24,8 +24,17 @@ pub async fn web_session(request: Request, next: Next) -> laravel::Result<Respon
 /// `web_session` lets through without one are reads, which it never blocks.
 #[middleware]
 pub async fn prevent_request_forgery(request: Request, next: Next) -> laravel::Result<Response> {
-    if request.extension::<Session>().is_none() {
+    let Some(session) = request.extension::<Session>() else {
         return Ok(next.run(request).await);
+    };
+    use crate::services::backup::{RESTORE_SESSION_EPOCH, session_epoch};
+    let previous = session.get::<String>(RESTORE_SESSION_EPOCH);
+    let current = session_epoch().await?;
+    if previous != current {
+        session.invalidate()?;
+        if let Some(epoch) = current {
+            session.put(RESTORE_SESSION_EPOCH, epoch);
+        }
     }
     PreventRequestForgery::default().handle(request, next).await
 }

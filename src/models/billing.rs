@@ -68,6 +68,8 @@ pub struct Invoice {
     pub created_by: Option<u64>,
     #[default]
     pub attempts: i32,
+    pub pending_payment_gateway: Option<String>,
+    pub pending_payment_channel: Option<String>,
     pub gateway: Option<String>,
     pub gateway_reference: Option<String>,
     pub gateway_merchant_ref: Option<String>,
@@ -147,4 +149,24 @@ pub struct PaymentChannel {
     pub is_active: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+#[model(table = "billing_mail_outbox")]
+pub struct BillingMail {
+    pub id: u64,
+    pub invoice_id: u64,
+    pub recipient: String,
+    pub locale: String,
+    pub data: serde_json::Value,
+    pub available_at: i64,
+}
+
+#[model]
+pub struct PaymentAttempt {
+    pub id: u64,
+    pub invoice_id: u64,
+    pub merchant_ref: String,
+    pub attempt: i32,
+    pub gateway: String,
+    pub reference: Option<String>,
 }

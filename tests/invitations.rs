@@ -559,3 +559,24 @@ async fn a_double_submitted_resend_renews_the_link_once(_app: Application) -> la
     assert!(invitations::find_by_token(&raw).await?.is_some());
     Ok(())
 }
+
+#[laravel::test]
+async fn an_invite_loaded_before_resend_cannot_be_claimed(_app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@saas.test").await?;
+    let mut member = onboarded("member@saas.test").await?;
+    let raw = invitations::invite(&owner, "owner", &team, &member.email, "viewer")
+        .await?
+        .unwrap();
+    let old = invitations::find_by_token(&raw).await?.unwrap();
+    let (new, _) = invitations::resend("owner", &team, old.clone())
+        .await?
+        .unwrap()
+        .unwrap();
+
+    assert!(matches!(
+        invitations::accept_invitation(&mut member, old).await?,
+        Err(invitations::InvitationError::Used)
+    ));
+    assert_eq!(invitations::accept(&mut member, &new).await?.unwrap().id, team.id);
+    Ok(())
+}

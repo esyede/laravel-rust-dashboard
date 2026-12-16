@@ -16,7 +16,7 @@ pub use activity_log::ActivityLog;
 pub use admin::{Admin, AdminMcpToken};
 pub use admin_alert::{AdminAlert, QueueHeartbeat};
 pub use auth_token::{AdminAuthToken, AuthToken};
-pub use billing::{Invoice, PaymentChannel, PaymentEvent, Plan, Subscription};
+pub use billing::{BillingMail, Invoice, PaymentAttempt, PaymentChannel, PaymentEvent, Plan, Subscription};
 pub use content::{Banner, News, NewsRead};
 pub use failed_job::FailedJob;
 pub use mail_log::MailLog;

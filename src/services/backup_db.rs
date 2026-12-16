@@ -10,12 +10,18 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use laravel::db::AssertSqlSafe;
 use laravel::db::{self, Driver, Row, Values};
+use laravel::model::create;
+use laravel::stream::TryStreamExt;
 use laravel::time::Timestamp;
+
+use crate::models::Setting;
+use crate::services::backup::RESTORE_SESSION_EPOCH;
 use serde_json::{Value, json};
 
 pub const DUMP_FOLDER: &str = "database/";
 const RESTORE_PARAMS: usize = 30_000;
 const RESTORE_BATCH: usize = 500;
+const CREDENTIAL_TABLES: [&str; 4] = ["auth_tokens", "admin_auth_tokens", "api_tokens", "admin_mcp_tokens"];
 
 /// Tables that hold no data worth keeping: the framework's own.
 const SKIP: [&str; 10] = [
@@ -190,6 +196,9 @@ pub async fn dump<W: Write + std::io::Seek>(archive: &mut zip::ZipWriter<W>) -> 
     let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let mut counts = BTreeMap::new();
     for table in tables().await? {
+        if CREDENTIAL_TABLES.contains(&table.as_str()) {
+            continue;
+        }
         let columns = columns(&table).await?;
         let names: Vec<&str> = columns.iter().map(|(name, _)| name.as_str()).collect();
         let list = names
@@ -197,25 +206,26 @@ pub async fn dump<W: Write + std::io::Seek>(archive: &mut zip::ZipWriter<W>) -> 
             .map(|name| quote(driver, name))
             .collect::<Vec<_>>()
             .join(", ");
-        let rows = connection
+        let mut rows = connection
             .query(AssertSqlSafe(format!("SELECT {list} FROM {}", quote(driver, &table))))
-            .select()
-            .await?;
+            .cursor();
         archive
             .start_file(format!("{DUMP_FOLDER}{table}.jsonl"), options)
             .map_err(zip_error)?;
         writeln!(archive, "{}", json!({ "columns": names }))?;
-        for row in &rows {
+        let mut count = 0;
+        while let Some(row) = rows.try_next().await? {
             let mut values = Vec::with_capacity(columns.len());
             for (index, (_, kind)) in columns.iter().enumerate() {
                 values.push(
-                    dump_value(row, index, *kind)
+                    dump_value(&row, index, *kind)
                         .map_err(|error| laravel::Error::msg(format!("dump {table}: {error}")))?,
                 );
             }
             writeln!(archive, "{}", Value::Array(values))?;
+            count += 1;
         }
-        counts.insert(table, rows.len() as i64);
+        counts.insert(table, count);
     }
     Ok(counts)
 }
@@ -341,15 +351,15 @@ async fn restore_order(tables: &[String]) -> laravel::Result<Vec<String>> {
     Ok(ordered)
 }
 
-struct TableDump {
+struct TableDump<'a, R: Read> {
     columns: Vec<String>,
-    rows: Vec<Vec<Value>>,
+    lines: std::io::Lines<std::io::BufReader<zip::read::ZipFile<'a, R>>>,
 }
 
-fn read_dump<R: Read + std::io::Seek>(
-    archive: &mut zip::ZipArchive<R>,
+fn read_dump<'a, R: Read + std::io::Seek>(
+    archive: &'a mut zip::ZipArchive<R>,
     table: &str,
-) -> laravel::Result<Option<TableDump>> {
+) -> laravel::Result<Option<TableDump<'a, R>>> {
     let entry = match archive.by_name(&format!("{DUMP_FOLDER}{table}.jsonl")) {
         Ok(entry) => entry,
         Err(zip::result::ZipError::FileNotFound) => return Ok(None),
@@ -364,17 +374,7 @@ fn read_dump<R: Read + std::io::Seek>(
     };
     let columns: Vec<String> = serde_json::from_value(header["columns"].clone())
         .map_err(|error| laravel::Error::msg(format!("{table} header: {error}")))?;
-    let mut rows = Vec::new();
-    for (n, line) in lines.enumerate() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        let values: Vec<Value> = serde_json::from_str(&line)
-            .map_err(|error| laravel::Error::msg(format!("{table} row {}: {error}", n + 1)))?;
-        rows.push(values);
-    }
-    Ok(Some(TableDump { columns, rows }))
+    Ok(Some(TableDump { columns, lines }))
 }
 
 /// Replaces every row of the database with the archive's.
@@ -385,26 +385,33 @@ pub async fn restore<R: Read + std::io::Seek>(
     let mut plans = Vec::new();
     for table in &ordered {
         let kinds: HashMap<String, Kind> = columns(table).await?.into_iter().collect();
-        plans.push((table.clone(), kinds, read_dump(archive, table)?));
+        plans.push((table.clone(), kinds));
     }
-    let counts = db::transaction(async |_| {
-        for (table, _, _) in plans.iter().rev() {
+    db::transaction(async |_| {
+        for (table, _) in plans.iter().rev() {
             db::table(table.as_str()).delete().await?;
         }
         let mut counts = BTreeMap::new();
-        for (table, kinds, dump) in &plans {
-            let Some(dump) = dump else { continue };
-            let keep = dump
-                .columns
-                .iter()
-                .filter(|name| kinds.contains_key(*name))
-                .count()
-                .max(1);
+        for (table, kinds) in &plans {
+            if CREDENTIAL_TABLES.contains(&table.as_str()) {
+                continue;
+            }
+            let Some(TableDump { columns, lines }) = read_dump(archive, table)? else {
+                continue;
+            };
+            let keep = columns.iter().filter(|name| kinds.contains_key(*name)).count().max(1);
             let batch_size = RESTORE_BATCH.min(RESTORE_PARAMS / keep).max(1);
             let mut batch = Vec::with_capacity(batch_size);
-            for (n, row) in dump.rows.iter().enumerate() {
+            let mut count = 0;
+            for (n, line) in lines.enumerate() {
+                let line = line?;
+                if line.trim().is_empty() {
+                    continue;
+                }
+                let row: Vec<Value> = serde_json::from_str(&line)
+                    .map_err(|error| laravel::Error::msg(format!("{table} row {}: {error}", n + 1)))?;
                 let mut values = Values::new();
-                for (i, name) in dump.columns.iter().enumerate() {
+                for (i, name) in columns.iter().enumerate() {
                     let (Some(kind), Some(value)) = (kinds.get(name), row.get(i)) else {
                         continue;
                     };
@@ -412,6 +419,7 @@ pub async fn restore<R: Read + std::io::Seek>(
                         .map_err(|error| laravel::Error::msg(format!("restore {table} row {}: {error}", n + 1)))?;
                 }
                 batch.push(values);
+                count += 1;
                 if batch.len() == batch_size {
                     db::table(table.as_str()).insert(std::mem::take(&mut batch)).await?;
                 }
@@ -419,13 +427,23 @@ pub async fn restore<R: Read + std::io::Seek>(
             if !batch.is_empty() {
                 db::table(table.as_str()).insert(batch).await?;
             }
-            counts.insert(table.clone(), dump.rows.len() as i64);
+            counts.insert(table.clone(), count);
         }
+        Setting::query()
+            .filter(Setting::key.eq(RESTORE_SESSION_EPOCH))
+            .delete()
+            .await?;
+        reset_sequences(&ordered).await?;
+        let (epoch, _) = crate::services::auth::generate_token();
+        create!(Setting {
+            key: RESTORE_SESSION_EPOCH,
+            group: "security",
+            value: json!(epoch)
+        })
+        .await?;
         Ok::<_, laravel::Error>(counts)
     })
-    .await?;
-    reset_sequences(&ordered).await?;
-    Ok(counts)
+    .await
 }
 
 /// PostgreSQL keeps id counters apart from the rows. A counter never goes

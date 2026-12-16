@@ -122,18 +122,34 @@ pub async fn consume_magic_link(
         return Ok(Err(AuthError::InvalidLink));
     }
     let email = normalize_email(&token.email);
-    let existing = User::first_where(User::email.eq(&email)).await?;
-
-    match &existing {
-        None if token.purpose == PURPOSE_LOGIN => return Ok(Err(AuthError::InvalidLink)),
-        None if !signup_enabled => return Ok(Err(AuthError::SignupDisabled)),
-        Some(user) if user.suspended_at.is_some() => return Ok(Err(AuthError::Suspended)),
-        _ => {}
-    }
-
-    // The claim and the account change commit together: a failure leaves
-    // the link usable.
     db::transaction(async |_| {
+        // Lock an account by primary key. A locking lookup for a missing
+        // signup address can hold a MySQL gap lock while another signup inserts it.
+        let account_id = match token.user_id {
+            Some(id) => Some(id),
+            None if token.purpose == PURPOSE_SIGNUP => {
+                User::first_where(User::email.eq(&email)).await?.map(|user| user.id)
+            }
+            None => return Ok(Err(AuthError::InvalidLink)),
+        };
+        let existing = if let Some(id) = account_id {
+            User::query()
+                .filter(User::id.eq(id))
+                .lock_for_update()
+                .first()
+                .await?
+                .filter(|user| normalize_email(&user.email) == email)
+        } else {
+            None
+        };
+        match &existing {
+            None if account_id.is_some() => {
+                return Ok(Err(AuthError::InvalidLink));
+            }
+            None if !signup_enabled => return Ok(Err(AuthError::SignupDisabled)),
+            Some(user) if user.suspended_at.is_some() => return Ok(Err(AuthError::Suspended)),
+            _ => {}
+        }
         // Atomic single-use claim: of two concurrent clicks only one wins.
         if !claim(token.id).await? {
             return Ok(Err(AuthError::InvalidLink));
@@ -160,9 +176,17 @@ pub async fn consume_magic_link(
         match created {
             Ok(user) => Ok(Ok((user, true))),
             Err(error) if db::is_unique_violation(&error) => {
-                let Some(mut user) = User::first_where(User::email.eq(&email)).await? else {
+                let Some(mut user) = User::query()
+                    .filter(User::email.eq(&email))
+                    .lock_for_update()
+                    .first()
+                    .await?
+                else {
                     return Err(error);
                 };
+                if user.suspended_at.is_some() {
+                    return Ok(Err(AuthError::Suspended));
+                }
                 sign_in(&mut user).await?;
                 Ok(Ok((user, false)))
             }
@@ -174,8 +198,9 @@ pub async fn consume_magic_link(
 
 /// Marks a link used; false when another request used it first.
 async fn claim(token_id: u64) -> laravel::Result<bool> {
-    let claimed = update!(AuthToken::query().filter(AuthToken::id.eq(token_id) & AuthToken::used_at.is_null()) {
-        used_at: laravel::now(),
+    let now = Timestamp::from(laravel::now());
+    let claimed = update!(AuthToken::query().filter(AuthToken::id.eq(token_id) & AuthToken::used_at.is_null() & AuthToken::expires_at.gt(now)) {
+        used_at: now,
     })
     .await?;
     Ok(claimed > 0)
@@ -220,18 +245,19 @@ pub async fn consume_email_change(
     if actor_id.is_none() || token.user_id != actor_id {
         return Ok(Err(AuthError::WrongBrowser));
     }
-    let Some(mut user) = User::find(token.user_id.unwrap_or_default()).await? else {
-        return Ok(Err(AuthError::InvalidLink));
-    };
+    let id = actor_id.unwrap_or_default();
     let email = normalize_email(&token.email);
     if User::first_where(User::email.eq(&email))
         .await?
-        .is_some_and(|taken| taken.id != user.id)
+        .is_some_and(|taken| taken.id != id)
     {
         return Ok(Err(AuthError::EmailTaken));
     }
     db::transaction(async |_| {
-        if !claim(token.id).await? {
+        let Some(mut user) = User::query().filter(User::id.eq(id)).lock_for_update().first().await? else {
+            return Ok(Err(AuthError::InvalidLink));
+        };
+        if user.suspended_at.is_some() || !claim(token.id).await? {
             return Ok(Err(AuthError::InvalidLink));
         }
         let previous = user.email.clone();
@@ -242,6 +268,7 @@ pub async fn consume_email_change(
             email_verified_at: laravel::now()
         })
         .await?;
+        revoke_pending_links(user.id).await?;
         Ok(Ok((user, previous)))
     })
     .await
@@ -257,4 +284,12 @@ pub async fn consume_email_change(
 /// Onboarding is done once the account has a name and accepted the terms.
 pub fn needs_onboarding(user: &User) -> bool {
     user.name.trim().is_empty() || user.terms_accepted_at.is_none()
+}
+
+pub(crate) async fn revoke_pending_links(user_id: u64) -> laravel::Result<()> {
+    AuthToken::query()
+        .filter(AuthToken::user_id.eq(user_id) & AuthToken::used_at.is_null())
+        .delete()
+        .await?;
+    Ok(())
 }

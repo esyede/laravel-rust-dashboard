@@ -96,6 +96,19 @@ More than one instance needs a shared cache and session store
 across instances. Backups, restores and archive deletions take a lock and
 never overlap.
 
+## Access logs and payment recovery
+
+Configure the load balancer and reverse proxy to redact token-bearing paths, including
+member and admin magic links, invitations and device revocation links. Access and error logs
+should omit bearer headers, cookies and query strings. Keep `APP_DEBUG=false` on public
+instances.
+
+A payment attempt with an uncertain gateway response keeps its merchant reference. A retry and
+the billing scheduler look up that reference in TriPay. An empty lookup leaves the attempt
+pending. Check the merchant dashboard by that exact reference before resolving the invoice
+manually, especially if a transaction might still be payable. Keep the billing scheduler
+running so pending lookups and receipt emails can be retried.
+
 ## Email and spam
 
 The login and register forms mail a link to any address typed in, as any

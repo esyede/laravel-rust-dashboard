@@ -595,3 +595,28 @@ async fn backup_health_tracks_completion_failure_and_staleness(app: Application)
     );
     Ok(())
 }
+
+#[laravel::test]
+async fn restore_invalidates_old_links_and_sessions(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
+    enable().await?;
+    let admin = admin().await?;
+    let user = member("member@saas.test").await?;
+    let old_link = app::services::auth::request_magic_link(&user.email).await?;
+    app.get("/admin/dashboard")
+        .with_session(json!({ "admin_id": admin.id }))
+        .await
+        .assert_ok();
+    let result = backup::run().await?.unwrap();
+    let work = backup::WorkDir::new("credentials")?;
+    let archive = backup::fetch(&result.name, work.path()).await?.unwrap();
+    backup::restore(&archive, false).await?.unwrap();
+
+    assert!(app::services::auth::preview(&old_link).await?.is_none());
+    assert!(backup::session_epoch().await?.is_some());
+    app.get("/admin/dashboard")
+        .with_session(json!({ "admin_id": admin.id }))
+        .await
+        .assert_redirect_to("/admin/login");
+    Ok(())
+}

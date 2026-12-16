@@ -31,17 +31,22 @@ pub async fn update(
     {
         return Ok(Err(AdminUserError::EmailTaken));
     }
-    if email_changed {
+    laravel::db::transaction(async |_| {
+        if email_changed {
+            update!(user {
+                email: &email,
+                email_verified_at: laravel::now()
+            })
+            .await?;
+            crate::services::auth::revoke_pending_links(user.id).await?;
+        }
         update!(user {
-            email: &email,
-            email_verified_at: laravel::now()
+            name: name,
+            locale: locale,
+            timezone: timezone
         })
         .await?;
-    }
-    update!(user {
-        name: name,
-        locale: locale,
-        timezone: timezone
+        Ok::<_, laravel::Error>(())
     })
     .await?;
     Ok(Ok(email_changed))

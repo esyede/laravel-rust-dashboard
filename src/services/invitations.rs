@@ -230,7 +230,12 @@ pub async fn revoke(actor_role: &str, team: &Team, invitation: TeamInvitation) -
         return Ok(Err(InvitationError::Forbidden));
     }
     TeamInvitation::query()
-        .filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null())
+        .filter(
+            TeamInvitation::id.eq(invitation.id)
+                & TeamInvitation::accepted_at.is_null()
+                & TeamInvitation::token_hash.eq(&invitation.token_hash)
+                & TeamInvitation::expires_at.gt(laravel::now()),
+        )
         .delete()
         .await?;
     Ok(Ok(()))
@@ -270,7 +275,12 @@ pub async fn decline_invitation(invitation: TeamInvitation) -> Outcome<TeamInvit
 /// "declined").
 async fn drop(invitation: &TeamInvitation) -> laravel::Result<bool> {
     let deleted = TeamInvitation::query()
-        .filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null())
+        .filter(
+            TeamInvitation::id.eq(invitation.id)
+                & TeamInvitation::accepted_at.is_null()
+                & TeamInvitation::token_hash.eq(&invitation.token_hash)
+                & TeamInvitation::expires_at.gt(laravel::now()),
+        )
         .delete()
         .await?;
     if deleted == 0 {
@@ -342,15 +352,23 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
             .lock_for_update()
             .value::<u64>("id")
             .await?;
-        db::table("users")
-            .filter(col("id").eq(user.id))
+        let Some(current) = User::query()
+            .filter(User::id.eq(user.id))
             .lock_for_update()
-            .value::<u64>("id")
-            .await?;
+            .first()
+            .await?
+        else {
+            return Ok(Err(InvitationError::EmailMismatch));
+        };
+        if current.suspended_at.is_some() || normalize_email(&current.email) != normalize_email(&invitation.email) {
+            return Ok(Err(InvitationError::EmailMismatch));
+        }
         if !team::can_join_team(user).await? {
             return Ok(Err(InvitationError::JoinLimit));
         }
-        let claimed = update!(TeamInvitation::query().filter(TeamInvitation::id.eq(invitation.id) & TeamInvitation::accepted_at.is_null()) {
+        let claimed = update!(TeamInvitation::query().filter(TeamInvitation::id.eq(invitation.id)
+            & TeamInvitation::accepted_at.is_null() & TeamInvitation::token_hash.eq(&invitation.token_hash)
+            & TeamInvitation::expires_at.gt(laravel::now())) {
             accepted_at: laravel::now(),
         })
         .await?;
@@ -365,10 +383,22 @@ pub async fn accept_invitation(user: &mut User, invitation: TeamInvitation) -> O
             return Err(laravel::Error::msg("team.member_limit"));
         }
         // unique(team_id, user_id) turns away a second accept meanwhile.
-        if create!(TeamUser { team_id: team.id, user_id: user.id, role: role }).await.is_err() {
-            return Err(laravel::Error::msg("invitation.already_member"));
+        if let Err(error) = create!(TeamUser {
+            team_id: team.id,
+            user_id: user.id,
+            role: role
+        })
+        .await
+        {
+            if db::is_unique_violation(&error) {
+                return Err(laravel::Error::msg("invitation.already_member"));
+            }
+            return Err(error);
         }
-        update!(user { current_team_id: team.id }).await?;
+        update!(user {
+            current_team_id: team.id
+        })
+        .await?;
         Ok(Ok(()))
     })
     .await;

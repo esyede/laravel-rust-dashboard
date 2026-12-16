@@ -1,7 +1,7 @@
 use app::models::{AuthToken, Team, TeamUser, User};
 use app::services::auth;
 use laravel::mail::{self, Message};
-use laravel::model::create;
+use laravel::model::{create, update};
 use laravel::testing::prelude::*;
 
 #[laravel::test]
@@ -453,5 +453,30 @@ async fn link_lifetimes_follow_the_login_protection_settings(app: Application) -
     let left =
         change.expires_at.expect("expiry").as_second() - laravel::time::Timestamp::from(laravel::now()).as_second();
     assert!((89 * 60..=91 * 60).contains(&left), "{left} seconds left");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_login_link_cannot_follow_an_email_to_another_account(_app: Application) -> laravel::Result<()> {
+    let mut original = create!(User {
+        email: "member@saas.test",
+        locale: "en"
+    })
+    .await?;
+    let raw = auth::request_magic_link(&original.email).await?;
+    update!(original {
+        email: "moved@saas.test"
+    })
+    .await?;
+    create!(User {
+        email: "member@saas.test",
+        locale: "en"
+    })
+    .await?;
+
+    assert!(matches!(
+        auth::consume_magic_link(&raw, true, "en").await?,
+        Err(auth::AuthError::InvalidLink)
+    ));
     Ok(())
 }

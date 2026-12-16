@@ -16,7 +16,10 @@ pub async fn store(Params(gateway): Params<String>, request: Request) -> laravel
         response
     };
     let body: &[u8] = request.content().map(|body| body.as_ref()).unwrap_or_default();
-    let body = body[..body.len().min(MAX_BODY)].to_vec();
+    if body.len() > MAX_BODY {
+        return Ok(answer(413, json!({ "success": false })));
+    }
+    let body = body.to_vec();
     let header = |name: &str| request.header(name).map(str::to_string);
     let ip = Some(request.ip().to_string());
     Ok(match billing::handle_callback(&gateway, &body, header, ip).await {
@@ -32,7 +35,7 @@ pub async fn store(Params(gateway): Params<String>, request: Request) -> laravel
         }
         Err(error) => {
             tracing::error!(%gateway, %error, "callback");
-            answer(422, json!({ "success": false }))
+            answer(500, json!({ "success": false }))
         }
     })
 }

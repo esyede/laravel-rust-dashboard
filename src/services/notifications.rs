@@ -14,7 +14,7 @@ pub async fn notify(user: &User, kind: &str, replace: &[(&str, String)], data: O
     }
 }
 
-async fn try_notify(
+pub(super) async fn try_notify(
     user: &User,
     kind: &str,
     replace: &[(&str, String)],

@@ -26,18 +26,25 @@ pub async fn index(
         .filter(|page| *page >= 1)
         .unwrap_or(1)
         .min(1_000_000);
-    let memberships = TeamUser::query()
-        .filter(TeamUser::team_id.eq(team.id))
-        .order_by(TeamUser::id)
-        .get()
-        .await;
-    let Ok(memberships) = memberships else {
+    let query = TeamUser::query().filter(TeamUser::team_id.eq(team.id));
+    let Ok(total) = query.clone().count().await else {
         return Ok(api_error(&request, 500, "server_error", None).await);
     };
-    let total = memberships.len();
-    let start = ((page - 1) * PER_PAGE).min(total);
-    let end = (start + PER_PAGE).min(total);
-    let slice = &memberships[start..end];
+    let offset = ((page - 1) * PER_PAGE) as u64;
+    let slice = if offset < total {
+        match query
+            .order_by(TeamUser::id)
+            .limit(PER_PAGE as u64)
+            .offset(offset)
+            .get()
+            .await
+        {
+            Ok(rows) => rows,
+            Err(_) => return Ok(api_error(&request, 500, "server_error", None).await),
+        }
+    } else {
+        Vec::new()
+    };
     let Ok(users) = User::find_many(slice.iter().map(|m| m.user_id).collect::<Vec<_>>()).await else {
         return Ok(api_error(&request, 500, "server_error", None).await);
     };

@@ -7,9 +7,9 @@ use laravel::time::{SignedDuration, Timestamp, ToSpan};
 use rand::RngCore;
 use serde_json::json;
 
-use crate::models::{Invoice, PaymentChannel, PaymentEvent, Plan, Subscription, Team, User};
+use crate::models::{BillingMail, Invoice, PaymentAttempt, PaymentEvent, Plan, Subscription, Team, User};
 use crate::services::mail;
-use crate::services::notifications::notify;
+use crate::services::notifications::{notify, try_notify};
 use crate::services::payment_gateways::{self, Gateway, PaymentRequest, PaymentUpdate};
 use crate::services::plans::{self, MONTHLY, TRIAL, YEARLY};
 use crate::services::settings::Settings;
@@ -89,11 +89,6 @@ pub mod outcome {
     pub const FAILED: &str = "failed";
 }
 
-/// Enough of a gateway's answer to explain a dispute, not a whole flood.
-const PAYLOAD_MAX: usize = 16 * 1024;
-/// Anyone can send a forged callback: keep less of it.
-const FORGED_PAYLOAD_MAX: usize = 2 * 1024;
-
 fn clip(text: &str, max: usize) -> String {
     let mut end = text.len().min(max);
     while !text.is_char_boundary(end) {
@@ -114,7 +109,7 @@ struct Record {
     outcome: &'static str,
     message: Option<String>,
     ip: Option<String>,
-    payload: Option<String>,
+    persisted: bool,
 }
 
 impl Record {
@@ -130,7 +125,7 @@ impl Record {
             outcome: outcome::FAILED,
             message: None,
             ip: None,
-            payload: None,
+            persisted: false,
         }
     }
 
@@ -142,24 +137,28 @@ impl Record {
         self.total_amount = update.total_amount;
     }
 
-    /// Failures are logged, never surfaced: the payment was already handled.
-    async fn save(self) {
-        let saved = create!(PaymentEvent {
+    async fn persist(&self) -> laravel::Result<()> {
+        create!(PaymentEvent {
             gateway: clip(&self.gateway, 30),
             source: self.source,
             invoice_id: self.invoice_id,
-            reference: self.reference.map(|text| clip(&text, 100)),
-            merchant_ref: self.merchant_ref.map(|text| clip(&text, 60)),
-            status: self.status.map(|text| clip(&text, 20)),
+            reference: self.reference.as_ref().map(|text| clip(text, 100)),
+            merchant_ref: self.merchant_ref.as_ref().map(|text| clip(text, 60)),
+            status: self.status.as_ref().map(|text| clip(text, 20)),
             total_amount: self.total_amount,
             outcome: self.outcome,
-            message: self.message.map(|text| clip(&text, 255)),
-            ip: self.ip.map(|text| clip(&text, 45)),
-            payload: self.payload,
+            message: self.message.as_ref().map(|text| clip(text, 255)),
+            ip: self.ip.as_ref().map(|text| clip(text, 45)),
             created_at: now()
         })
-        .await;
-        if let Err(error) = saved {
+        .await?;
+        Ok(())
+    }
+
+    async fn save(self) {
+        if !self.persisted
+            && let Err(error) = self.persist().await
+        {
             tracing::error!(%error, "payment event not recorded");
         }
     }
@@ -435,62 +434,39 @@ pub async fn checkout(
         Ok(plan) if plans::price(&plan, period) > 0 => plan,
         _ => return Ok(Err(Error::Plan)),
     };
-    let status = status(team).await?;
-    let paid = status.state == ACTIVE || status.state == GRACE;
-    let sub = status.subscription.as_ref();
-    let mut kind = NEW;
-    if paid && sub.is_some_and(|sub| sub.plan_id == plan.id) {
-        kind = RENEWAL;
-    } else if let (true, Some(sub), Some(current)) = (paid, sub, status.plan.as_ref())
-        && monthly_equivalent(&plan, period) < monthly_equivalent(current, &sub.period)
-    {
-        let (team_id, plan_id) = (team.id, plan.id);
-        let scheduled = db::transaction(async |_| {
-            let Some(locked) = locked_subscription(team_id).await? else {
-                return Ok::<_, laravel::Error>(false);
-            };
-            db::table("subscriptions")
-                .filter(col("id").eq(locked.id))
-                .update(
-                    values! { next_plan_id: plan_id, next_period: period, cancel_at_period_end: false, updated_at: now() },
-                )
-                .await?;
-            Ok(true)
-        })
-        .await?;
-        if !scheduled {
-            return Ok(Err(Error::NotSubscribed));
+    let grace = setting_days("grace_days").await?;
+    let invoice = db::transaction(async |_| {
+        let sub = locked_subscription(team.id).await?;
+        let mut kind = NEW;
+        let mut due = now() + days(7);
+        if let Some(sub) = sub.as_ref().filter(|_| matches!(state(sub.as_ref(), grace), ACTIVE | GRACE)) {
+            if sub.plan_id == plan.id {
+                kind = RENEWAL;
+                if let Some(ends) = sub.ends_at {
+                    due = ends + days(grace);
+                    if due < now() {
+                        due = now() + days(1);
+                    }
+                }
+            } else if let Some(current) = Plan::find(sub.plan_id).await?
+                && monthly_equivalent(&plan, period) < monthly_equivalent(&current, &sub.period)
+            {
+                db::table("subscriptions").filter(col("id").eq(sub.id))
+                    .update(values! { next_plan_id: plan.id, next_period: period, cancel_at_period_end: false, updated_at: now() })
+                    .await?;
+                cancel_open_invoices(team.id, 0).await?;
+                return Ok::<_, laravel::Error>(None);
+            }
+        }
+        if let Some(open) = open_invoice(team.id, None).await?
+            && open.plan_id == plan.id && open.period == period && open.kind == kind
+        {
+            return Ok(Some(open));
         }
         cancel_open_invoices(team.id, 0).await?;
-        return Ok(Ok(None));
-    }
-    let mut due = now() + days(7);
-    if kind == RENEWAL
-        && let Some(ends) = sub.and_then(|sub| sub.ends_at)
-    {
-        due = ends + days(setting_days("grace_days").await?);
-        if due < now() {
-            due = now() + days(1);
-        }
-    }
-    let (team_id, period, actor_id) = (team.id, period.to_string(), actor.id);
-    let invoice = db::transaction(async |_| {
-        locked_subscription(team_id).await?;
-        if let Some(open) = open_invoice(team_id, None).await?
-            && open.plan_id == plan.id
-            && open.period == period
-            && open.kind == kind
-        {
-            return Ok::<_, laravel::Error>(open);
-        }
-        db::table("invoices")
-            .filter(col("team_id").eq(team_id) & col("status").eq(UNPAID))
-            .update(values! { status: CANCELED, updated_at: now() })
-            .await?;
-        issue(team_id, &plan, &period, kind, due, Some(actor_id)).await
-    })
-    .await?;
-    Ok(Ok(Some(invoice)))
+        Ok(Some(issue(team.id, &plan, period, kind, due, Some(actor.id)).await?))
+    }).await?;
+    Ok(Ok(invoice))
 }
 
 /// Stops (or restarts) the renewal at period end.
@@ -546,11 +522,11 @@ pub async fn cancel_invoice(actor: &User, team: &Team, invoice: &Invoice) -> lar
     if let Err(error) = owner(actor, team) {
         return Ok(Err(error));
     }
-    if invoice.status != UNPAID {
-        return Ok(Err(Error::Invoice));
-    }
-    cancel_open_invoices(team.id, 0).await?;
-    Ok(Ok(()))
+    let canceled = db::table("invoices")
+        .filter(col("id").eq(invoice.id) & col("team_id").eq(team.id) & col("status").eq(UNPAID))
+        .update(values! { status: CANCELED, updated_at: now() })
+        .await?;
+    Ok(if canceled == 0 { Err(Error::Invoice) } else { Ok(()) })
 }
 
 /// Whether the invoice has an open gateway payment.
@@ -580,70 +556,147 @@ pub async fn pay(
     if let Err(error) = owner(actor, team) {
         return Ok(Err(error));
     }
-    if invoice.status != UNPAID {
+    if invoice.status != UNPAID || invoice.team_id != team.id {
         return Ok(Err(Error::Invoice));
     }
-    let channel: PaymentChannel = match plans::find_channel_by_code(channel_code).await? {
-        Some(channel) if channel.is_active && plans::accepts(&channel, invoice.amount) => channel,
-        _ => return Ok(Err(Error::Channel)),
-    };
-    if transaction_live(invoice) && invoice.payment_method.as_deref() == Some(channel.code.as_str()) {
+    let pending = invoice.pending_payment_gateway.is_some();
+    let payment_channel = invoice.pending_payment_channel.as_deref().unwrap_or(channel_code);
+    let channel = plans::find_channel_by_code(payment_channel).await?;
+    if !pending
+        && !channel
+            .as_ref()
+            .is_some_and(|channel| channel.is_active && plans::accepts(channel, invoice.amount))
+    {
+        return Ok(Err(Error::Channel));
+    }
+    if !pending && transaction_live(invoice) && invoice.payment_method.as_deref() == Some(payment_channel) {
         return Ok(Ok(()));
     }
-    // Each attempt opens a real transaction at the gateway; switching methods
-    // without end would flood the merchant account.
-    if invoice.attempts >= MAX_PAYMENT_ATTEMPTS {
+    if !pending && invoice.attempts >= MAX_PAYMENT_ATTEMPTS {
         return Ok(Err(Error::Attempts));
     }
-    let Some(gateway) = Gateway::find(&channel.gateway) else {
+    let gateway_name = invoice
+        .pending_payment_gateway
+        .as_deref()
+        .or_else(|| channel.as_ref().map(|channel| channel.gateway.as_str()));
+    let Some(gateway) = gateway_name.and_then(Gateway::find) else {
         return Ok(Err(Error::Channel));
     };
+    let payment_name = channel
+        .as_ref()
+        .map_or(payment_channel, |channel| channel.name.as_str());
     if !gateway.configured().await? {
         return Ok(Err(Error::Channel));
     }
-    let claimed = db::table("invoices")
-        .filter(col("id").eq(invoice.id) & col("status").eq(UNPAID) & col("attempts").eq(invoice.attempts))
-        .update(values! { attempts: invoice.attempts + 1 })
-        .await?;
-    if claimed == 0 {
-        return Ok(Err(Error::Invoice));
-    }
-    let merchant_ref = format!("{}-{}", invoice.number, invoice.attempts + 1);
-    let name = if actor.name.trim().is_empty() {
-        &actor.email
+    let attempt = if pending {
+        invoice.attempts
     } else {
-        &actor.name
+        invoice.attempts + 1
     };
-    let item_name = format!("{} ({})", invoice.plan_name, invoice.period);
-    let callback = absolute(&gateway.callback_path());
-    let return_url = absolute(&invoice_path(team.id, invoice));
-    let request = PaymentRequest {
-        channel: &channel.gateway_code,
-        merchant_ref: &merchant_ref,
-        amount: invoice.amount,
-        customer_name: name,
-        customer_email: &actor.email,
-        item_sku: &invoice.period,
-        item_name: &item_name,
-        callback_url: &callback,
-        return_url: &return_url,
-        expires_in: channel.expiry_max as i64,
-    };
+    let merchant_ref = format!("{}-{attempt}", invoice.number);
+    if !pending {
+        let claimed = db::transaction(async |_| {
+            let rows = db::table("invoices")
+                .filter(
+                    col("id").eq(invoice.id)
+                        & col("status").eq(UNPAID)
+                        & col("attempts").eq(invoice.attempts)
+                        & col("pending_payment_gateway").is_null(),
+                )
+                .update(values! { attempts: attempt, pending_payment_gateway: gateway.name(),
+                pending_payment_channel: payment_channel, gateway_checked_at: now() })
+                .await?;
+            if rows == 0 {
+                return Ok::<_, laravel::Error>(false);
+            }
+            create!(PaymentAttempt {
+                invoice_id: invoice.id,
+                merchant_ref: &merchant_ref,
+                attempt,
+                gateway: gateway.name()
+            })
+            .await?;
+            Ok(true)
+        })
+        .await?;
+        if !claimed {
+            return Ok(Err(Error::Invoice));
+        }
+    }
+    let claim =
+        col("id").eq(invoice.id) & col("attempts").eq(attempt) & col("pending_payment_gateway").eq(gateway.name());
     let mut record = Record::new(gateway.name(), CHECKOUT);
     record.invoice_id = Some(invoice.id);
     record.merchant_ref = Some(merchant_ref.clone());
-    record.message = Some(channel.code.clone());
-    let payment = match gateway.create_payment(request).await? {
-        Ok(payment) => payment,
+    record.message = Some(payment_channel.to_string());
+    let response = if let Some(channel) = channel.as_ref().filter(|_| !pending) {
+        let name = if actor.name.trim().is_empty() {
+            &actor.email
+        } else {
+            &actor.name
+        };
+        let item_name = format!("{} ({})", invoice.plan_name, invoice.period);
+        let callback = absolute(&gateway.callback_path());
+        let return_url = absolute(&invoice_path(team.id, invoice));
+        gateway
+            .create_payment(PaymentRequest {
+                channel: &channel.gateway_code,
+                merchant_ref: &merchant_ref,
+                amount: invoice.amount,
+                customer_name: name,
+                customer_email: &actor.email,
+                item_sku: &invoice.period,
+                item_name: &item_name,
+                callback_url: &callback,
+                return_url: &return_url,
+                expires_in: channel.expiry_max as i64,
+            })
+            .await?
+            .map(Some)
+    } else {
+        gateway.payment_by_merchant_ref(&merchant_ref).await?
+    };
+    let payment = match response {
+        Ok(Some(payment)) if !payment.reference.is_empty() => payment,
+        Ok(_) => {
+            return Ok(Err(Error::Gateway(payment_gateways::Error::Request(
+                "gateway payment is still unconfirmed".to_string(),
+            ))));
+        }
         Err(error) => {
-            tracing::error!(?error, invoice = %invoice.number, "create payment");
-            record.message = Some(format!("{}: {error:?}", channel.code));
+            if !pending
+                && matches!(
+                    error,
+                    payment_gateways::Error::Rejected | payment_gateways::Error::NotConfigured
+                )
+            {
+                db::table("invoices")
+                    .filter(claim.clone())
+                    .update(
+                        values! { pending_payment_gateway: None::<String>, pending_payment_channel: None::<String> },
+                    )
+                    .await?;
+            }
+            tracing::error!(?error, invoice = %invoice.number, "create or recover payment");
+            record.message = Some(format!("{payment_channel}: {error}"));
             record.save().await;
             return Ok(Err(Error::Gateway(error)));
         }
     };
     record.reference = Some(payment.reference.clone());
     record.total_amount = invoice.amount + payment.fee_customer;
+    if payment.status == payment_gateways::PAID {
+        // Keep the claim while checking the paid amount and settling the invoice.
+        let mut recovered = invoice.clone();
+        recovered.gateway = Some(gateway.name().to_string());
+        recovered.gateway_reference = Some(payment.reference);
+        recovered.gateway_merchant_ref = Some(merchant_ref);
+        return Ok(match Box::pin(sync_invoice(&recovered)).await? {
+            Ok(outcome::PAID | outcome::REPEATED | outcome::SUPERSEDED) => Ok(()),
+            Ok(_) => Err(Error::Invoice),
+            Err(error) => Err(error),
+        });
+    }
     let status = if payment.status.trim().is_empty() {
         payment_gateways::PENDING.to_string()
     } else {
@@ -654,18 +707,25 @@ pub async fn pay(
         .then(|| Timestamp::from_second(payment.expires_at))
         .transpose()?;
     record.status = Some(status.clone());
-    let recorded = db::table("invoices")
-        .filter(col("id").eq(invoice.id) & col("status").eq(UNPAID))
+    let recorded = db::transaction(async |_| {
+        let recorded = db::table("invoices")
+        .filter(claim & col("status").eq(UNPAID))
         .update(values! {
             gateway: gateway.name(), gateway_reference: &payment.reference, gateway_merchant_ref: &merchant_ref,
-            gateway_status: &status, payment_method: &channel.code, payment_name: &channel.name,
+            gateway_status: &status, payment_method: payment_channel, payment_name: payment_name,
             pay_code: optional(payment.pay_code), checkout_url: optional(payment.checkout_url),
             qr_url: optional(payment.qr_url), fee_customer: payment.fee_customer,
             total_amount: invoice.amount + payment.fee_customer,
             instructions: serde_json::to_string(&payment.instructions)?,
-            transaction_expires_at: expires, updated_at: now(),
+            transaction_expires_at: expires, updated_at: now(), gateway_checked_at: None::<Timestamp>, pending_payment_gateway: None::<String>, pending_payment_channel: None::<String>,
         })
         .await?;
+        if recorded > 0 {
+            db::table("payment_attempts").filter(col("merchant_ref").eq(&merchant_ref))
+                .update(values! { reference: &payment.reference }).await?;
+        }
+        Ok::<_, laravel::Error>(recorded)
+    }).await?;
     if recorded == 0 {
         // Paid or canceled while the gateway answered: its transaction stays
         // open there, and a payment on it still finds the invoice by number.
@@ -692,11 +752,6 @@ pub async fn handle_callback(
     let parsed = gateway.parse_callback(body, header).await?;
     let mut record = Record::new(gateway_name, CALLBACK);
     record.ip = ip;
-    let keep = match parsed {
-        Err(payment_gateways::Error::Signature) => FORGED_PAYLOAD_MAX,
-        _ => PAYLOAD_MAX,
-    };
-    record.payload = Some(clip(&String::from_utf8_lossy(body), keep));
     let update = match parsed {
         Ok(Some(update)) => update,
         Ok(None) => {
@@ -712,7 +767,7 @@ pub async fn handle_callback(
         Err(error) => {
             tracing::error!(?error, gateway = gateway_name, "callback");
             record.outcome = outcome::INVALID;
-            record.message = Some(format!("{error:?}"));
+            record.message = Some(error.to_string());
             record.save().await;
             return Ok(Err(CallbackError::Invalid));
         }
@@ -740,21 +795,30 @@ pub async fn sync_invoice(invoice: &Invoice) -> laravel::Result<Result<&'static 
         return Ok(Err(Error::Gateway(payment_gateways::Error::NotConfigured)));
     }
     db::table("invoices")
-        .filter(col("id").eq(invoice.id))
+        .filter(col("id").eq(invoice.id) & col("gateway_reference").eq(reference))
         .update(values! { gateway_checked_at: now() })
         .await?;
     let mut record = Record::new(gateway.name(), SYNC);
     record.invoice_id = Some(invoice.id);
     record.reference = Some(reference.to_string());
-    let (update, raw) = match gateway.transaction(reference).await? {
+    let (mut update, _) = match gateway.transaction(reference).await? {
         Ok(found) => found,
         Err(error) => {
-            record.message = Some(format!("{error:?}"));
+            record.message = Some(error.to_string());
             record.save().await;
             return Ok(Err(Error::Gateway(error)));
         }
     };
-    record.payload = Some(clip(&raw, PAYLOAD_MAX));
+    if update.reference != reference {
+        record.message = Some("gateway returned a different reference".to_string());
+        record.save().await;
+        return Ok(Err(Error::Gateway(payment_gateways::Error::Request(
+            "gateway returned a different reference".to_string(),
+        ))));
+    }
+    if update.merchant_ref.is_empty() {
+        update.merchant_ref = invoice.gateway_merchant_ref.clone().unwrap_or_default();
+    }
     let settled = settle(gateway.name(), &update, &mut record).await;
     if let Err(error) = &settled {
         record.outcome = outcome::FAILED;
@@ -775,15 +839,29 @@ async fn settle(
     record: &mut Record,
 ) -> laravel::Result<Result<(), CallbackError>> {
     record.describe(update);
-    let invoice = invoice_for_update(gateway_name, update).await.unwrap_or_else(|error| {
-        tracing::error!(%error, gateway = gateway_name, "callback: invoice lookup");
-        None
-    });
+    let invoice = invoice_for_update(gateway_name, update).await?;
     let Some(invoice) = invoice else {
         record.outcome = outcome::UNKNOWN;
         return Ok(Err(CallbackError::Unknown));
     };
     record.invoice_id = Some(invoice.id);
+    if matches!(
+        update.status.as_str(),
+        payment_gateways::FAILED | payment_gateways::EXPIRED
+    ) && invoice.pending_payment_gateway.as_deref() == Some(gateway_name)
+        && update.merchant_ref == format!("{}-{}", invoice.number, invoice.attempts)
+    {
+        db::table("invoices")
+            .filter(
+                col("id").eq(invoice.id)
+                    & col("attempts").eq(invoice.attempts)
+                    & col("pending_payment_gateway").eq(gateway_name),
+            )
+            .update(values! { pending_payment_gateway: None::<String>, pending_payment_channel: None::<String> })
+            .await?;
+        record.outcome = outcome::CLOSED;
+        return Ok(Ok(()));
+    }
     match update.status.as_str() {
         payment_gateways::PAID => {
             if update.total_amount < update.fee_customer || update.total_amount - update.fee_customer != invoice.amount
@@ -813,7 +891,10 @@ async fn settle(
                 total: update.total_amount,
                 paid_at: update.paid_at,
             };
-            record.outcome = mark_paid(&invoice, settlement).await?;
+            Box::pin(mark_paid(&invoice, settlement, record)).await?;
+            if record.outcome == outcome::UNKNOWN {
+                return Ok(Err(CallbackError::Unknown));
+            }
         }
         payment_gateways::EXPIRED | payment_gateways::FAILED | payment_gateways::REFUND
             if invoice.gateway_reference.as_deref() == Some(update.reference.as_str()) =>
@@ -844,13 +925,52 @@ async fn settle(
 }
 
 async fn invoice_for_update(gateway: &str, event: &PaymentUpdate) -> laravel::Result<Option<Invoice>> {
-    if let Some((number, _)) = event.merchant_ref.rsplit_once('-')
-        && !number.is_empty()
-        && let Some(row) = Invoice::first_where(Invoice::number.eq(number)).await?
+    if event.reference.is_empty() {
+        return Ok(None);
+    }
+    if !event.merchant_ref.is_empty()
+        && let Some(attempt) = PaymentAttempt::first_where(PaymentAttempt::merchant_ref.eq(&event.merchant_ref)).await?
+    {
+        if attempt.gateway != gateway
+            || attempt
+                .reference
+                .as_deref()
+                .is_some_and(|value| value != event.reference)
+        {
+            return Ok(None);
+        }
+        return Invoice::find(attempt.invoice_id).await;
+    }
+    if let Some(attempt) = PaymentAttempt::first_where(
+        PaymentAttempt::gateway.eq(gateway) & PaymentAttempt::reference.eq(&event.reference),
+    )
+    .await?
+    {
+        if !event.merchant_ref.is_empty() && event.merchant_ref != attempt.merchant_ref {
+            return Ok(None);
+        }
+        return Invoice::find(attempt.invoice_id).await;
+    }
+    if let Some(row) =
+        Invoice::first_where(Invoice::gateway.eq(gateway) & Invoice::gateway_reference.eq(&event.reference)).await?
     {
         return Ok(Some(row));
     }
-    Invoice::first_where(Invoice::gateway.eq(gateway) & Invoice::gateway_reference.eq(&event.reference)).await
+    if let Some((number, suffix)) = event.merchant_ref.rsplit_once('-')
+        && let Ok(index) = suffix.parse::<i32>()
+        && index > 0
+        && let Some(row) = Invoice::first_where(Invoice::number.eq(number)).await?
+    {
+        // Transactions issued before payment_attempts was introduced can still settle.
+        let tracked = PaymentAttempt::query()
+            .filter(PaymentAttempt::invoice_id.eq(row.id) & PaymentAttempt::attempt.le(index))
+            .exists()
+            .await?;
+        if !tracked && (row.attempts == 0 || index <= row.attempts) {
+            return Ok(Some(row));
+        }
+    }
+    Ok(None)
 }
 
 /// A payment that settles an invoice.
@@ -864,7 +984,7 @@ struct Settlement<'a> {
 }
 
 /// Marks the invoice paid and starts its plan. Answers an `outcome`.
-async fn mark_paid(invoice: &Invoice, payment: Settlement<'_>) -> laravel::Result<&'static str> {
+async fn mark_paid(invoice: &Invoice, payment: Settlement<'_>, record: &mut Record) -> laravel::Result<()> {
     let paid_at = if payment.paid_at > 0 {
         Timestamp::from_second(payment.paid_at)?
     } else {
@@ -879,67 +999,65 @@ async fn mark_paid(invoice: &Invoice, payment: Settlement<'_>) -> laravel::Resul
         payment.fee,
         payment.total,
     );
-    let paid = db::transaction(async |_| {
-        // Billing before the invoice row, the order checkout takes them in.
+    db::transaction(async |_| {
         locked_subscription(team_id).await?;
-        let Some(before) = Invoice::query()
-            .filter(Invoice::id.eq(id))
-            .lock_for_update()
-            .first()
-            .await?
-        else {
-            return Ok::<_, laravel::Error>(Err(None));
+        let Some(before) = Invoice::query().filter(Invoice::id.eq(id)).lock_for_update().first().await? else {
+            record.outcome = outcome::UNKNOWN;
+            return record.persist().await;
         };
-        let updated = db::table("invoices")
-            .filter(col("id").eq(id) & col("status").ne(PAID))
+        if let Some(merchant_ref) = &record.merchant_ref {
+            let attempt = PaymentAttempt::query().filter(PaymentAttempt::merchant_ref.eq(merchant_ref)).lock_for_update().first().await?;
+            if let Some(attempt) = attempt {
+                if attempt.gateway != gateway || attempt.reference.as_deref().is_some_and(|value| value != reference) {
+                    record.outcome = outcome::UNKNOWN;
+                    return record.persist().await;
+                }
+                if attempt.reference.is_none() {
+                    db::table("payment_attempts").filter(col("id").eq(attempt.id))
+                        .update(values! { reference: reference }).await?;
+                }
+            }
+        }
+        if before.status == PAID {
+            record.outcome = if before.gateway_reference.as_deref() == Some(reference) && before.gateway.as_deref() == Some(gateway) {
+                outcome::REPEATED
+            } else {
+                tracing::error!(gateway, reference, invoice = %before.number, "duplicate payment; refund it");
+                outcome::DUPLICATE
+            };
+            return record.persist().await;
+        }
+        db::table("invoices")
+            .filter(col("id").eq(id))
             .update(values! {
                 status: PAID, paid_at: paid_at, gateway: gateway, gateway_status: payment_gateways::PAID,
                 gateway_reference: reference, fee_customer: fee, total_amount: total, updated_at: now(),
+                pending_payment_gateway: None::<String>, pending_payment_channel: None::<String>,
             })
             .await?;
-        if updated == 0 {
-            return Ok(Err(Some(before.gateway_reference.unwrap_or_default())));
-        }
-        let Some(invoice) = Invoice::find(id).await? else {
-            return Ok(Err(None));
-        };
-        // A closed invoice paid late must not undo a plan bought after it.
         let superseded = matches!(before.status.as_str(), CANCELED | EXPIRED)
-            && Invoice::query()
-                .filter(Invoice::team_id.eq(team_id) & Invoice::status.eq(PAID) & Invoice::id.gt(id))
-                .exists()
-                .await?;
-        if !superseded {
+            && Invoice::query().filter(Invoice::team_id.eq(team_id) & Invoice::status.eq(PAID) & Invoice::id.gt(id))
+                .exists().await?;
+        if superseded {
+            tracing::warn!(gateway, reference, invoice = %before.number, "a closed invoice was paid after a newer one; refund it");
+            record.outcome = outcome::SUPERSEDED;
+        } else {
+            let invoice = Invoice::find_or_fail(id).await?;
             apply(&invoice, grace).await?;
             cancel_open_invoices(team_id, id).await?;
+            Box::pin(record_paid_notice(&invoice)).await?;
+            record.outcome = outcome::PAID;
         }
-        // In the transaction: the mail is queued with the payment, or the
-        // gateway's retry of the callback sends it.
-        notify_paid(&invoice).await?;
-        Ok(Ok((invoice, !superseded)))
+        record.persist().await
     })
     .await?;
-    // The paying reference is read under the lock: the row loaded before it
-    // may predate a concurrent delivery of this same callback.
-    Ok(match paid {
-        Ok((_, true)) => outcome::PAID,
-        Ok((paid, false)) => {
-            tracing::warn!(
-                gateway, reference, invoice = %paid.number,
-                "a closed invoice was paid after a newer one; refund it"
-            );
-            outcome::SUPERSEDED
-        }
-        Err(Some(paid_by)) if paid_by != reference => {
-            tracing::error!(
-                gateway, reference, invoice = %invoice.number,
-                "invoice was already paid by another payment; refund the duplicate"
-            );
-            outcome::DUPLICATE
-        }
-        Err(Some(_)) => outcome::REPEATED,
-        Err(None) => outcome::UNKNOWN,
-    })
+    record.persisted = true;
+    if record.outcome == outcome::PAID
+        && let Err(error) = Box::pin(deliver_billing_mail(Some(id))).await
+    {
+        tracing::error!(%error, invoice = id, "billing mail will be retried");
+    }
+    Ok(())
 }
 
 /// The `gateway` of an invoice an admin marked paid by hand.
@@ -961,16 +1079,14 @@ pub async fn mark_paid_by_hand(invoice: &Invoice, reason: &str) -> laravel::Resu
         total: invoice.amount,
         paid_at: 0,
     };
-    let answer = mark_paid(invoice, settlement).await?;
     let mut record = Record::new(MANUAL, ADMIN);
     record.invoice_id = Some(invoice.id);
     record.status = Some(payment_gateways::PAID.into());
     record.total_amount = invoice.amount;
-    record.outcome = answer;
     record.message = Some(reason.to_string());
-    record.save().await;
-    Ok(match answer {
-        outcome::PAID | outcome::SUPERSEDED => Ok(answer),
+    Box::pin(mark_paid(invoice, settlement, &mut record)).await?;
+    Ok(match record.outcome {
+        outcome::PAID | outcome::SUPERSEDED => Ok(record.outcome),
         _ => Err(Error::Invoice),
     })
 }
@@ -1144,7 +1260,7 @@ async fn date_for(user: &User, at: Option<Timestamp>) -> laravel::Result<String>
         .unwrap_or_default())
 }
 
-async fn notify_paid(invoice: &Invoice) -> laravel::Result<()> {
+async fn record_paid_notice(invoice: &Invoice) -> laravel::Result<()> {
     let Some(team) = Team::find(invoice.team_id).await? else {
         return Ok(());
     };
@@ -1158,7 +1274,7 @@ async fn notify_paid(invoice: &Invoice) -> laravel::Result<()> {
         ("team", team.name.clone()),
         ("date", until.clone()),
     ];
-    notify(&owner, "billing.paid", &replace, Some(json!({ "url": path }))).await;
+    try_notify(&owner, "billing.paid", &replace, Some(json!({ "url": path }))).await?;
     let data = [
         ("team", team.name.clone()),
         ("plan", invoice.plan_name.clone()),
@@ -1167,8 +1283,42 @@ async fn notify_paid(invoice: &Invoice) -> laravel::Result<()> {
         ("date", until),
         ("link", absolute(&path)),
     ];
-    if let Err(error) = mail::send("billing.paid", &owner.locale, &owner.email, &data).await {
-        tracing::error!(%error, "mail billing.paid");
+    create!(BillingMail {
+        invoice_id: invoice.id,
+        recipient: &owner.email,
+        locale: &owner.locale,
+        data: serde_json::to_value(data)?,
+        available_at: now().as_second()
+    })
+    .await?;
+    Ok(())
+}
+
+async fn deliver_billing_mail(invoice_id: Option<u64>) -> laravel::Result<()> {
+    let available = now().as_second();
+    let rows = BillingMail::query()
+        .filter(BillingMail::available_at.le(available))
+        .filter(invoice_id.map(|id| BillingMail::invoice_id.eq(id)))
+        .order_by(BillingMail::id)
+        .limit(100)
+        .get()
+        .await?;
+    for row in rows {
+        let claimed = db::table("billing_mail_outbox")
+            .filter(col("id").eq(row.id) & col("available_at").le(available))
+            .update(values! { available_at: available + 300 })
+            .await?;
+        if claimed == 0 {
+            continue;
+        }
+        let data: Vec<(String, String)> = serde_json::from_value(row.data.clone())?;
+        let data: Vec<_> = data.iter().map(|(key, value)| (key.as_str(), value.clone())).collect();
+        match mail::send("billing.paid", &row.locale, &row.recipient, &data).await {
+            Ok(()) => {
+                row.delete().await?;
+            }
+            Err(error) => tracing::error!(%error, invoice = row.invoice_id, "billing mail will be retried"),
+        }
     }
     Ok(())
 }
@@ -1191,9 +1341,12 @@ pub struct RunResult {
 /// the rest still runs.
 pub async fn run() -> laravel::Result<RunResult> {
     let mut result = RunResult::default();
+    if let Err(error) = Box::pin(deliver_billing_mail(None)).await {
+        tracing::error!(%error, "process billing mail outbox");
+    }
     // Before the billing switch, as callbacks are: a payment made before it
     // was switched off still counts.
-    result.checked = reconcile().await;
+    result.checked = Box::pin(reconcile_pending()).await + reconcile().await;
     let settings = Settings::load().await?;
     if !settings.feature("billing") {
         return Ok(result);
@@ -1202,41 +1355,59 @@ pub async fn run() -> laravel::Result<RunResult> {
     let renewal_days = settings.int("billing.renewal_days");
     let now = now();
 
-    let due = async {
-        let open: Vec<u64> = Invoice::query()
-            .filter(Invoice::status.eq(UNPAID))
-            .get()
-            .await?
-            .into_iter()
-            .map(|invoice| invoice.team_id)
-            .collect();
-        Subscription::query()
-            .filter(Subscription::period.is_in([MONTHLY, YEARLY]))
-            .filter(Subscription::canceled_at.is_null() & Subscription::cancel_at_period_end.eq(false))
-            .filter(Subscription::ends_at.le(now + days(renewal_days)) & Subscription::ends_at.gt(now - days(grace)))
-            .filter(Subscription::team_id.is_not_in(&open))
-            .get()
-            .await
-    };
-    for sub in logged("due renewals", due.await) {
-        match issue_renewal(&sub, grace).await {
-            Ok(true) => result.renewals += 1,
-            Ok(false) => {}
-            Err(error) => tracing::error!(%error, team = sub.team_id, "billing run: renewal"),
+    let due = Subscription::query()
+        .filter(Subscription::period.is_in([MONTHLY, YEARLY]))
+        .filter(Subscription::canceled_at.is_null() & Subscription::cancel_at_period_end.eq(false))
+        .filter(Subscription::ends_at.le(now + days(renewal_days)) & Subscription::ends_at.gt(now - days(grace)))
+        .filter(!db::exists(db::table("invoices").filter(
+            col("invoices.team_id").eq(col("subscriptions.team_id")) & Invoice::status.eq(UNPAID),
+        )));
+    let mut last_id = 0;
+    loop {
+        let rows = logged(
+            "due renewals",
+            due.clone()
+                .filter(Subscription::id.gt(last_id))
+                .order_by(Subscription::id)
+                .limit(BILLING_BATCH)
+                .get()
+                .await,
+        );
+        let Some(last) = rows.last() else { break };
+        last_id = last.id;
+        for sub in rows {
+            match issue_renewal(&sub, grace, renewal_days).await {
+                Ok(true) => result.renewals += 1,
+                Ok(false) => {}
+                Err(error) => tracing::error!(%error, team = sub.team_id, "billing run: renewal"),
+            }
         }
     }
 
     let ending = Subscription::query()
         .filter(Subscription::canceled_at.is_null() & Subscription::cancel_at_period_end.eq(false))
-        .filter(Subscription::ends_at.gt(now) & Subscription::ends_at.le(now + days(7)))
-        .get()
-        .await;
-    for sub in logged("reminders", ending) {
-        let team = sub.team_id;
-        match remind(sub).await {
-            Ok(true) => result.reminders += 1,
-            Ok(false) => {}
-            Err(error) => tracing::error!(%error, team, "billing run: reminder"),
+        .filter(Subscription::ends_at.gt(now) & Subscription::ends_at.le(now + days(7)));
+    let mut last_id = 0;
+    loop {
+        let rows = logged(
+            "reminders",
+            ending
+                .clone()
+                .filter(Subscription::id.gt(last_id))
+                .order_by(Subscription::id)
+                .limit(BILLING_BATCH)
+                .get()
+                .await,
+        );
+        let Some(last) = rows.last() else { break };
+        last_id = last.id;
+        for sub in rows {
+            let team = sub.team_id;
+            match remind(sub).await {
+                Ok(true) => result.reminders += 1,
+                Ok(false) => {}
+                Err(error) => tracing::error!(%error, team, "billing run: reminder"),
+            }
         }
     }
 
@@ -1251,29 +1422,42 @@ pub async fn run() -> laravel::Result<RunResult> {
 
     let lapsed = Subscription::query()
         .filter(Subscription::canceled_at.is_null() & Subscription::ended_notified_at.is_null())
-        .filter(Subscription::ends_at.le(now))
-        .get()
-        .await;
-    for sub in logged("lapsed plans", lapsed) {
-        if state(Some(&sub), grace) != FREE {
-            continue; // still in grace
-        }
-        let wait = if sub.period == TRIAL || sub.cancel_at_period_end {
-            0
-        } else {
-            grace
-        };
-        let claimed = db::table("subscriptions")
-            .filter(col("id").eq(sub.id) & col("canceled_at").is_null() & col("ended_notified_at").is_null())
-            .filter(col("ends_at").le(now - days(wait)))
-            .update(values! { ended_notified_at: now })
-            .await;
-        if !matches!(claimed, Ok(1..)) {
-            continue;
-        }
-        result.ended += 1;
-        if let Err(error) = announce_ended(&sub).await {
-            tracing::error!(%error, team = sub.team_id, "billing run: ended notice");
+        .filter(Subscription::ends_at.le(now));
+    let mut last_id = 0;
+    loop {
+        let rows = logged(
+            "lapsed plans",
+            lapsed
+                .clone()
+                .filter(Subscription::id.gt(last_id))
+                .order_by(Subscription::id)
+                .limit(BILLING_BATCH)
+                .get()
+                .await,
+        );
+        let Some(last) = rows.last() else { break };
+        last_id = last.id;
+        for sub in rows {
+            if state(Some(&sub), grace) != FREE {
+                continue; // still in grace
+            }
+            let wait = if sub.period == TRIAL || sub.cancel_at_period_end {
+                0
+            } else {
+                grace
+            };
+            let claimed = db::table("subscriptions")
+                .filter(col("id").eq(sub.id) & col("canceled_at").is_null() & col("ended_notified_at").is_null())
+                .filter(col("ends_at").le(now - days(wait)))
+                .update(values! { ended_notified_at: now })
+                .await;
+            if !matches!(claimed, Ok(1..)) {
+                continue;
+            }
+            result.ended += 1;
+            if let Err(error) = announce_ended(&sub).await {
+                tracing::error!(%error, team = sub.team_id, "billing run: ended notice");
+            }
         }
     }
     Ok(result)
@@ -1281,12 +1465,56 @@ pub async fn run() -> laravel::Result<RunResult> {
 
 /// How many open payments one run asks about: each is a gateway request.
 const RECONCILE_BATCH: u64 = 20;
+const BILLING_BATCH: u64 = 200;
+
+async fn reconcile_pending() -> u64 {
+    let checked_at = now();
+    let before = checked_at - SignedDuration::from_mins(15);
+    let stale = col("gateway_checked_at").is_null() | col("gateway_checked_at").lt(before);
+    let pending = Invoice::query()
+        .filter(Invoice::status.eq(UNPAID) & Invoice::pending_payment_gateway.is_not_null())
+        .filter(stale.clone())
+        .order_by(Invoice::gateway_checked_at)
+        .order_by(Invoice::id)
+        .limit(5)
+        .get()
+        .await;
+    let mut checked = 0;
+    for invoice in logged("unconfirmed payment attempts", pending) {
+        let result = async {
+            let claimed = db::table("invoices")
+                .filter(
+                    col("id").eq(invoice.id)
+                        & col("attempts").eq(invoice.attempts)
+                        & col("status").eq(UNPAID)
+                        & col("pending_payment_gateway").is_not_null()
+                        & stale.clone(),
+                )
+                .update(values! { gateway_checked_at: checked_at })
+                .await?;
+            if claimed == 0 {
+                return Ok::<_, laravel::Error>(false);
+            }
+            let team = Team::find_or_fail(invoice.team_id).await?;
+            let actor = User::find_or_fail(team.owner_id).await?;
+            Ok(Box::pin(pay(&actor, &team, &invoice, "")).await?.is_ok())
+        }
+        .await;
+        match result {
+            Ok(true) => checked += 1,
+            Ok(false) => {}
+            Err(error) => tracing::error!(%error, invoice = %invoice.number, "recover payment attempt"),
+        }
+    }
+    checked
+}
 
 /// Asks the gateway about open payments whose callback may have been lost:
 /// opened a while ago, not asked about lately, from the last week.
 async fn reconcile() -> u64 {
     let now = now();
     let open = Invoice::query()
+        .filter(Invoice::pending_payment_gateway.is_null())
         .filter(Invoice::gateway_reference.is_not_null() & Invoice::gateway_status.eq(payment_gateways::PENDING))
         // Opened in the last week (a renewal may be paid well after it was
         // raised), not just now, and not asked about lately.
@@ -1336,13 +1564,21 @@ async fn announce_ended(sub: &Subscription) -> laravel::Result<()> {
     Ok(())
 }
 
-async fn issue_renewal(sub: &Subscription, grace: i64) -> laravel::Result<bool> {
+async fn issue_renewal(sub: &Subscription, grace: i64, renewal_days: i64) -> laravel::Result<bool> {
     let (team_id, sub_id) = (sub.team_id, sub.id);
     db::transaction(async |_| {
         let Some(locked) = locked_subscription(team_id).await? else {
             return Ok::<_, laravel::Error>(false);
         };
-        if locked.id != sub_id || locked.cancel_at_period_end || locked.canceled_at.is_some() {
+        let checked_at = now();
+        if locked.id != sub_id
+            || locked.cancel_at_period_end
+            || locked.canceled_at.is_some()
+            || !matches!(locked.period.as_str(), MONTHLY | YEARLY)
+            || !locked
+                .ends_at
+                .is_some_and(|ends| ends <= checked_at + days(renewal_days) && ends > checked_at - days(grace))
+        {
             return Ok(false);
         }
         if open_invoice(team_id, None).await?.is_some() {
@@ -1387,6 +1623,7 @@ async fn remind_once(sub: Subscription) -> laravel::Result<bool> {
     }
     let claimed = db::table("subscriptions")
         .filter(col("id").eq(sub.id) & col("ends_at").eq(ends))
+        .filter(col("canceled_at").is_null() & col("cancel_at_period_end").eq(false))
         .filter(col("reminder_stage").eq(0) | col("reminder_stage").gt(stage))
         .update(values! { reminder_stage: stage })
         .await?;

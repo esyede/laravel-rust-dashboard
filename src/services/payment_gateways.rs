@@ -28,6 +28,8 @@ pub enum Error {
     NotConfigured,
     #[error("billing.gateway_failed")]
     Request(String),
+    #[error("billing.gateway_failed")]
+    Rejected,
     #[error("billing.gateway_signature")]
     Signature,
 }
@@ -138,6 +140,10 @@ impl Gateway {
 
     pub async fn create_payment(self, request: PaymentRequest<'_>) -> laravel::Result<Result<Payment, Error>> {
         Tripay::load().await?.create_payment(request).await
+    }
+
+    pub async fn payment_by_merchant_ref(self, merchant_ref: &str) -> laravel::Result<Result<Option<Payment>, Error>> {
+        Tripay::load().await?.payment_by_merchant_ref(merchant_ref).await
     }
 
     /// `Ok(None)`: a verified callback about something else (acknowledge it).
@@ -418,6 +424,54 @@ impl Tripay {
         }))
     }
 
+    async fn payment_by_merchant_ref(&self, merchant_ref: &str) -> laravel::Result<Result<Option<Payment>, Error>> {
+        let request =
+            client::get(format!("{}/merchant/transactions", self.base_url())).query([("merchant_ref", merchant_ref)]);
+        let data = match self.call(request).await? {
+            Ok(data) => data,
+            Err(error) => return Ok(Err(error)),
+        };
+        let Some(rows) = data.as_array() else {
+            return Ok(Err(Error::Request(
+                "invalid merchant transactions response".to_string(),
+            )));
+        };
+        let mut matching = rows
+            .iter()
+            .filter(|row| row["merchant_ref"].as_str() == Some(merchant_ref));
+        let Some(row) = matching.next() else {
+            return Ok(Ok(None));
+        };
+        if matching.next().is_some() {
+            return Ok(Err(Error::Request(
+                "multiple gateway transactions for one merchant reference".to_string(),
+            )));
+        }
+        let text = |key: &str| match &row[key] {
+            Value::String(value) => value.clone(),
+            Value::Number(value) => value.to_string(),
+            _ => String::new(),
+        };
+        let reference = text("reference");
+        let status = text("status").to_uppercase();
+        let Some(fee_customer) = row["fee_customer"].as_u64() else {
+            return Ok(Err(Error::Request("missing gateway transaction fee".to_string())));
+        };
+        if reference.is_empty() || status.is_empty() {
+            return Ok(Err(Error::Request("incomplete gateway transaction".to_string())));
+        }
+        Ok(Ok(Some(Payment {
+            reference,
+            status,
+            fee_customer,
+            pay_code: text("pay_code"),
+            checkout_url: text("checkout_url"),
+            qr_url: text("qr_url"),
+            expires_at: row["expired_at"].as_i64().unwrap_or_default(),
+            instructions: vec![],
+        })))
+    }
+
     async fn transaction(&self, reference: &str) -> laravel::Result<Result<(PaymentUpdate, String), Error>> {
         if !self.configured() {
             return Ok(Err(Error::NotConfigured));
@@ -493,6 +547,10 @@ impl Tripay {
             }
         };
         if envelope["success"] != Value::Bool(true) {
+            if matches!(response.status().as_u16(), 400 | 401 | 403 | 422) && envelope["success"] == Value::Bool(false)
+            {
+                return Ok(Err(Error::Rejected));
+            }
             return Ok(Err(Error::Request(
                 envelope["message"].as_str().unwrap_or_default().to_string(),
             )));

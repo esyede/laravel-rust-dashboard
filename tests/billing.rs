@@ -536,7 +536,7 @@ async fn events_of(invoice: &Invoice) -> laravel::Result<Vec<String>> {
 }
 
 #[laravel::test]
-async fn every_word_from_the_gateway_is_recorded(app: Application) -> laravel::Result<()> {
+async fn gateway_outcomes_are_recorded_without_raw_payloads(app: Application) -> laravel::Result<()> {
     let (owner, team, pro) = setup().await?;
     let _http = client::fake().with("tripay.co.id/api-sandbox/transaction/create", transaction());
     let invoice = billing::checkout(&owner, &team, pro.id, "monthly")
@@ -573,7 +573,7 @@ async fn every_word_from_the_gateway_is_recorded(app: Application) -> laravel::R
         .unwrap();
     assert_eq!(forged.invoice_id, None);
     assert!(forged.ip.is_some());
-    assert_eq!(forged.payload.map(|payload| payload.len()), Some(2048));
+    assert!(forged.payload.is_none());
     let paid_event = PaymentEvent::first_where(PaymentEvent::outcome.eq("paid"))
         .await?
         .unwrap();
@@ -754,5 +754,34 @@ async fn admins_mark_many_invoices_paid_by_hand(_app: Application) -> laravel::R
         let paid = Invoice::find(invoice.id).await?.unwrap();
         assert_eq!(paid.gateway_reference, Some(format!("manual:{number}")));
     }
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_retry_recovers_the_original_gateway_attempt(_app: Application) -> laravel::Result<()> {
+    let (owner, team, plan) = setup().await?;
+    let invoice = billing::checkout(&owner, &team, plan.id, "monthly")
+        .await?
+        .unwrap()
+        .unwrap();
+    let merchant_ref = format!("{}-1", invoice.number);
+    let http = client::fake()
+        .with("tripay.co.id/api-sandbox/transaction/create", 502)
+        .with(
+            "tripay.co.id/api-sandbox/merchant/transactions*",
+            json!({
+                "success": true, "data": [{ "merchant_ref": merchant_ref, "reference": "RECOVERED",
+                    "status": "UNPAID", "fee_customer": 4250, "pay_code": "1234567890" }]
+            }),
+        );
+    assert!(billing::pay(&owner, &team, &invoice, "BRIVA").await?.is_err());
+    let pending = Invoice::find_or_fail(invoice.id).await?;
+    assert_eq!(pending.pending_payment_gateway.as_deref(), Some("tripay"));
+    billing::pay(&owner, &team, &pending, "BRIVA").await?.unwrap();
+    let recovered = Invoice::find_or_fail(invoice.id).await?;
+    assert_eq!(recovered.gateway_reference.as_deref(), Some("RECOVERED"));
+    assert_eq!(recovered.attempts, 1);
+    assert!(recovered.pending_payment_gateway.is_none());
+    http.assert_sent_count(2);
     Ok(())
 }

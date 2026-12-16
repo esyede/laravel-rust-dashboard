@@ -119,16 +119,21 @@ when it was changed, cut short or made with another key. A plain zip carries
 no such proof, so it is refused unless you pass `--allow-unencrypted`: only
 pass it for a file you know to be yours.
 
-`app:restore` runs the migrations, then replaces every row in one transaction
-(a failure leaves the database as it was) and writes the uploads back to the
-uploads disk: from the zip when it carries them (a download), else from the
-blobs on the backup disk (checked before anything is replaced).
+Stop all web processes, workers and schedulers before restoring. The command verifies and
+writes missing uploads to the target before replacing application rows in one database
+transaction. It refuses an incomplete archive or an existing upload with the same key and
+different contents. If a write fails, the database remains on its previous snapshot. Any
+uploads already staged can be reused on retry. For production recovery, use a separate
+database and uploads store, run the drill checks, then switch traffic to the verified target.
 
-Stop every app server first: running servers announce themselves in the
-database, and `app:restore` refuses while any is up (one that died stops
-counting within 90 seconds; `--while-running` overrides). Start the app again
-afterwards.
+Restore invalidates existing browser sessions and discards magic links, API tokens and MCP
+tokens, including entries in older archives. Sign in again and reissue integration tokens
+before reopening access. The databases still restore account, membership and MFA data from the
+snapshot. Keep the old deployment offline during the switch.
 
+The command normally refuses while app servers are still reporting heartbeats. A stopped
+process can take up to 90 seconds to disappear from the check. Keep the override for deliberate
+offline recovery when the heartbeat is stale.
 
 ## Health checks and restore drills
 

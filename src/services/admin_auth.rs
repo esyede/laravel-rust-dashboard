@@ -52,25 +52,31 @@ pub async fn consume_magic_link(raw: &str) -> laravel::Result<Result<Admin, Admi
     let Some(token) = preview(raw).await? else {
         return Ok(Err(AdminAuthError::InvalidLink));
     };
-    let Some(mut admin) = Admin::find(token.admin_id.unwrap_or_default()).await? else {
-        return Ok(Err(AdminAuthError::InvalidLink));
-    };
-    if admin.suspended_at.is_some() {
-        return Ok(Err(AdminAuthError::Suspended));
-    }
-    let claimed =
-        update!(AdminAuthToken::query().filter(AdminAuthToken::id.eq(token.id) & AdminAuthToken::used_at.is_null()) {
-            used_at: laravel::now(),
+    laravel::db::transaction(async |_| {
+        let Some(mut admin) = Admin::query()
+            .filter(Admin::id.eq(token.admin_id.unwrap_or_default()) & Admin::email.eq(&token.email))
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(Err(AdminAuthError::InvalidLink));
+        };
+        if admin.suspended_at.is_some() {
+            return Ok(Err(AdminAuthError::Suspended));
+        }
+        let now = Timestamp::from(laravel::now());
+        let claimed = update!(AdminAuthToken::query().filter(AdminAuthToken::id.eq(token.id)
+            & AdminAuthToken::used_at.is_null() & AdminAuthToken::expires_at.gt(now)) { used_at: now })
+        .await?;
+        if claimed == 0 {
+            return Ok(Err(AdminAuthError::InvalidLink));
+        }
+        update!(admin {
+            email_verified_at: now,
+            last_login_at: now
         })
         .await?;
-    if claimed == 0 {
-        return Ok(Err(AdminAuthError::InvalidLink));
-    }
-    let now = laravel::now();
-    update!(admin {
-        email_verified_at: now.clone(),
-        last_login_at: now
+        Ok(Ok(admin))
     })
-    .await?;
-    Ok(Ok(admin))
+    .await
 }

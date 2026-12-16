@@ -702,6 +702,27 @@ pub async fn delete(name: &str) -> laravel::Result<Result<(), Error>> {
     outcome
 }
 
+pub const RESTORE_SESSION_EPOCH: &str = "security.restore_session_epoch";
+
+pub async fn session_epoch() -> laravel::Result<Option<String>> {
+    use laravel::db::{self, Driver};
+    let value = match db::default_connection()?.driver() {
+        Driver::MySql | Driver::MariaDb => {
+            db::query!("SELECT value FROM settings WHERE `key` = {RESTORE_SESSION_EPOCH}")
+                .use_write_connection()
+                .scalar::<serde_json::Value>()
+                .await?
+        }
+        _ => {
+            db::query!(r#"SELECT value FROM settings WHERE "key" = {RESTORE_SESSION_EPOCH}"#)
+                .use_write_connection()
+                .scalar::<serde_json::Value>()
+                .await?
+        }
+    };
+    Ok(value.and_then(|value| value.as_str().map(str::to_owned)))
+}
+
 pub struct Restored {
     pub created_at: String,
     pub database: String,
@@ -726,6 +747,11 @@ async fn restore_locked(source: &Path, allow_unencrypted: bool) -> laravel::Resu
     let path = open(source, work.path(), allow_unencrypted)?;
     let mut archive = zip::ZipArchive::new(std::fs::File::open(&path)?).map_err(zip_error)?;
     let manifest = read_manifest(&mut archive)?;
+    if !manifest.missing.is_empty() {
+        return Err(laravel::Error::msg(
+            "backup lists missing uploads; restore a complete archive",
+        ));
+    }
     let carries_uploads = archive
         .file_names()
         .any(|name| name.is_ok_and(|name| name.starts_with(UPLOADS)));
@@ -742,11 +768,6 @@ async fn restore_locked(source: &Path, allow_unencrypted: bool) -> laravel::Resu
                 let name = backup_disks::name(&Settings::load().await?);
                 return Err(laravel::Error::msg(format!(
                     "backup disk \"{name}\" lacks {key} (restore the downloaded zip instead)"
-                )));
-            }
-            if &sha256(&std::fs::read(&blob)?) != hash {
-                return Err(laravel::Error::msg(format!(
-                    "restore {key}: the stored copy is damaged"
                 )));
             }
             uploads.push((key.clone(), blob));
@@ -772,13 +793,48 @@ async fn restore_locked(source: &Path, allow_unencrypted: bool) -> laravel::Resu
             uploads.push((key.to_string(), path));
         }
     }
-    let tables = backup_db::restore(&mut archive).await?;
+    let mut staged = HashSet::new();
     for (key, path) in &uploads {
-        storage::put(key, std::fs::read(path)?).await?;
+        if !staged.insert(key.as_str()) {
+            return Err(laravel::Error::msg(format!("restore {key}: duplicate upload")));
+        }
+        let mut hash = Sha256::new();
+        let mut chunks = Box::pin(backup_disks::file_chunks(path.clone()));
+        while let Some(chunk) = chunks.try_next().await? {
+            hash.update(&chunk);
+        }
+        let staged_hash = hash.finalize();
+        if !manifest.files.is_empty() && manifest.files.get(key) != Some(&hex::encode(staged_hash)) {
+            return Err(laravel::Error::msg(format!(
+                "restore {key}: upload does not match the manifest"
+            )));
+        }
+        if storage::exists(key).await? {
+            let mut live = storage::read_stream(key).await?;
+            let mut hash = Sha256::new();
+            while let Some(chunk) = live.stream.try_next().await? {
+                hash.update(&chunk);
+            }
+            if hash.finalize() != staged_hash {
+                return Err(laravel::Error::msg(format!(
+                    "restore {key}: upload conflicts with the target; use isolated upload storage"
+                )));
+            }
+        } else {
+            storage::write_stream(key, backup_disks::file_chunks(path.clone())).await?;
+        }
     }
+    if manifest.files.keys().any(|key| !staged.contains(key.as_str())) {
+        return Err(laravel::Error::msg("backup is missing uploads listed in its manifest"));
+    }
+    let tables = backup_db::restore(&mut archive).await?;
     let uploads = uploads.len();
-    remove_unreferenced_uploads().await?;
-    cache::flush().await?;
+    if let Err(error) = remove_unreferenced_uploads().await {
+        tracing::error!(%error, "restore committed; upload cleanup failed");
+    }
+    cache::flush()
+        .await
+        .map_err(|error| laravel::Error::msg(format!("database and uploads restored; cache flush failed: {error}")))?;
     Ok(Restored {
         created_at: manifest.created_at,
         database: manifest.database,
