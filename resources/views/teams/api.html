@@ -4,7 +4,15 @@
 {% from "components.inputs" import date_picker, row_menu %}
 {% block title %}{{ t('team.settings.api.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('team.settings.api.title')]]) }}{% endblock %}
-{% block actions %}<div class="content-header-actions"><span class="text-muted small" data-token-usage>{{ t('team.settings.api.usage', used=active, limit=limit) }}</span> <button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#token-modal"{% if active >= limit %} disabled title="{{ t('team.settings.api.limit_reached', n=limit) }}"{% endif %}><i class="fa fa-plus"></i> {{ t('team.settings.api.create') }}</button></div>{% endblock %}
+{% block actions %}
+<div class="content-header-actions">
+    <span class="text-muted small" data-token-usage>{{ t('team.settings.api.usage', used=active, limit=limit) }}</span>
+    <a class="btn btn-default btn-sm" href="/teams/{{ team.id }}/settings/api/docs"><i class="fa fa-book" aria-hidden="true"></i> {{ t('developers.api.title') }}</a>
+    {% if active >= limit %}<span tabindex="0" title="{{ t('team.settings.api.limit_reached', n=limit) }}">{% endif %}
+    <button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#token-modal"{% if active >= limit %} disabled{% endif %}><i class="fa fa-plus"></i> {{ t('team.settings.api.create') }}</button>
+    {% if active >= limit %}</span>{% endif %}
+</div>
+{% endblock %}
 {% block heading %}{{ t('team.settings.api.title') }} <small>{{ t('team.settings.api.subtitle') }}</small>{% endblock %}
 {% block content %}
 {% if raw_token %}

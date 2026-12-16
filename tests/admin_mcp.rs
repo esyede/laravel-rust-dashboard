@@ -37,6 +37,7 @@ async fn the_endpoint_is_closed_until_the_feature_is_on(app: Application) -> lar
         .await
         .assert_status(404);
     app.get("/admin/mcp").acting_as(&admin).await.assert_status(404);
+    app.get("/admin/mcp/docs").acting_as(&admin).await.assert_status(404);
     Ok(())
 }
 
@@ -59,7 +60,14 @@ async fn admins_mint_and_revoke_their_tokens(app: Application) -> laravel::Resul
         .await
         .assert_ok()
         .assert_see("Claude on my laptop")
+        .assert_see("/admin/mcp/docs")
         .assert_dont_see("data-mcp-token ");
+    app.get("/admin/mcp/docs")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("Bearer $MCP_TOKEN")
+        .assert_see("find_users");
     let token = AdminMcpToken::query().first().await?.expect("minted");
     let days = (token.expires_at.as_second() - laravel::now().timestamp().as_second()) / 86_400;
     assert!((89..=90).contains(&days), "lasts mcp.token_days");

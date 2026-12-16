@@ -5,6 +5,7 @@
 {% block title %}{{ t('admin.mcp.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.mcp.title')]]) }}{% endblock %}
 {% block heading %}{{ t('admin.mcp.title') }} <small>{{ t('admin.mcp.subtitle') }}</small>{% endblock %}
+{% block actions %}<a class="btn btn-default btn-sm" href="/admin/mcp/docs"><i class="fa fa-book" aria-hidden="true"></i> {{ t('developers.mcp.title') }}</a>{% endblock %}
 {% block content %}
 {% if raw_token %}
 <div class="alert alert-warning" x-data="{ copied: false }">

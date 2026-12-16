@@ -1,0 +1,41 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% set tokens = '/teams/' ~ team.id ~ '/settings/api' %}
+{% block title %}{{ t('developers.api.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('team.settings.api.title'), tokens], [t('developers.api.title')]]) }}{% endblock %}
+{% block heading %}{{ t('developers.api.title') }}{% endblock %}
+{% block actions %}<a class="btn btn-default btn-sm" href="{{ tokens }}">{{ t('team.settings.api.title') }}</a>{% endblock %}
+{% block content %}
+<div class="box">
+    <div class="box-header with-border"><h2 class="box-title">{{ t('developers.api.start') }}</h2></div>
+    <div class="box-body">
+        <p>{{ t('developers.api.intro') }}</p>
+        <p>{{ t('developers.api.token') }}</p>
+        <pre><code>curl -H "Authorization: Bearer $API_TOKEN" "{{ endpoint }}/me"</code></pre>
+        <p>{{ t('developers.api.example') }}</p>
+        <pre class="no-margin"><code>{"data":{"id":1,"name":"Budi","email":"budi@example.test","locale":"id","team":{"id":{{ team.id }},"name":"Example Team"}}}</code></pre>
+    </div>
+</div>
+<div class="box">
+    <div class="box-header with-border"><h2 class="box-title">{{ t('developers.api.endpoints') }}</h2></div>
+    <div class="box-body">
+        <dl>
+            <dt><code>GET /api/v1/me</code></dt><dd>{{ t('developers.api.me') }}</dd>
+            <dt><code>GET /api/v1/teams/{{ team.id }}</code></dt><dd>{{ t('developers.api.team') }}</dd>
+            <dt><code>GET /api/v1/teams/{{ team.id }}/members?page=1</code></dt><dd>{{ t('developers.api.members') }}</dd>
+        </dl>
+        <p class="no-margin">{{ t('developers.api.pagination') }}</p>
+    </div>
+</div>
+<div class="box">
+    <div class="box-header with-border"><h2 class="box-title">{{ t('developers.errors') }}</h2></div>
+    <div class="box-body">
+        <dl class="no-margin">
+            <dt>401</dt><dd>{{ t('developers.unauthorized') }}</dd>
+            <dt>403</dt><dd>{{ t('developers.api.forbidden') }}</dd>
+            <dt>404</dt><dd>{{ t('developers.api.not_found') }}</dd>
+            <dt>429</dt><dd>{{ t('developers.rate_limit') }}</dd>
+        </dl>
+    </div>
+</div>
+{% endblock %}

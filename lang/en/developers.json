@@ -1,0 +1,38 @@
+{
+  "errors": "Troubleshooting",
+  "unauthorized": "Check the Bearer header. A missing, expired, or revoked token must be replaced.",
+  "rate_limit": "The rate limit was reached. Wait for the number of seconds in the Retry-After header before retrying.",
+  "api": {
+    "title": "API documentation",
+    "start": "Make your first request",
+    "intro": "The API returns JSON and reads data for the team that issued the token.",
+    "token": "Create a token on the API Tokens page and save it securely. The value is shown once. Set API_TOKEN to that value in your shell before running the example.",
+    "example": "Example response",
+    "endpoints": "Endpoints",
+    "me": "Returns the token owner and the token’s team. Use this to verify your connection.",
+    "team": "Returns the team’s details and member count.",
+    "members": "Lists members with roles and permissions.",
+    "pagination": "The members endpoint returns 20 results per page and includes meta.page, meta.per_page, and meta.total. Increment the page parameter to get the next page.",
+    "forbidden": "Check that the team’s plan includes API access.",
+    "not_found": "Check the path and team ID. The API is only available while the feature is enabled."
+  },
+  "mcp": {
+    "title": "MCP documentation",
+    "connect": "Connect an MCP client",
+    "intro": "Model Context Protocol (MCP) gives your client read-only access to admin data. Tool calls are recorded in the audit log.",
+    "token": "Create an MCP token on the token page. Copy it when it appears and store it securely. Revoke the token if you lose it or stop using that client.",
+    "example": "Claude Code example. Set MCP_TOKEN to the token value in your shell first.",
+    "verify": "Open the client’s tool list and look for admin-panel. In Claude Code, use /mcp to check the connection.",
+    "tools": "Available tools",
+    "not_found": "Check the endpoint and whether MCP is enabled in admin features.",
+    "tool": {
+      "find_users": "Find members by name or email.",
+      "team": "View the team’s owner, members, subscription, and latest invoices.",
+      "invoice": "Find an invoice and its payment events.",
+      "mail_history": "Check delivery history for an email address.",
+      "failed_jobs": "Inspect failed jobs and the number of waiting jobs.",
+      "recent_alerts": "Review recent alerts sent to admins.",
+      "activity_log": "Filter the audit log by member, team, or action."
+    }
+  }
+}

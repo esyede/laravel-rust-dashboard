@@ -1,0 +1,38 @@
+{
+  "errors": "Pemecahan masalah",
+  "unauthorized": "Periksa header Bearer. Ganti token jika hilang, kedaluwarsa, atau sudah dicabut.",
+  "rate_limit": "Batas permintaan tercapai. Tunggu sesuai jumlah detik di header Retry-After sebelum mencoba lagi.",
+  "api": {
+    "title": "Dokumentasi API",
+    "start": "Kirim permintaan pertama",
+    "intro": "API mengembalikan JSON dan membaca data tim yang menerbitkan token.",
+    "token": "Buat token di halaman Token API dan simpan dengan aman. Nilainya hanya ditampilkan sekali. Isi variabel API_TOKEN di shell dengan nilai token sebelum menjalankan contoh.",
+    "example": "Contoh respons",
+    "endpoints": "Endpoint",
+    "me": "Menampilkan pemilik token dan timnya. Gunakan untuk memeriksa koneksi.",
+    "team": "Menampilkan detail tim dan jumlah anggotanya.",
+    "members": "Menampilkan anggota beserta peran dan izinnya.",
+    "pagination": "Endpoint anggota mengembalikan 20 hasil per halaman serta meta.page, meta.per_page, dan meta.total. Naikkan parameter page untuk membuka halaman berikutnya.",
+    "forbidden": "Pastikan paket tim mencakup akses API.",
+    "not_found": "Periksa path dan ID tim. API hanya tersedia saat fitur ini aktif."
+  },
+  "mcp": {
+    "title": "Dokumentasi MCP",
+    "connect": "Hubungkan klien MCP",
+    "intro": "Model Context Protocol (MCP) memberi klien akses baca ke data admin. Pemanggilan tool dicatat di log audit.",
+    "token": "Buat token MCP di halaman token. Salin saat ditampilkan dan simpan dengan aman. Cabut token jika hilang atau klien sudah tidak digunakan.",
+    "example": "Contoh untuk Claude Code. Isi variabel MCP_TOKEN di shell dengan nilai token terlebih dahulu.",
+    "verify": "Buka daftar tool di klien dan cari admin-panel. Di Claude Code, gunakan /mcp untuk memeriksa koneksi.",
+    "tools": "Tool yang tersedia",
+    "not_found": "Periksa endpoint dan pastikan MCP aktif di pengaturan fitur admin.",
+    "tool": {
+      "find_users": "Cari member berdasarkan nama atau email.",
+      "team": "Lihat pemilik tim, anggota, langganan, dan invoice terakhir.",
+      "invoice": "Cari invoice dan riwayat pembayarannya.",
+      "mail_history": "Periksa riwayat pengiriman untuk alamat email tertentu.",
+      "failed_jobs": "Lihat job yang gagal dan jumlah job yang masih mengantre.",
+      "recent_alerts": "Lihat peringatan terbaru yang dikirim ke admin.",
+      "activity_log": "Filter log audit berdasarkan member, tim, atau tindakan."
+    }
+  }
+}

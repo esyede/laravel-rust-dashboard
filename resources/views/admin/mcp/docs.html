@@ -1,0 +1,43 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% block title %}{{ t('developers.mcp.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('admin.mcp.title'), '/admin/mcp'], [t('developers.mcp.title')]]) }}{% endblock %}
+{% block heading %}{{ t('developers.mcp.title') }}{% endblock %}
+{% block actions %}<a class="btn btn-default btn-sm" href="/admin/mcp">{{ t('admin.mcp.tokens') }}</a>{% endblock %}
+{% block content %}
+<div class="box">
+    <div class="box-header with-border"><h2 class="box-title">{{ t('developers.mcp.connect') }}</h2></div>
+    <div class="box-body">
+        <p>{{ t('developers.mcp.intro') }}</p>
+        <p>{{ t('developers.mcp.token') }}</p>
+        <dl>
+            <dt>{{ t('admin.mcp.endpoint') }}</dt><dd><code>{{ endpoint }}</code></dd>
+            <dt>Transport</dt><dd>Streamable HTTP</dd>
+            <dt>Authorization</dt><dd><code>Bearer &lt;MCP_TOKEN&gt;</code></dd>
+        </dl>
+        <p>{{ t('developers.mcp.example') }}</p>
+        <pre><code>claude mcp add --transport http admin-panel "{{ endpoint }}" --header "Authorization: Bearer $MCP_TOKEN"</code></pre>
+        <p class="no-margin">{{ t('developers.mcp.verify') }}</p>
+    </div>
+</div>
+<div class="box">
+    <div class="box-header with-border"><h2 class="box-title">{{ t('developers.mcp.tools') }}</h2></div>
+    <div class="box-body">
+        <dl class="no-margin">
+            {% for tool in tools %}
+            <dt><code>{{ tool.name }}</code></dt><dd>{{ t('developers.mcp.tool.' ~ tool.name) }}</dd>
+            {% endfor %}
+        </dl>
+    </div>
+</div>
+<div class="box">
+    <div class="box-header with-border"><h2 class="box-title">{{ t('developers.errors') }}</h2></div>
+    <div class="box-body">
+        <dl class="no-margin">
+            <dt>401</dt><dd>{{ t('developers.unauthorized') }}</dd>
+            <dt>404</dt><dd>{{ t('developers.mcp.not_found') }}</dd>
+            <dt>429</dt><dd>{{ t('developers.rate_limit') }}</dd>
+        </dl>
+    </div>
+</div>
+{% endblock %}

@@ -16,35 +16,9 @@
  *   than a moment shows a placeholder layout in the content area; images
  *   marked data-skeleton shimmer until they arrive; charts shimmer until
  *   drawn (CSS .chart:empty).
- * - Tooltips: any element with a title gets AdminLTE's tooltip, not the
- *   browser's (AdminLTE itself only picks up links, buttons and
- *   data-toggle="tooltip"). Text cut short with an ellipsis carries its
- *   whole text in data-full: the tooltip shows it only while it is cut.
  */
 (function (w, d) {
   'use strict';
-
-  // Before AdminLTE's own (bubbling) listeners see the event: mark a titled
-  // element so AdminLTE shows its tooltip. Form controls keep the browser's
-  // (a select's title is its accessible name, not a hint).
-  var TITLED = '[title]:not([data-toggle]):not(input):not(select):not(textarea):not(option):not(iframe)';
-  function markTooltip(e) {
-    var cut = e.target && e.target.closest ? e.target.closest('[data-full]') : null;
-    if (cut) {
-      if (cut.scrollWidth > cut.clientWidth) {
-        cut.setAttribute('title', cut.getAttribute('data-full'));
-        cut.setAttribute('data-toggle', 'tooltip');
-      } else {
-        cut.removeAttribute('title');
-        cut.removeAttribute('data-original-title');
-        cut.removeAttribute('data-toggle');
-      }
-    }
-    var el = e.target && e.target.closest ? e.target.closest(TITLED) : null;
-    if (el && el.getAttribute('title')) el.setAttribute('data-toggle', 'tooltip');
-  }
-  d.addEventListener('mouseover', markTooltip, true);
-  d.addEventListener('focusin', markTooltip, true);
 
   function meta(name) {
     var m = d.querySelector('meta[name="' + name + '"]');

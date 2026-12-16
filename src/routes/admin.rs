@@ -160,6 +160,7 @@ pub fn routes(route: &mut Router) {
             });
             route.middleware(feature("mcp")).group(|route| {
                 route.get("/admin/mcp", mcp_tokens::index);
+                route.get("/admin/mcp/docs", mcp_tokens::documentation);
                 route.post("/admin/mcp", mcp_tokens::store);
                 route.delete("/admin/mcp/{token}", mcp_tokens::destroy);
             });

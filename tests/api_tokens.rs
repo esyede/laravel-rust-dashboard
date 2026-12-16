@@ -36,7 +36,18 @@ async fn an_owner_mints_a_token_shown_once(app: Application) -> laravel::Result<
         .acting_as(&owner)
         .await
         .assert_ok()
-        .assert_see(r#"id="token-modal""#);
+        .assert_see(r#"id="token-modal""#)
+        .assert_see(&format!("{page}/docs"));
+    app.get(format!("{page}/docs"))
+        .acting_as(&editor)
+        .await
+        .assert_forbidden();
+    app.get(format!("{page}/docs"))
+        .acting_as(&owner)
+        .await
+        .assert_ok()
+        .assert_see("Bearer $API_TOKEN")
+        .assert_see(&format!("/api/v1/teams/{}/members?page=1", team.id));
 
     let created = app.post(&page).acting_as(&owner).form([("name", "CI")]).await;
     created

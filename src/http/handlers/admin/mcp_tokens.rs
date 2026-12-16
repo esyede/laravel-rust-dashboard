@@ -4,13 +4,21 @@
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use laravel::validation::ValidRequest;
+use laravel::view::View;
 use serde_json::json;
 
 use crate::models::{Admin, AdminMcpToken};
-use crate::services::{activity, mcp_tokens};
+use crate::services::{activity, mcp, mcp_tokens};
 use crate::support::htmx;
 
 const RAW_TOKEN: &str = "mcp_token";
+
+pub async fn documentation() -> View {
+    view(
+        "admin.mcp.docs",
+        data! { endpoint => laravel::url::to("/api/mcp"), tools => mcp::tools() },
+    )
+}
 
 pub async fn index(Authenticated(admin): Authenticated<Admin>, session: Session) -> laravel::Result<Response> {
     let tokens = AdminMcpToken::query()

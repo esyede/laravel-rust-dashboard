@@ -89,6 +89,7 @@ pub fn routes(route: &mut Router) {
             route.delete("/teams/{team}", teams::destroy);
             route.middleware(feature("api")).group(|route| {
                 route.get("/teams/{team}/settings/api", api_tokens::index);
+                route.get("/teams/{team}/settings/api/docs", api_tokens::documentation);
                 route
                     .post("/teams/{team}/settings/api", api_tokens::store)
                     .middleware(not_impersonating("", "team.api.impersonating"));

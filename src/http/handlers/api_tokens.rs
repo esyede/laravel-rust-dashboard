@@ -5,6 +5,7 @@ use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use laravel::time::civil::Date;
 use laravel::validation::{InvalidInput, ValidRequest};
+use laravel::view::View;
 use serde::Serialize;
 
 use crate::models::{ApiToken, Team, User};
@@ -43,6 +44,20 @@ async fn api_team(user: &User, team_id: u64) -> laravel::Result<(Team, bool)> {
 
 async fn zone(user: &User) -> laravel::Result<String> {
     Ok(Settings::load().await?.member_zone(&user.timezone))
+}
+
+pub async fn documentation(
+    Authenticated(user): Authenticated<User>,
+    Params(team_id): Params<u64>,
+) -> laravel::Result<View> {
+    let (team, manages) = api_team(&user, team_id).await?;
+    if !manages {
+        laravel::abort!(403);
+    }
+    Ok(view(
+        "teams.api_docs",
+        data! { team, endpoint => laravel::url::to("/api/v1") },
+    ))
 }
 
 pub async fn index(
