@@ -14,48 +14,58 @@
         <h4 class="modal-title" id="plan-form-title">{{ t('billing.admin.plan_create') if not form.id else t('billing.admin.plan_edit') }}</h4>
     </div>
     <div class="modal-body">
-        {{ field('name', t('billing.admin.name'), form.name, maxlength=100) }}
-        {{ field('code', t('billing.admin.code'), form.code, help=t('billing.admin.code_help'), maxlength=50, disabled=form.id) }}
+        <div class="compact-form-pair">
+            {{ field('name', t('billing.admin.name'), form.name, maxlength=100) }}
+            {{ field('code', t('billing.admin.code'), form.code, help=t('billing.admin.code_help'), maxlength=50, disabled=form.id) }}
+        </div>
         <div class="form-group{% if errors.description %} has-error{% endif %}">
             <label class="control-label" for="description">{{ t('billing.admin.description') }}</label>
             <textarea id="description" name="description" rows="2" maxlength="500" class="form-control">{{ form.description or '' }}</textarea>
             {% if errors.description %}<p class="help-block">{{ t(errors.description) }}</p>{% endif %}
         </div>
-        <div class="compact-form-pair">
-            {{ field('price_monthly', t('billing.admin.price_monthly'), form.price_monthly, 'number', t('billing.admin.price_help')) }}
-            {{ field('price_yearly', t('billing.admin.price_yearly'), form.price_yearly, 'number', t('billing.admin.price_help')) }}
+        <div class="plan-prices" role="group" aria-describedby="plan-price-help">
+            <div class="compact-form-pair">
+                {{ field('price_monthly', t('billing.admin.price_monthly'), form.price_monthly, 'number') }}
+                {{ field('price_yearly', t('billing.admin.price_yearly'), form.price_yearly, 'number') }}
+            </div>
+            <p class="help-block" id="plan-price-help">{{ t('billing.admin.price_help') }}</p>
         </div>
         {{ field('sort_order', t('billing.admin.sort_order'), form.sort_order, 'number') }}
-        <div class="compact-form-pair">
+        <div class="compact-form-pair plan-toggles">
             <div class="form-group">
-                <div class="switch-line">
-                    <span class="switch"><input type="checkbox" name="is_active" value="true"{% if form.active %} checked{% endif %} aria-label="{{ t('billing.admin.active') }}"><span></span></span>
-                    <span>{{ t('billing.admin.active') }} <small class="text-muted">{{ t('billing.admin.active_help') }}</small></span>
-                </div>
+                <label class="form-toggle" for="plan-active">
+                    <span class="switch"><input type="checkbox" id="plan-active" name="is_active" value="true"{% if form.active %} checked{% endif %} aria-describedby="plan-active-help"><span></span></span>
+                    {{ t('billing.admin.active') }}
+                </label>
+                <p class="help-block" id="plan-active-help">{{ t('billing.admin.active_help') }}</p>
             </div>
             <div class="form-group{% if errors.is_default %} has-error{% endif %}">
-                <div class="switch-line">
-                    <span class="switch"><input type="checkbox" name="is_default" value="true"{% if form.default %} checked{% endif %} aria-label="{{ t('billing.admin.default') }}"><span></span></span>
-                    <span>{{ t('billing.admin.default') }} <small class="text-muted">{{ t('billing.admin.default_help') }}</small></span>
-                </div>
-                {% if errors.is_default %}<p class="help-block">{{ t(errors.is_default) }}</p>{% endif %}
+                <label class="form-toggle" for="plan-default">
+                    <span class="switch"><input type="checkbox" id="plan-default" name="is_default" value="true"{% if form.default %} checked{% endif %} aria-describedby="plan-default-help"{% if errors.is_default %} aria-invalid="true"{% endif %}><span></span></span>
+                    {{ t('billing.admin.default') }}
+                </label>
+                <p class="help-block" id="plan-default-help">{{ t(errors.is_default) if errors.is_default else t('billing.admin.default_help') }}</p>
             </div>
         </div>
         <h5 class="form-section">{{ t('billing.admin.entitlements') }} <small class="text-muted">{{ t('billing.admin.entitlements_desc') }}</small></h5>
-        {% for key in ['team_invites', 'api_tokens', 'api_team_rate_per_minute'] %}
-        {{ field('limit_' ~ key, t('billing.admin.limit_' ~ key), form.limits[key], 'number', t('billing.admin.limit_help')) }}
-        {% endfor %}
-        {% for key in ['invitations', 'api'] %}
-        {% set selected = form.allows[key] or '' %}
-        <div class="form-group">
-            <label class="control-label" for="allow_{{ key }}">{{ t('billing.allows.' ~ key) }}</label>
-            <select id="allow_{{ key }}" name="allow_{{ key }}" class="form-control">
-                {% for option in [['', t('billing.admin.allow_default')], ['yes', t('billing.admin.allow_yes')], ['no', t('billing.admin.allow_no')]] %}
-                <option value="{{ option[0] }}"{% if option[0] == selected %} selected{% endif %}>{{ option[1] }}</option>
-                {% endfor %}
-            </select>
+        <div class="compact-form-pair">
+            {% for key in ['team_invites', 'api_tokens', 'api_team_rate_per_minute'] %}
+            <div{% if loop.last %} class="plan-full-width"{% endif %}>
+                {{ field('limit_' ~ key, t('billing.admin.limit_' ~ key), form.limits[key], 'number') }}
+            </div>
+            {% endfor %}
+            {% for key in ['invitations', 'api'] %}
+            {% set selected = form.allows[key] or '' %}
+            <div class="form-group">
+                <label class="control-label" for="allow_{{ key }}">{{ t('billing.allows.' ~ key) }}</label>
+                <select id="allow_{{ key }}" name="allow_{{ key }}" class="form-control">
+                    {% for option in [['', t('billing.admin.allow_default')], ['yes', t('billing.admin.allow_yes')], ['no', t('billing.admin.allow_no')]] %}
+                    <option value="{{ option[0] }}"{% if option[0] == selected %} selected{% endif %}>{{ option[1] }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            {% endfor %}
         </div>
-        {% endfor %}
     </div>
     <div class="modal-footer">
         <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('billing.admin.close') }}</button>

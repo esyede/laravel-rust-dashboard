@@ -154,7 +154,6 @@
     "limit_team_invites": "Anggota undangan",
     "limit_api_tokens": "API key",
     "limit_api_team_rate_per_minute": "Request API per menit",
-    "limit_help": "Kosong = default admin.",
     "allow_default": "Default admin",
     "allow_yes": "Termasuk",
     "allow_no": "Tidak termasuk",

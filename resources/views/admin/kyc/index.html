@@ -93,7 +93,7 @@
                         {% endfor %}
                         <div class="radio"><label><input type="radio" name="reason" value="other" x-model="reason"> {{ t('admin.kyc.reason_other') }}</label></div>
                         <div class="form-group" x-show="reason === 'other'" x-cloak>
-                            <textarea name="other_reason" class="form-control" rows="3" maxlength="1000" placeholder="{{ t('admin.kyc.reason_other_placeholder') }}" x-bind:required="reason === 'other'"></textarea>
+                            <textarea name="other_reason" class="form-control" rows="3" maxlength="1000" aria-label="{{ t('admin.kyc.reason_other') }}" placeholder="{{ t('admin.kyc.reason_other_placeholder') }}" x-bind:required="reason === 'other'"></textarea>
                         </div>
                         <p class="help-block">{{ t('admin.kyc.reason_help') }}</p>
                     </div>

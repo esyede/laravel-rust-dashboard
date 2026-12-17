@@ -154,7 +154,6 @@
     "limit_team_invites": "Invited members",
     "limit_api_tokens": "API keys",
     "limit_api_team_rate_per_minute": "API requests a minute",
-    "limit_help": "Empty = admin default.",
     "allow_default": "Admin default",
     "allow_yes": "Included",
     "allow_no": "Not included",

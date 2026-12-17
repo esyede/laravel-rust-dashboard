@@ -1,5 +1,5 @@
 {% set action = '/admin/banners' if not form.id else '/admin/banners/' ~ form.id %}
-<form data-dirty-form id="banner-form" method="post" action="{{ action }}" enctype="multipart/form-data" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate>
+<form class="compact-form" data-dirty-form id="banner-form" method="post" action="{{ action }}" enctype="multipart/form-data" {% if not form.id %}hx-post{% else %}hx-patch{% endif %}="{{ action }}" hx-encoding="multipart/form-data" hx-target="this" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" hx-disinherit="*" novalidate>
     {{ csrf_field() }}
     {% if form.id %}<input type="hidden" name="_method" value="PATCH">{% endif %}
     <div class="modal-header">
@@ -31,22 +31,18 @@
             <input type="text" id="link_url" name="link_url" class="form-control" value="{{ form.link_url }}" maxlength="500" placeholder="https://… /news/1">
             {% if errors.link_url %}<p class="help-block" id="link_url-error">{{ t(errors.link_url) }}</p>{% else %}<p class="help-block">{{ t('banners.admin.field_link_help') }}</p>{% endif %}
         </div>
-        <div class="row">
-            <div class="col-sm-6">
-                <div class="form-group{% if errors.sort_order %} has-error{% endif %}">
-                    <label class="control-label" for="sort_order">{{ t('banners.admin.field_order') }}</label>
-                    <input type="number" id="sort_order" name="sort_order" class="form-control" value="{{ form.sort_order }}">
-                    {% if errors.sort_order %}<p class="help-block" id="sort_order-error">{{ t(errors.sort_order) }}</p>{% else %}<p class="help-block">{{ t('banners.admin.field_order_help') }}</p>{% endif %}
-                </div>
+        <div class="compact-form-pair">
+            <div class="form-group{% if errors.sort_order %} has-error{% endif %}">
+                <label class="control-label" for="sort_order">{{ t('banners.admin.field_order') }}</label>
+                <input type="number" id="sort_order" name="sort_order" class="form-control" value="{{ form.sort_order }}">
+                {% if errors.sort_order %}<p class="help-block" id="sort_order-error">{{ t(errors.sort_order) }}</p>{% else %}<p class="help-block">{{ t('banners.admin.field_order_help') }}</p>{% endif %}
             </div>
-            <div class="col-sm-6">
-                <div class="form-group">
-                    <label class="control-label">{{ t('banners.admin.field_active') }}</label>
-                    <div class="switch-line">
-                        <span class="switch"><input type="checkbox" name="is_active" value="true"{% if form.active %} checked{% endif %} aria-label="{{ t('banners.admin.field_active') }}"><span></span></span>
-                        <span class="text-muted">{{ t('banners.admin.field_active_help') }}</span>
-                    </div>
-                </div>
+            <div class="form-group">
+                <label class="form-toggle" for="banner-active">
+                    <span class="switch"><input type="checkbox" id="banner-active" name="is_active" value="true"{% if form.active %} checked{% endif %} aria-describedby="banner-active-help"><span></span></span>
+                    {{ t('banners.admin.field_active') }}
+                </label>
+                <p class="help-block" id="banner-active-help">{{ t('banners.admin.field_active_help') }}</p>
             </div>
         </div>
     </div>
