@@ -7,7 +7,7 @@ use laravel::session::StartSession;
 /// cookie starts none, so crawlers and link previews leave no session row
 /// behind. With the cookie (a member, a chosen locale) the page has its
 /// session as usual.
-const READABLE_WITHOUT_SESSION: &[&str] = &["/terms", "/privacy"];
+const READABLE_WITHOUT_SESSION: &[&str] = &["/", "/faq", "/terms", "/privacy"];
 
 /// Starts the session on every web route but the readiness probe and the
 /// cookieless reads above, so probes and crawlers never mint a session row

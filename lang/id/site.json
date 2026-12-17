@@ -1,0 +1,91 @@
+{
+  "navigation": "Navigasi utama",
+  "footer_navigation": "Navigasi bagian bawah",
+  "hero": {
+    "title": "Satu ruang kerja untuk seluruh tim",
+    "description": "Kelola tim, anggota, dan pengaturan akun di satu tempat. Masuk lewat tautan yang dikirim ke email Anda.",
+    "start": "Mulai sekarang",
+    "open_workspace": "Buka ruang kerja",
+    "explore": "Jelajahi fitur"
+  },
+  "preview": {
+    "label": "Contoh dasbor tim",
+    "team": "Studio North",
+    "role": "Peran Anda",
+    "owner": "Pemilik",
+    "member": "Anggota"
+  },
+  "features": {
+    "label": "Fitur",
+    "title": "Semua berawal dari tim Anda",
+    "description": "Sediakan ruang kerja untuk setiap tim dan kelola aksesnya dari satu tempat.",
+    "teams": {
+      "title": "Ruang kerja tim",
+      "description": "Kelola anggota dan pengaturan di ruang kerja masing-masing tim."
+    },
+    "roles": {
+      "title": "Peran anggota",
+      "description": "Atur akses pemilik, admin, dan anggota sesuai tanggung jawab mereka."
+    },
+    "signin": {
+      "title": "Masuk tanpa kata sandi",
+      "description": "Buka tautan sekali pakai dari kotak masuk untuk mengakses akun tanpa kata sandi."
+    }
+  },
+  "faq": {
+    "title": "Pertanyaan umum",
+    "description": "Temukan jawaban seputar cara masuk, mengelola tim, dan menggunakan ruang kerja.",
+    "view_all": "Lihat semua pertanyaan",
+    "more_help": "Masih ada pertanyaan?",
+    "contact": "Hubungi dukungan",
+    "signin": {
+      "question": "Bagaimana cara masuk?",
+      "answer": "Masukkan alamat email di halaman masuk. Buka tautan yang kami kirim ke kotak masuk, lalu ikuti petunjuknya."
+    },
+    "link": {
+      "question": "Bagaimana jika tautan masuk belum diterima?",
+      "answer": "Periksa folder spam dan pastikan alamat email Anda sudah benar. Jika tautan sudah kedaluwarsa atau belum ditemukan, minta tautan baru dari halaman masuk."
+    },
+    "teams": {
+      "question": "Bagaimana cara membuat tim?",
+      "answer": "Setelah masuk, buka pemilih tim dan pilih Buat tim jika opsi itu tersedia. Masukkan nama ruang kerja Anda."
+    },
+    "role": {
+      "question": "Siapa yang bisa mengelola pengaturan tim?",
+      "answer": "Pemilik tim dapat mengelola ruang kerja. Admin dapat mengelola pengaturan sesuai izin perannya. Peran Anda bisa berbeda di setiap tim."
+    },
+    "invitations": {
+      "question": "Bagaimana cara bergabung dengan tim yang sudah ada?",
+      "answer": "Buka undangan yang Anda terima dan masuk dengan alamat email tujuan undangan tersebut. Setelah itu, terima undangannya."
+    },
+    "billing": {
+      "question": "Di mana saya bisa melihat langganan?",
+      "answer": "Pemilik tim dapat membuka menu Tagihan dari ruang kerja tim untuk melihat paket aktif dan faktur."
+    }
+  },
+  "admin": {
+    "title": "Halaman Publik",
+    "subtitle": "Kelola FAQ dan Ketentuan Layanan yang dilihat pengunjung.",
+    "visibility": "Tampilkan FAQ ke publik",
+    "visibility_hint": "Tampilkan atau sembunyikan FAQ di situs publik.",
+    "question": "Pertanyaan",
+    "answer": "Jawaban",
+    "add": "Tambah pertanyaan",
+    "remove": "Hapus pertanyaan",
+    "view": "Lihat halaman publik",
+    "save": "Simpan perubahan",
+    "updated": "Pengaturan halaman publik tersimpan.",
+    "invalid_faq": "Isi 1 sampai 20 pasang pertanyaan dan jawaban. Pertanyaan maksimal 200 karakter dan jawaban maksimal 1.500 karakter.",
+    "invalid_terms": "Isi Ketentuan Layanan dengan teks. Ukuran isi maksimal 48 KB.",
+    "terms_hint": "Gunakan judul bagian untuk menata isi. Judul Ketentuan Layanan ditampilkan otomatis.",
+    "on": "Aktif",
+    "off": "Nonaktif",
+    "language": "Bahasa konten",
+    "confirm_show_faq": "Tampilkan FAQ dan tautannya di situs publik?",
+    "confirm_hide_faq": "Sembunyikan FAQ dan tautannya dari situs publik?"
+  },
+  "terms_title": "Ketentuan Layanan",
+  "home": "Beranda",
+  "sign_up": "Daftar",
+  "back_top": "Kembali ke atas"
+}

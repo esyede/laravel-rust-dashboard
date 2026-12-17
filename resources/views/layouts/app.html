@@ -136,7 +136,7 @@
     </main>
     <footer class="main-footer">
         <div class="pull-right hidden-xs">
-            <a href="/terms">{{ t('ui.footer.terms') }}</a> · <a href="/privacy">{{ t('ui.footer.privacy') }}</a>
+            <a href="/terms" hx-boost="false">{{ t('ui.footer.terms') }}</a> · <a href="/privacy" hx-boost="false">{{ t('ui.footer.privacy') }}</a>
         </div>
         <strong>{{ app_name }}</strong>
         {% if tz %}

@@ -1,0 +1,91 @@
+{
+  "navigation": "Main navigation",
+  "footer_navigation": "Footer navigation",
+  "hero": {
+    "title": "A workspace for your whole team",
+    "description": "Bring your teams, members, and account settings together in one place. Sign in with a link sent to your email.",
+    "start": "Get started",
+    "open_workspace": "Open workspace",
+    "explore": "Explore features"
+  },
+  "preview": {
+    "label": "An example team dashboard",
+    "team": "Studio North",
+    "role": "Your role",
+    "owner": "Owner",
+    "member": "Member"
+  },
+  "features": {
+    "label": "Features",
+    "title": "Everything starts with your team",
+    "description": "Give each team its own workspace and manage access from one place.",
+    "teams": {
+      "title": "Team workspaces",
+      "description": "Keep members and settings organized in a dedicated workspace for each team."
+    },
+    "roles": {
+      "title": "Member roles",
+      "description": "Give team owners, administrators, and members access based on their responsibilities."
+    },
+    "signin": {
+      "title": "Passwordless sign-in",
+      "description": "Open a one-time link from your inbox to sign in without remembering a password."
+    }
+  },
+  "faq": {
+    "title": "Frequently asked questions",
+    "description": "Find answers about signing in, managing teams, and using your workspace.",
+    "view_all": "View all questions",
+    "more_help": "Still have a question?",
+    "contact": "Contact support",
+    "signin": {
+      "question": "How do I sign in?",
+      "answer": "Enter your email address on the sign-in page. Open the link we send to your inbox and follow the instructions."
+    },
+    "link": {
+      "question": "What if my sign-in link does not arrive?",
+      "answer": "Check your spam folder and make sure the email address is correct. If the link has expired or you still cannot find it, request a new one from the sign-in page."
+    },
+    "teams": {
+      "question": "How do I create a team?",
+      "answer": "After signing in, open the team switcher and choose Create team if that option is available. Enter a name for your workspace."
+    },
+    "role": {
+      "question": "Who can manage team settings?",
+      "answer": "Team owners can manage the workspace. Administrators can manage the settings their role permits. Your role can differ from one team to another."
+    },
+    "invitations": {
+      "question": "How do I join an existing team?",
+      "answer": "Open the invitation you received and sign in with the same email address it was sent to. Then accept the invitation."
+    },
+    "billing": {
+      "question": "Where can I see my subscription?",
+      "answer": "The team owner can open Billing from the team workspace to see the current plan and invoices."
+    }
+  },
+  "admin": {
+    "title": "Public pages",
+    "subtitle": "Manage the FAQ and Terms of Service visitors see.",
+    "visibility": "Show FAQ publicly",
+    "visibility_hint": "Show or hide the FAQ on the public site.",
+    "question": "Question",
+    "answer": "Answer",
+    "add": "Add question",
+    "remove": "Remove question",
+    "view": "View public page",
+    "save": "Save changes",
+    "updated": "Public page settings saved.",
+    "invalid_faq": "Enter between 1 and 20 complete questions and answers. Questions can have up to 200 characters and answers up to 1,500.",
+    "invalid_terms": "Enter the Terms of Service text. The content must fit within 48 KB.",
+    "terms_hint": "Use headings to organize the document. The page adds the Terms of Service title automatically.",
+    "on": "On",
+    "off": "Off",
+    "language": "Content language",
+    "confirm_show_faq": "Show the FAQ and its links on the public site?",
+    "confirm_hide_faq": "Hide the FAQ and its links from the public site?"
+  },
+  "terms_title": "Terms of Service",
+  "home": "Home",
+  "sign_up": "Sign up",
+  "back_top": "Back to top"
+}

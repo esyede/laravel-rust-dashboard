@@ -1,0 +1,10 @@
+{% macro faq_items(questions) %}
+<div class="site-accordion">
+    {% for item in questions %}
+    <details>
+        <summary>{{ item.question }}</summary>
+        <p>{{ item.answer }}</p>
+    </details>
+    {% endfor %}
+</div>
+{% endmacro %}

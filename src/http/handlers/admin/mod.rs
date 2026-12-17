@@ -35,6 +35,7 @@ pub mod mail_tests;
 pub mod mcp_tokens;
 pub mod news;
 pub mod news_images;
+pub mod public_pages;
 pub mod payment_channel_imports;
 pub mod payment_channel_toggles;
 pub mod payment_channels;

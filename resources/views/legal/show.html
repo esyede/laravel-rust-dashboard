@@ -1,5 +1,17 @@
-{% extends "layouts.guest" %}
+{% extends "layouts.site" %}
 {% block title %}{{ t(title_key) }} · {{ app_name }}{% endblock %}
+{% block description %}{{ t(title_key) }} · {{ app_name }}{% endblock %}
 {% block content %}
-<article class="legal-content">{{ body }}</article>
+{% if terms %}
+<section class="site-page-heading">
+    <div class="site-wrap">
+        <h1>{{ t(title_key) }}</h1>
+    </div>
+</section>
+<article class="site-section site-reading site-terms">{{ body }}</article>
+{% else %}
+<section class="site-legal-background">
+    <article class="site-reading site-legal">{{ body }}</article>
+</section>
+{% endif %}
 {% endblock %}

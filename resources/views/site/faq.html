@@ -1,0 +1,21 @@
+{% extends "layouts.site" %}
+{% from "site/faq_items.html" import faq_items %}
+{% block title %}{{ t('site.faq.title') }} · {{ app_name }}{% endblock %}
+{% block description %}{{ t('site.faq.description') }}{% endblock %}
+{% block content %}
+<section class="site-page-heading">
+    <div class="site-wrap">
+        <h1>{{ t('site.faq.title') }}</h1>
+        <p>{{ t('site.faq.description') }}</p>
+    </div>
+</section>
+<section class="site-section site-reading">
+    {{ faq_items(questions) }}
+    {% if support_email %}
+    <aside class="site-help">
+        <h2>{{ t('site.faq.more_help') }}</h2>
+        <a class="site-text-link" href="mailto:{{ support_email }}">{{ t('site.faq.contact') }} <span aria-hidden="true">→</span></a>
+    </aside>
+    {% endif %}
+</section>
+{% endblock %}

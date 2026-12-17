@@ -1,0 +1,79 @@
+{% extends "layouts.site" %}
+{% from "site/faq_items.html" import faq_items %}
+{% block content %}
+<section class="site-hero">
+    <div class="site-wrap">
+        <h1>{{ t('site.hero.title') }}</h1>
+        <p>{{ t('site.hero.description') }}</p>
+        <div class="site-hero-actions">
+            <a class="site-button site-button-light" href="{{ '/dashboard' if user_email else '/register' if signup_open else '/login' }}">
+                {{ t('site.hero.open_workspace' if user_email else 'site.hero.start' if signup_open else 'auth.login.title') }}
+            </a>
+            <a class="site-button site-button-link" href="#features">{{ t('site.hero.explore') }} <span aria-hidden="true">→</span></a>
+        </div>
+        <figure class="site-preview" aria-label="{{ t('site.preview.label') }}">
+            <div class="site-preview-window" aria-hidden="true">
+                <div class="site-preview-app">
+                    <div class="site-preview-sidebar">
+                        <b><span class="site-mark"></span> {{ app_name }}</b>
+                        <span class="site-preview-selected">{{ t('ui.nav.dashboard') }}</span>
+                        <span>{{ t('ui.nav.members') }}</span>
+                        <span>{{ t('ui.nav.settings') }}</span>
+                    </div>
+                    <div class="site-preview-content">
+                        <div class="site-preview-toolbar">
+                            <b>{{ t('site.preview.team') }}</b>
+                            <span class="site-preview-avatar">AS</span>
+                        </div>
+                        <div class="site-preview-main">
+                            <strong>{{ t('ui.nav.dashboard') }}</strong>
+                            <div class="site-preview-cards">
+                                <div><span>{{ t('ui.nav.members') }}</span><b>3</b></div>
+                                <div><span>{{ t('ui.teams.yours') }}</span><b>2</b></div>
+                                <div><span>{{ t('site.preview.role') }}</span><b>{{ t('site.preview.owner') }}</b></div>
+                            </div>
+                            <div class="site-preview-members">
+                                <b>{{ t('ui.nav.members') }}</b>
+                                <div><i>AS</i><span>Ayu Santoso</span><small>{{ t('site.preview.owner') }}</small></div>
+                                <div><i>RP</i><span>Raka Pratama</span><small>{{ t('site.preview.member') }}</small></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <figcaption class="site-hero-features">
+                {% for feature in ['teams', 'roles', 'signin'] %}
+                <a href="#feature-{{ feature }}"><span class="site-feature-icon site-icon-{{ feature }}" aria-hidden="true"></span>{{ t('site.features.' ~ feature ~ '.title') }}</a>
+                {% endfor %}
+            </figcaption>
+        </figure>
+    </div>
+</section>
+<section class="site-section site-wrap" id="features">
+    <div class="site-section-heading">
+        <h2>{{ t('site.features.title') }}</h2>
+        <p>{{ t('site.features.description') }}</p>
+    </div>
+    <div class="site-features">
+        {% for feature in ['teams', 'roles', 'signin'] %}
+        <article class="site-feature" id="feature-{{ feature }}">
+            <span class="site-feature-icon site-icon-{{ feature }}" aria-hidden="true"></span>
+            <h3>{{ t('site.features.' ~ feature ~ '.title') }}</h3>
+            <p>{{ t('site.features.' ~ feature ~ '.description') }}</p>
+        </article>
+        {% endfor %}
+    </div>
+</section>
+{% if questions %}
+<section class="site-section site-faq-band">
+    <div class="site-wrap site-faq-layout">
+        <div class="site-section-heading">
+            <h2>{{ t('site.faq.title') }}</h2>
+            <p>{{ t('site.faq.description') }}</p>
+            <a class="site-text-link" href="/faq">{{ t('site.faq.view_all') }} <span aria-hidden="true">→</span></a>
+        </div>
+        {{ faq_items(questions) }}
+    </div>
+</section>
+{% endif %}
+{% endblock %}

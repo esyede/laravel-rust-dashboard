@@ -34,6 +34,8 @@ pub async fn share_page(request: Request, next: Next) -> Response {
 
     laravel::view::share("locale", &locale);
     laravel::view::share("app_name", settings.string("app.name"));
+    laravel::view::share("signup_open", settings.bool("auth.signup_enabled"));
+    laravel::view::share("faq_visible", settings.bool(crate::services::site_pages::FAQ_VISIBLE));
     laravel::view::share("locale_locked", settings.bool("app.lock_locale"));
     laravel::view::share("timezone_locked", settings.bool("app.lock_timezone"));
     laravel::view::share("path", &path);

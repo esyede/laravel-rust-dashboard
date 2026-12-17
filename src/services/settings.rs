@@ -327,6 +327,14 @@ pub fn feature_spec(key: &str) -> Option<&'static Feature> {
     FEATURES.iter().find(|feature| feature.key == key)
 }
 
+const SITE_PAGES: &[Field] = &[
+    field("site.faq_visible", "site", Kind::Bool, "true"),
+    field("site.faq.en", "site", Kind::Text, ""),
+    field("site.faq.id", "site", Kind::Text, ""),
+    field("site.terms.en", "site", Kind::Text, ""),
+    field("site.terms.id", "site", Kind::Text, ""),
+];
+
 /// The whitelisted field for `key`, if any.
 pub fn spec(key: &str) -> Option<Field> {
     if let Some(feature) = FEATURES.iter().find(|feature| feature.switch == key) {
@@ -337,7 +345,7 @@ pub fn spec(key: &str) -> Option<Field> {
             if feature.on { "true" } else { "false" },
         ));
     }
-    [SYSTEM, TEAMS, MAIL, RETENTION, TRIPAY]
+    [SYSTEM, TEAMS, MAIL, RETENTION, TRIPAY, SITE_PAGES]
         .into_iter()
         .chain(FEATURES.iter().map(|feature| feature.settings))
         .flatten()
@@ -557,6 +565,9 @@ pub fn invalid(key: &str, value: &str) -> Option<&'static str> {
         }
         Kind::Select(options) => (!options.contains(&value)).then_some("admin.settings.errors.invalid"),
         Kind::Secret => (value.chars().count() > 2000).then_some("admin.settings.errors.too_long"),
+        Kind::Text if key.starts_with("site.") => {
+            (value.len() > super::site_pages::CONTENT_LIMIT).then_some("admin.settings.errors.too_long")
+        }
         Kind::Lines => (value.chars().count() > 4000).then_some("admin.settings.errors.too_long"),
         _ if value.chars().count() > 255 => Some("admin.settings.errors.too_long"),
         Kind::Email if !value.is_empty() && !looks_like_email(value) => Some(if key == "app.support_email" {

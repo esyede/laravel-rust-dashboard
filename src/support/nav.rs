@@ -159,7 +159,7 @@ pub fn admin(path: &str, features: &HashMap<&str, bool>, kyc_pending: i64) -> Ve
         kyc.badge = kyc_pending;
         manage.push(kyc);
     }
-    let mut content = Vec::new();
+    let mut content = vec![item(path, "/admin/public-pages", "site.admin.title", "align-left")];
     if enabled("banners") {
         content.push(item(path, "/admin/banners", "ui.admin.banners", "image"));
     }

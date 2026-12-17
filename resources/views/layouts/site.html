@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="{{ locale }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="{% block description %}{{ t('site.hero.description') }}{% endblock %}">
+    <title>{% block title %}{{ app_name }}{% endblock %}</title>
+    <link rel="stylesheet" href="{{ asset('/ui/vendor/adminlte-2.0.0/adminlte.min.css') }}">
+    <link rel="stylesheet" href="{{ asset('/ui/site.css') }}">
+    <script defer src="{{ asset('/ui/site.js') }}"></script>
+</head>
+<body class="site" id="top">
+    <a class="site-skip" href="#main">{{ t('ui.skip') }}</a>
+    <header class="site-header">
+        <div class="site-wrap site-nav">
+            <a class="site-brand" href="/"><span class="site-mark" aria-hidden="true"></span>{{ app_name }}</a>
+            <nav aria-label="{{ t('site.navigation') }}">
+                <a href="/"{% if path == '/' %} aria-current="page"{% endif %}>{{ t('site.home') }}</a>
+                <a href="/#features">{{ t('site.features.label') }}</a>
+                {% if faq_visible %}<a href="/faq"{% if path == '/faq' %} aria-current="page"{% endif %}>FAQ</a>{% endif %}
+                <a href="/terms"{% if path == '/terms' %} aria-current="page"{% endif %}>{{ t('ui.footer.terms') }}</a>
+            </nav>
+            <div class="site-nav-actions">
+                <a class="site-nav-action" href="{{ '/dashboard' if user_email else '/login' }}">{{ t('ui.nav.dashboard' if user_email else 'auth.login.title') }}</a>
+                {% if signup_open and not user_email %}<a class="site-nav-action site-nav-signup" href="/register">{{ t('site.sign_up') }}</a>{% endif %}
+            </div>
+        </div>
+    </header>
+    <main id="main">
+        {% block content %}{% endblock %}
+    </main>
+    <footer class="site-footer">
+        <div class="site-wrap site-footer-inner">
+            <a class="site-brand" href="/"><span class="site-mark" aria-hidden="true"></span>{{ app_name }}</a>
+            <nav aria-label="{{ t('site.footer_navigation') }}">
+                {% if faq_visible %}<a href="/faq"{% if path == '/faq' %} aria-current="page"{% endif %}>FAQ</a>{% endif %}
+                <a href="/terms"{% if path == '/terms' %} aria-current="page"{% endif %}>{{ t('ui.footer.terms') }}</a>
+                <a href="/privacy"{% if path == '/privacy' %} aria-current="page"{% endif %}>{{ t('ui.footer.privacy') }}</a>
+                {% if not locale_locked %}
+                    {% if locale == 'id' %}<a href="/locale/en" lang="en">English</a>{% else %}<a href="/locale/id" lang="id">Indonesia</a>{% endif %}
+                {% endif %}
+            </nav>
+        </div>
+    </footer>
+    <a class="site-back-top" href="#top" hidden aria-label="{{ t('site.back_top') }}">↑</a>
+</body>
+</html>

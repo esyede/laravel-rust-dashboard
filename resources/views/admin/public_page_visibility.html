@@ -1,0 +1,20 @@
+{% macro public_page_visibility(action, faq_visible) %}
+<div class="feature-row public-page-visibility" id="public-faq-visibility" data-faq-visible="{{ 'true' if faq_visible else 'false' }}">
+    <div>
+        <strong>{{ t('site.admin.visibility') }}</strong>
+        <p id="faq-visible-help" class="text-muted">{{ t('site.admin.visibility_hint') }}</p>
+    </div>
+    <div class="feature-row-actions">
+        <label class="switch">
+            <input type="checkbox" role="switch" aria-label="{{ t('site.admin.visibility') }}" aria-describedby="faq-visible-help"{% if faq_visible %} checked{% endif %}
+                hx-post="{{ action }}" hx-trigger="change" hx-params="visible" hx-target="#public-faq-visibility" hx-swap="outerHTML" hx-disabled-elt="this"
+                hx-vals='{"visible":"{{ 'false' if faq_visible else 'true' }}"}'
+                data-feature-confirm="{{ t('site.admin.confirm_hide_faq' if faq_visible else 'site.admin.confirm_show_faq') }}"
+                data-confirm-title="{{ t('site.admin.visibility') }}"
+                data-confirm-label="{{ t('ui.features.switch_off' if faq_visible else 'ui.features.switch_on') }}"
+                data-confirm-tone="{{ 'danger' if faq_visible else 'primary' }}">
+            <span></span>
+        </label>
+    </div>
+</div>
+{% endmacro %}

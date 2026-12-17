@@ -33,6 +33,7 @@ pub mod payment_gateways;
 pub mod plans;
 pub mod prune;
 pub mod settings;
+pub mod site_pages;
 pub mod team;
 pub mod team_timeline;
 pub mod turnstile;

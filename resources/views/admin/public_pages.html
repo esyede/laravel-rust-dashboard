@@ -1,0 +1,62 @@
+{% extends "layouts.app" %}
+{% from "components.content" import rich_editor %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% set action = '/admin/public-pages/' ~ kind ~ '-' ~ editor_locale %}
+{% block title %}{{ t('site.admin.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('site.admin.title')]]) }}{% endblock %}
+{% block heading %}{{ t('site.admin.title') }} <small>{{ t('site.admin.subtitle') }}</small>{% endblock %}
+{% block content %}
+{% if error %}<div class="alert alert-danger" role="alert">{{ t(error) }}</div>{% endif %}
+{% from "admin/public_page_visibility.html" import public_page_visibility %}
+<form class="box public-page-editor" method="post" action="{{ action }}" hx-boost="false" data-dirty-form
+      {% if kind == 'faq' %}x-data="{ rows: JSON.parse($el.dataset.questions) }" x-on:input="$event.target.closest('.public-faq-grid') && $el.classList.add('is-dirty')" data-questions="{{ content }}"{% endif %}>
+    {{ csrf_field() }}
+    <div class="box-header with-border public-page-editor-bar">
+        <nav aria-label="{{ t('site.admin.title') }}">
+            <ul class="nav nav-pills">
+            {% for page in ['faq', 'terms'] %}
+                <li{% if page == kind %} class="active"{% endif %}>
+                    <a href="/admin/public-pages/{{ page }}-{{ editor_locale }}"{% if page == kind %} aria-current="page"{% endif %}>{{ 'FAQ' if page == 'faq' else t('site.terms_title') }}</a>
+                </li>
+            {% endfor %}
+            </ul>
+        </nav>
+        <nav class="btn-group public-page-languages" aria-label="{{ t('site.admin.language') }}">
+            {% for language in ['en', 'id'] %}
+            <a class="btn btn-default btn-sm{% if editor_locale == language %} active{% endif %}" href="/admin/public-pages/{{ kind }}-{{ language }}"{% if editor_locale == language %} aria-current="page"{% endif %}>{{ 'English' if language == 'en' else 'Indonesia' }}</a>
+            {% endfor %}
+        </nav>
+    </div>
+    {{ public_page_visibility(action, faq_visible) }}
+    <div class="box-body">
+        {% if kind == 'faq' %}
+        <input type="hidden" name="content" x-bind:value="JSON.stringify(rows)">
+        <div class="public-faq-grid">
+            <template x-for="(row, i) in rows">
+                <fieldset class="public-faq-item">
+                    <div class="form-group">
+                        <label x-bind:for="'question-' + i">{{ t('site.admin.question') }} <span x-text="i + 1"></span></label>
+                        <input class="form-control" x-bind:id="'question-' + i" x-model="row.question" maxlength="200" required>
+                    </div>
+                    <div class="form-group">
+                        <label x-bind:for="'answer-' + i">{{ t('site.admin.answer') }}</label>
+                        <textarea class="form-control" x-bind:id="'answer-' + i" x-model="row.answer" rows="2" maxlength="1500" required></textarea>
+                    </div>
+                    <button class="btn btn-default btn-sm" type="button" x-on:click="rows.splice(i, 1); $el.form.classList.add('is-dirty')" x-bind:disabled="rows.length <= 1">{{ t('site.admin.remove') }}</button>
+                </fieldset>
+            </template>
+        </div>
+        {% else %}
+        <p class="help-block">{{ t('site.admin.terms_hint') }}</p>
+        {{ rich_editor('content', content, '') }}
+        {% endif %}
+    </div>
+    <div class="box-footer public-page-actions">
+        {% if kind == 'faq' %}
+        <button class="btn btn-default public-page-add" type="button" x-on:click="rows.push({ question: '', answer: '' }); $el.form.classList.add('is-dirty')" x-bind:disabled="rows.length >= 20">{{ t('site.admin.add') }}</button>
+        {% endif %}
+        <button class="btn btn-primary" type="submit">{{ t('site.admin.save') }}</button>
+        <a class="btn btn-default{% if kind == 'faq' %} public-page-faq-preview{% endif %}" href="/{{ kind }}" target="_blank" rel="noopener" hx-boost="false">{{ t('site.admin.view') }}</a>
+    </div>
+</form>
+{% endblock %}
