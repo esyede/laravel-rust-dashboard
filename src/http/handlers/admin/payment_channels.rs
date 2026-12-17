@@ -37,6 +37,9 @@ pub async fn index(
     filters.status = filters
         .status
         .filter(|status| matches!(status.as_str(), "active" | "inactive"));
+    filters.group = filters
+        .group
+        .filter(|group| plans::CHANNEL_GROUPS.contains(&group.as_str()));
     let page = PaymentChannel::query()
         .filter(blank(&filters.provider).map(|provider| PaymentChannel::gateway.eq(provider)))
         .filter(
@@ -72,7 +75,7 @@ pub async fn index(
     .any(|value| blank(value).is_some());
     Ok(view(
         "admin.billing.channels",
-        data! { rows, pager, filters, active, importable, providers => providers(), groups => plans::groups().await?,
+        data! { rows, pager, filters, active, importable, providers => providers(), groups => plans::CHANNEL_GROUPS,
         per_page => paging::per_page(filters.per_page) },
     )
     .into_response())
@@ -289,7 +292,7 @@ async fn render(request: &Request, status: u16, form: Value, errors: plans::Erro
     };
     let mut response = view(
         template,
-        data! { form, errors, providers => providers(), groups => plans::groups().await? },
+        data! { form, errors, providers => providers(), groups => plans::CHANNEL_GROUPS },
     )
     .into_response();
     *response.status_mut() = laravel::http::StatusCode::from_u16(status).unwrap_or_default();

@@ -7,7 +7,18 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.string("code").length(40).unique();
             table.string("name").length(100);
             table.string("description").length(500).nullable();
-            table.string("group_name").length(60);
+            table.enumeration(
+                "group_name",
+                [
+                    "Virtual Account",
+                    "Bank Transfer",
+                    "QRIS",
+                    "E-Wallet",
+                    "Convenience Store",
+                    "Crypto",
+                    "Other",
+                ],
+            );
             table.string("gateway").length(30);
             table.string("gateway_code").length(60);
             table.big_integer("fee_flat").unsigned().default(0);

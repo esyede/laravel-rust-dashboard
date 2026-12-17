@@ -20,7 +20,7 @@ pub async fn security_headers(request: Request, next: Next) -> Response {
         "default-src 'self'".to_string(),
         format!("script-src 'self' 'nonce-{nonce}' 'unsafe-eval' {TURNSTILE_ORIGIN}"),
         "style-src 'self' 'unsafe-inline'".into(),
-        "img-src 'self' data: blob:".into(),
+        "img-src 'self' data: blob: https://tripay.co.id".into(),
         "font-src 'self' data:".into(),
         "connect-src 'self'".into(),
         format!("frame-src {TURNSTILE_ORIGIN}"),

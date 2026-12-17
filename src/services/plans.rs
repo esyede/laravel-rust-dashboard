@@ -263,16 +263,28 @@ pub async fn find_channel_by_code(code: &str) -> laravel::Result<Option<PaymentC
     PaymentChannel::first_where(PaymentChannel::code.eq(code.trim().to_uppercase())).await
 }
 
-pub async fn groups() -> laravel::Result<Vec<String>> {
-    let mut groups: Vec<String> = PaymentChannel::query()
-        .get()
-        .await?
+pub const CHANNEL_GROUPS: [&str; 7] = [
+    "Virtual Account",
+    "Bank Transfer",
+    "QRIS",
+    "E-Wallet",
+    "Convenience Store",
+    "Crypto",
+    "Other",
+];
+
+fn imported_channel_group(group: &str) -> &str {
+    let group = group.trim();
+    if group.eq_ignore_ascii_case("Bank") {
+        return "Bank Transfer";
+    }
+    if group.eq_ignore_ascii_case("E-Wallets") {
+        return "E-Wallet";
+    }
+    CHANNEL_GROUPS
         .into_iter()
-        .map(|row| row.group_name)
-        .collect();
-    groups.sort();
-    groups.dedup();
-    Ok(groups)
+        .find(|name| name.eq_ignore_ascii_case(group))
+        .unwrap_or("Other")
 }
 
 pub async fn validate_channel(input: &ChannelInput, existing: Option<&PaymentChannel>) -> laravel::Result<Errors> {
@@ -297,8 +309,7 @@ pub async fn validate_channel(input: &ChannelInput, existing: Option<&PaymentCha
     if input.description.chars().count() > 500 {
         errors.insert("description".into(), "billing.errors.description");
     }
-    let group = input.group.trim();
-    if group.is_empty() || group.chars().count() > 60 {
+    if !CHANNEL_GROUPS.contains(&input.group.trim()) {
         errors.insert("group".into(), "billing.errors.channel_group");
     }
     if Gateway::find(&input.gateway).is_none() {
@@ -410,7 +421,7 @@ pub async fn import_channels(gateway: Gateway) -> laravel::Result<Result<u64, pa
             code: channel.code.clone(),
             name: channel.name,
             description: String::new(),
-            group: channel.group,
+            group: imported_channel_group(&channel.group).to_owned(),
             gateway: gateway.name().into(),
             gateway_code: channel.code,
             fee_flat: channel.fee_flat,

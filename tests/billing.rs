@@ -437,8 +437,10 @@ async fn admins_manage_payment_channels(app: Application) -> laravel::Result<()>
         json!({ "success": true, "message": "", "data": [
             { "group": "Virtual Account", "code": "BRIVA", "name": "BRI VA", "type": "direct", "active": true,
               "fee_customer": { "flat": 4250, "percent": 0 }, "icon_url": "https://tripay.co.id/briva.png" },
-            { "group": "E-Wallet", "code": "QRIS", "name": "QRIS", "type": "direct", "active": true,
+            { "group": "E-Wallets", "code": "QRIS", "name": "QRIS", "type": "direct", "active": true,
               "fee_customer": { "flat": 750, "percent": 0.7 }, "icon_url": "https://tripay.co.id/qris.png" },
+            { "group": "Uncategorized", "code": "CUSTOM", "name": "Custom", "type": "direct", "active": true,
+              "fee_customer": { "flat": 0, "percent": 0 } },
         ]}),
     );
     app.post("/admin/billing/channels/import")
@@ -449,6 +451,11 @@ async fn admins_manage_payment_channels(app: Application) -> laravel::Result<()>
     let qris = PaymentChannel::first_where(PaymentChannel::code.eq("QRIS"))
         .await?
         .unwrap();
+    assert_eq!(qris.group_name, "E-Wallet");
+    let custom = PaymentChannel::first_where(PaymentChannel::code.eq("CUSTOM"))
+        .await?
+        .unwrap();
+    assert_eq!(custom.group_name, "Other");
     app.get("/admin/billing/channels")
         .acting_as(&admin)
         .await
@@ -480,7 +487,21 @@ async fn admins_manage_payment_channels(app: Application) -> laravel::Result<()>
         .acting_as(&admin)
         .await
         .assert_ok()
-        .assert_see("BRI Virtual Account");
+        .assert_see("BRI Virtual Account")
+        .assert_see(r#"<select id="group" name="group""#)
+        .assert_see(r#"value="Virtual Account" selected"#)
+        .assert_see(r#"value="Crypto""#);
+    app.patch(format!("/admin/billing/channels/{}", briva.id))
+        .acting_as(&admin)
+        .form([
+            ("name", "BRI VA"),
+            ("group", "Unknown group"),
+            ("gateway", "tripay"),
+            ("gateway_code", "BRIVA"),
+        ])
+        .await
+        .assert_status(422)
+        .assert_see(r#"id="group-error""#);
     app.patch(format!("/admin/billing/channels/{}", briva.id))
         .acting_as(&admin)
         .form([
@@ -501,6 +522,11 @@ async fn admins_manage_payment_channels(app: Application) -> laravel::Result<()>
         .await
         .assert_ok()
         .assert_see("/api/webhooks/tripay");
+    let unknown_group = db::table("payment_channels")
+        .filter(col("id").eq(briva.id))
+        .update(values! { group_name: "Unknown group" })
+        .await;
+    assert!(unknown_group.is_err());
     Ok(())
 }
 
