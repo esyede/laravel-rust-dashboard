@@ -35,6 +35,6 @@ pub use redirects::no_foreign_back;
 pub use session::{prevent_request_forgery, web_session};
 pub use throttles::{
     throttle_admin_magic_link, throttle_billing, throttle_device_revoke, throttle_magic_link, throttle_mcp,
-    throttle_two_factor, throttle_two_factor_login, throttle_webhooks,
+    throttle_signup, throttle_two_factor, throttle_two_factor_login, throttle_webhooks,
 };
 pub use turnstile::verify_turnstile;

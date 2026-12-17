@@ -17,15 +17,17 @@
     <a href="{{ alert.link }}" class="btn btn-danger btn-sm"><i class="fa fa-arrow-right"></i> {{ t('admin.dashboard.alerts.' ~ alert.kind ~ '.action') }}</a>
 </div>
 {% endfor %}
-{% if login_refused > 0 %}
-<div class="alert alert-danger alert-banner" style="margin:0 0 16px" role="status" data-login-cap>
+{% for kind, refused in [('login', login_refused), ('signup', signup_refused)] %}
+{% if refused > 0 %}
+<div class="alert alert-danger alert-banner" style="margin:0 0 16px" role="status" data-{{ kind }}-cap>
     <div>
-        <h4><i class="fa fa-envelope"></i> {{ t('admin.dashboard.login_cap_title') }}</h4>
-        <p>{{ tc('admin.dashboard.login_cap_body', login_refused) }}</p>
+        <h4><i class="fa fa-envelope"></i> {{ t('admin.dashboard.' ~ kind ~ '_cap_title') }}</h4>
+        <p>{{ tc('admin.dashboard.' ~ kind ~ '_cap_body', refused) }}</p>
     </div>
     <a href="/admin/settings" class="btn btn-danger btn-sm"><i class="fa fa-arrow-right"></i> {{ t('admin.dashboard.login_cap_action') }}</a>
 </div>
 {% endif %}
+{% endfor %}
 {% if kyc_waiting > 0 %}
 <div class="alert alert-warning alert-banner" style="margin:0 0 16px" role="status" data-kyc-pending="{{ kyc_waiting }}">
     <div>

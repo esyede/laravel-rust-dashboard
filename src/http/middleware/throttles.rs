@@ -54,11 +54,25 @@ async fn posted_email(request: &mut Request) -> laravel::Result<String> {
 /// Anything that mails a sign-in or confirmation link: the member login
 /// and the email change. The sizes come from the login-protection settings.
 #[middleware]
-pub async fn throttle_magic_link(mut request: Request, next: Next) -> laravel::Result<Response> {
+pub async fn throttle_magic_link(request: Request, next: Next) -> laravel::Result<Response> {
+    throttle_mail_form(request, next, login_guard::MailForm::Login, "magic-link").await
+}
+
+#[middleware]
+pub async fn throttle_signup(request: Request, next: Next) -> laravel::Result<Response> {
+    throttle_mail_form(request, next, login_guard::MailForm::Signup, "signup").await
+}
+
+async fn throttle_mail_form(
+    mut request: Request,
+    next: Next,
+    form: login_guard::MailForm,
+    bucket: &str,
+) -> laravel::Result<Response> {
     let email = posted_email(&mut request).await?;
     let settings = Settings::load().await?;
-    if let Err(limited) = login_guard::throttle(&email, &request.ip().to_string(), &settings).await? {
-        return Err(throttled(&request, "magic-link", limited));
+    if let Err(limited) = login_guard::throttle(form, &email, &request.ip().to_string(), &settings).await? {
+        return Err(throttled(&request, bucket, limited));
     }
     Ok(next.run(request).await)
 }

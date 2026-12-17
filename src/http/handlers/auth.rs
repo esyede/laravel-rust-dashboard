@@ -6,7 +6,7 @@ use laravel::view::View;
 
 use crate::http::handlers::invitation_links::LOGIN_INTENT;
 use crate::http::handlers::two_factor_challenges;
-use crate::http::middleware::{resolve_locale, session_locale};
+use crate::http::middleware::resolve_locale;
 use crate::models::User;
 use laravel::validation::{InvalidInput, ValidRequest};
 
@@ -45,10 +45,8 @@ pub async fn show(session: Session) -> laravel::Result<View> {
     ))
 }
 
-/// Always answers "check your email" so the form never reveals which
-/// addresses have an account: an account gets its login link, an unknown
-/// address a note that points to the register form. Bots and bounced
-/// addresses get the same answer without a mail.
+/// Uses the same confirmation for known and unknown addresses, including
+/// while the email budget is exhausted.
 pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> laravel::Result<Response> {
     let (form, request) = input.into_parts();
     let settings = Settings::load().await?;
@@ -64,16 +62,10 @@ pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> la
     {
         return Ok(answer);
     }
-    match User::first_where(User::email.eq(&form.email)).await? {
-        Some(user) => mail_login_link(&user).await?,
-        None if settings.bool("auth.signup_enabled") => {
-            let locale = session_locale(&session).await;
-            let link = laravel::url::to("/register");
-            if let Err(error) = mail::send("auth.no_account", &locale, &form.email, &[("link", link)]).await {
-                tracing::error!(%error, "no account mail failed");
-            }
-        }
-        None => {}
+    if let Some(user) = User::first_where(User::email.eq(&form.email)).await?
+        && login_guard::reserve_mail(login_guard::MailForm::Login, &request, &settings).await
+    {
+        mail_login_link(&user).await?;
     }
     session.flash("login.sent", "auth.magic_link_sent");
     Ok(Redirect::to("/login").into_response())
@@ -117,9 +109,6 @@ pub async fn screen(
     }
     if login_guard::suppressed(email).await? {
         return Ok(sent());
-    }
-    if !login_guard::take_login_mail(request, settings).await {
-        return Ok(refuse("auth.login.daily_cap"));
     }
     Ok(None)
 }

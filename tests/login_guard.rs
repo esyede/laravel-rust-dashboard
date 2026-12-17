@@ -1,4 +1,4 @@
-use app::models::MailSuppression;
+use app::models::{Admin, MailSuppression, User};
 use app::services::auth;
 use laravel::mail::{self, Message};
 use laravel::model::create;
@@ -58,6 +58,10 @@ async fn an_instant_post_is_refused(app: Application) {
 
 #[laravel::test(app = app_with_bot_checks)]
 async fn a_post_after_a_human_pause_is_accepted(app: Application) -> laravel::Result<()> {
+    create!(User {
+        email: "human@example.com"
+    })
+    .await?;
     let mail = mail::fake();
     // No real DNS in tests (example.com publishes a null MX).
     laravel::cache::put("mx:example.com", &true, 1.hours()).await?;
@@ -172,10 +176,15 @@ async fn reaching_the_daily_cap_is_logged_once(app: Application) -> laravel::Res
     app::services::settings::update(&[("login.daily_cap".into(), "1".into())])
         .await?
         .ok();
-    let _mail = mail::fake();
+    let mail = mail::fake();
     for email in ["a@example.com", "b@example.com", "c@example.com"] {
-        app.post("/login/magic-link").form([("email", email)]).await;
+        create!(User { email: email }).await?;
+        app.post("/login/magic-link")
+            .form([("email", email)])
+            .await
+            .assert_session_has("login.sent", "auth.magic_link_sent");
     }
+    assert_eq!(mail.queued::<Message>().len(), 1);
     let logged = app::models::ActivityLog::query()
         .filter(app::models::ActivityLog::action.eq("auth.login_mail_cap_reached"))
         .count()
@@ -192,12 +201,73 @@ fn app_with_database_queue() -> Application {
 
 #[laravel::test(app = app_with_database_queue)]
 async fn login_mail_waits_in_the_jobs_table_for_a_worker(app: Application) -> laravel::Result<()> {
+    create!(User {
+        email: "queued@example.com"
+    })
+    .await?;
     app.post("/login/magic-link")
         .form([("email", "queued@example.com")])
         .await
         .assert_session_has("login.sent", "auth.magic_link_sent");
     let waiting = laravel::db::table("jobs").count().await?;
     assert_eq!(waiting, 1, "the mail is queued, not sent inline");
+    Ok(())
+}
+
+#[laravel::test]
+async fn signup_traffic_does_not_spend_the_login_budget_or_rate_limit(app: Application) -> laravel::Result<()> {
+    app::services::settings::update(&[
+        ("login.daily_cap".into(), "1".into()),
+        ("login.signup_daily_cap".into(), "1".into()),
+        ("login.limit_ip_day".into(), "2".into()),
+    ])
+    .await?
+    .ok();
+    create!(User {
+        email: "member@example.com"
+    })
+    .await?;
+    let mail = mail::fake();
+
+    app.post("/register")
+        .form([("name", "New member"), ("email", "new@example.com"), ("terms", "1")])
+        .await
+        .assert_session_has("register.sent", "auth.magic_link_sent");
+    app.post("/register")
+        .form([("name", "Member"), ("email", "member@example.com"), ("terms", "1")])
+        .await
+        .assert_session_has("flash.error", "auth.register.daily_cap");
+    app.post("/register")
+        .form([("name", "Blocked"), ("email", "blocked@example.com"), ("terms", "1")])
+        .await
+        .assert_status(429);
+
+    app.post("/login/magic-link")
+        .form([("email", "unknown@example.com")])
+        .await
+        .assert_session_has("login.sent", "auth.magic_link_sent");
+    app.post("/login/magic-link")
+        .form([("email", "member@example.com")])
+        .await
+        .assert_session_has("login.sent", "auth.magic_link_sent");
+
+    assert_eq!(mail.queued::<Message>().len(), 2);
+    mail.assert_queued_where::<Message>(|message| message.has_to("member@example.com"));
+    app.assert_database_has("activity_logs", json!({ "action": "auth.signup_mail_cap_reached" }))
+        .await;
+    let admin = create!(Admin {
+        name: "Root",
+        email: "root@example.com",
+        locale: "en",
+        totp_confirmed_at: laravel::now()
+    })
+    .await?;
+    app.get("/admin/dashboard")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_see("data-signup-cap")
+        .assert_dont_see("data-login-cap");
     Ok(())
 }
 

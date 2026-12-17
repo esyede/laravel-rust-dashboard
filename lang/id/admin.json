@@ -53,7 +53,7 @@
     "field_passkey_enabled": "Passkey tersedia",
     "field_passkey_enabled_hint": "Nonaktif secara default: akun yang sudah memakai 2FA bisa menambahkan passkey (sidik jari, wajah, PIN perangkat) sebagai pengganti kode aplikasi. Passkey terikat ke domain APP_URL.",
     "group_login_guard": "Perlindungan login",
-    "group_login_guard_desc": "Batas untuk form login dan pendaftaran member, yang mengirim tautan ke alamat mana pun. Perubahan berlaku untuk request berikutnya.",
+    "group_login_guard_desc": "Batas permintaan dan kuota email terpisah untuk form login dan pendaftaran member. Perubahan berlaku untuk permintaan berikutnya.",
     "suppressions_link": "Alamat diblokir (:count)",
     "suppressions_help": "Alamat yang ditolak permanen oleh server email (kotak surat tidak ada). Tidak dikirimi email lagi.",
     "field_lock_locale": "Kunci ke bahasa default",
@@ -124,6 +124,8 @@
     "recent_activity_desc": "Kejadian audit terbaru",
     "login_cap_title": "Batas harian email login tercapai",
     "login_cap_body": "{1} 1 email login ditolak hari ini. Tautan login baru dikirim lagi mulai 00:00 UTC.|[2,*] :count email login ditolak hari ini. Tautan login baru dikirim lagi mulai 00:00 UTC.",
+    "signup_cap_title": "Batas harian email pendaftaran tercapai",
+    "signup_cap_body": "{1} 1 email pendaftaran ditolak hari ini. Pengiriman dilanjutkan mulai 00:00 UTC.|[2,*] :count email pendaftaran ditolak hari ini. Pengiriman dilanjutkan mulai 00:00 UTC.",
     "login_cap_action": "Perlindungan login",
     "alerts": {
       "failed_jobs": {

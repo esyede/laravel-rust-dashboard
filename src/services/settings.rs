@@ -98,6 +98,7 @@ pub const SYSTEM: &[Field] = &[
     int("login.limit_ip_10m", "login_guard", "20", 1, 10_000),
     int("login.limit_ip_day", "login_guard", "100", 1, 100_000),
     int("login.daily_cap", "login_guard", "1000", 0, 1_000_000),
+    int("login.signup_daily_cap", "login_guard", "250", 0, 1_000_000),
     int("login.min_fill_seconds", "login_guard", "2", 0, 60),
     field("login.check_mx", "login_guard", Kind::Bool, "true"),
     int("login.link_minutes", "login_guard", "15", 5, 1440),

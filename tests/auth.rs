@@ -43,13 +43,7 @@ async fn requesting_a_link_mails_it_without_revealing_the_account(app: Applicati
     mail.assert_queued_where::<Message>(|queued| {
         queued.has_to("member@example.com") && queued.html().is_some_and(|html| html.contains("/login/magic/"))
     });
-    // An address without an account is pointed to the register form.
-    mail.assert_queued_where::<Message>(|queued| {
-        queued.has_to("new@example.com")
-            && queued
-                .html()
-                .is_some_and(|html| html.contains("/register") && !html.contains("/login/magic/"))
-    });
+    assert_eq!(mail.queued::<Message>().len(), 1);
     app.assert_database_has(
         "auth_tokens",
         json!({ "email": "member@example.com", "purpose": "login" }),
@@ -437,7 +431,7 @@ async fn link_lifetimes_follow_the_login_protection_settings(app: Application) -
     app.get("/login")
         .with_cookies_from(&sent)
         .await
-        .assert_see("It expires in 45 minutes.");
+        .assert_see("expires in 45 minutes.");
 
     let token = AuthToken::first_where(AuthToken::user_id.eq(user.id))
         .await?

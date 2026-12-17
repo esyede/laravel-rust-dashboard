@@ -12,6 +12,32 @@ use crate::services::settings::Settings;
 pub const HONEYPOT_FIELD: &str = "contact_fax";
 const FORM_STAMP_KEY: &str = "login.form_at";
 
+#[derive(Clone, Copy, Debug)]
+pub enum MailForm {
+    Login,
+    Signup,
+}
+
+impl MailForm {
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::Login => "login",
+            Self::Signup => "signup",
+        }
+    }
+
+    fn daily_cap(self, settings: &Settings) -> i64 {
+        settings.int(match self {
+            Self::Login => "login.daily_cap",
+            Self::Signup => "login.signup_daily_cap",
+        })
+    }
+
+    fn daily_key(self) -> String {
+        format!("{}-mail:count:{}", self.prefix(), laravel::now().strftime("%Y-%m-%d"))
+    }
+}
+
 pub fn bot_checks() -> bool {
     laravel::config().section::<Site>().bot_checks
 }
@@ -68,10 +94,19 @@ pub async fn throttle_admin(email: &str, ip: &str) -> laravel::Result<Result<(),
 
 /// Per-address and per-IP buckets. The size is part of the key, so a
 /// changed setting starts fresh buckets at once.
-pub async fn throttle(email: &str, ip: &str, settings: &Settings) -> laravel::Result<Result<(), TooManyAttempts>> {
+pub async fn throttle(
+    form: MailForm,
+    email: &str,
+    ip: &str,
+    settings: &Settings,
+) -> laravel::Result<Result<(), TooManyAttempts>> {
+    let prefix = match form {
+        MailForm::Login => "",
+        MailForm::Signup => "signup:",
+    };
     let sized = |key: &str| {
         let n = settings.int(key).clamp(1, u32::MAX as i64) as u32;
-        (n, format!("{key}:{n}:"))
+        (n, format!("{prefix}{key}:{n}:"))
     };
     let (email_10m, k1) = sized("login.limit_email_10m");
     let (email_hour, k2) = sized("login.limit_email_hour");
@@ -93,41 +128,42 @@ pub async fn throttle(email: &str, ip: &str, settings: &Settings) -> laravel::Re
     Ok(Ok(()))
 }
 
-/// Spends one mail of today's sign-in budget; false once it is used up.
+/// Reserves one email from this form's budget for the UTC day.
 /// A broken cache must not stop every login.
-pub async fn take_login_mail(request: &laravel::http::Request, settings: &Settings) -> bool {
-    let cap = settings.int("login.daily_cap");
+pub async fn reserve_mail(form: MailForm, request: &laravel::http::Request, settings: &Settings) -> bool {
+    let cap = form.daily_cap(settings);
     if cap <= 0 {
         return true;
     }
-    let key = format!("login-mail:count:{}", laravel::now().strftime("%Y-%m-%d"));
-    match cache::increment_or_add(&key, 1, 1.day()).await {
+    match cache::increment_or_add(&form.daily_key(), 1, 1.day()).await {
         Ok(count) if count == cap + 1 => {
             tracing::error!(
                 cap,
-                "login mail: the daily cap is reached; login links are refused until 00:00 UTC"
+                ?form,
+                "daily authentication email cap reached; requests are refused until 00:00 UTC"
             );
-            let entry = crate::services::activity::Entry::panel("auth.login_mail_cap_reached")
-                .with(serde_json::json!({ "cap": cap }));
+            let action = match form {
+                MailForm::Login => "auth.login_mail_cap_reached",
+                MailForm::Signup => "auth.signup_mail_cap_reached",
+            };
+            let entry = crate::services::activity::Entry::panel(action).with(serde_json::json!({ "cap": cap }));
             crate::services::activity::log_system(request, entry).await;
             false
         }
         Ok(count) => count <= cap,
         Err(error) => {
-            tracing::error!(%error, "login mail budget");
+            tracing::error!(%error, ?form, "authentication email budget");
             true
         }
     }
 }
 
-/// Login mails refused today once the daily cap was reached (0 = not reached).
-pub async fn refused_today(settings: &Settings) -> i64 {
-    let cap = settings.int("login.daily_cap");
+pub async fn refused_today(form: MailForm, settings: &Settings) -> i64 {
+    let cap = form.daily_cap(settings);
     if cap <= 0 {
         return 0;
     }
-    let key = format!("login-mail:count:{}", laravel::now().strftime("%Y-%m-%d"));
-    let count: i64 = cache::get(&key).await.ok().flatten().unwrap_or(0);
+    let count: i64 = cache::get(&form.daily_key()).await.ok().flatten().unwrap_or(0);
     (count - cap).max(0)
 }
 

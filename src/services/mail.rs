@@ -15,7 +15,6 @@ use regex::Regex;
 const PLACEHOLDERS: &[(&str, &[&str])] = &[
     ("auth.magic_link", &["app", "link", "minutes"]),
     ("auth.signup", &["app", "link", "minutes"]),
-    ("auth.no_account", &["app", "link"]),
     ("auth.email_change", &["app", "link", "minutes"]),
     ("auth.email_changed", &["app", "email"]),
     ("admin.magic_link", &["app", "link", "minutes"]),

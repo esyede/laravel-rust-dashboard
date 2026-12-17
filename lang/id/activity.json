@@ -74,6 +74,7 @@
     "logout": "keluar",
     "magic_link": "meminta tautan login",
     "login_mail_cap_reached": "mencapai batas harian email login",
+    "signup_mail_cap_reached": "mencapai batas harian email pendaftaran",
     "2fa_failed": "salah memasukkan jawaban faktor kedua",
     "2fa_locked": "terkunci dari langkah faktor kedua"
   },

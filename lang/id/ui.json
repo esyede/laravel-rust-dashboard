@@ -626,8 +626,12 @@
       "help": "Jumlah request dari satu alamat IP dalam sehari."
     },
     "login_daily_cap": {
-      "label": "Batas harian, seluruh aplikasi",
-      "help": "Total email login yang dikirim aplikasi per hari (UTC): kerugian terburuk kalau dibanjiri dari banyak IP. Setelah tercapai, tautan login berhenti sampai tengah malam UTC dan dashboard menampilkan peringatan. 0 = tanpa batas."
+      "label": "Batas harian email login",
+      "help": "Batas email dari form login member per hari UTC. 0 = tanpa batas."
+    },
+    "login_signup_daily_cap": {
+      "label": "Batas harian email pendaftaran",
+      "help": "Batas email dari form pendaftaran per hari UTC. 0 = tanpa batas."
     },
     "login_min_fill_seconds": {
       "label": "Waktu isi minimum (detik)",

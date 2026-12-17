@@ -1,6 +1,8 @@
+use app::models::User;
 use app::services::settings;
 use laravel::http::client;
 use laravel::mail::{self, Message};
+use laravel::model::create;
 use laravel::testing::prelude::*;
 
 const SITEVERIFY: &str = "challenges.cloudflare.com/turnstile/v0/siteverify";
@@ -37,7 +39,11 @@ async fn pages_carry_the_hardening_headers(app: Application) {
 }
 
 #[laravel::test]
-async fn the_login_form_has_no_challenge_while_turnstile_is_off(app: Application) {
+async fn the_login_form_has_no_challenge_while_turnstile_is_off(app: Application) -> laravel::Result<()> {
+    create!(User {
+        email: "member@example.com"
+    })
+    .await?;
     let mail = mail::fake();
     app.get("/login").await.assert_dont_see("data-turnstile=");
 
@@ -46,6 +52,7 @@ async fn the_login_form_has_no_challenge_while_turnstile_is_off(app: Application
         .await
         .assert_session_has("login.sent", "auth.magic_link_sent");
     assert_eq!(mail.queued::<Message>().len(), 1);
+    Ok(())
 }
 
 #[laravel::test]
@@ -69,6 +76,10 @@ async fn a_post_without_the_challenge_token_is_refused(app: Application) -> lara
 #[laravel::test]
 async fn a_solved_challenge_lets_the_link_out(app: Application) -> laravel::Result<()> {
     turn_on_turnstile().await?;
+    create!(User {
+        email: "member@example.com"
+    })
+    .await?;
     let mail = mail::fake();
     let http = client::fake().with(SITEVERIFY, json!({ "success": true }));
 

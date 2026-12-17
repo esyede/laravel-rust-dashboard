@@ -626,8 +626,12 @@
       "help": "Requests from one IP address in a day."
     },
     "login_daily_cap": {
-      "label": "Daily cap, whole app",
-      "help": "Login emails the app sends per day (UTC) in total: the worst case of a flood from many IPs. When reached, login links stop until midnight UTC and the dashboard warns. 0 = no cap."
+      "label": "Daily sign-in email cap",
+      "help": "Maximum emails requested from the member login form per UTC day. 0 = no cap."
+    },
+    "login_signup_daily_cap": {
+      "label": "Daily sign-up email cap",
+      "help": "Maximum emails requested from the registration form per UTC day. 0 = no cap."
     },
     "login_min_fill_seconds": {
       "label": "Minimum fill time (seconds)",

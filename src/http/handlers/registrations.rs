@@ -68,7 +68,12 @@ pub async fn store(session: Session, input: ValidRequest<RegisterRequest>) -> la
     {
         return Ok(answer);
     }
-    match User::first_where(User::email.eq(&form.email)).await? {
+    let user = User::first_where(User::email.eq(&form.email)).await?;
+    if !login_guard::reserve_mail(login_guard::MailForm::Signup, &request, &settings).await {
+        session.flash("flash.error", "auth.register.daily_cap");
+        return Ok(Redirect::to("/register").into_response());
+    }
+    match user {
         Some(user) => mail_login_link(&user).await?,
         None => {
             let raw = auth::request_signup_link(&form.email, &form.name).await?;

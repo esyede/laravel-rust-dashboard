@@ -3,7 +3,8 @@ use laravel::prelude::*;
 
 use crate::http::middleware::{
     check_device, feature, needs_onboarding, not_impersonating, redirect_if_signed_in, throttle_billing,
-    throttle_device_revoke, throttle_magic_link, throttle_two_factor, throttle_two_factor_login, verify_turnstile,
+    throttle_device_revoke, throttle_magic_link, throttle_signup, throttle_two_factor, throttle_two_factor_login,
+    verify_turnstile,
 };
 
 use crate::http::handlers::{
@@ -31,7 +32,7 @@ pub fn routes(route: &mut Router) {
         route.get("/register", registrations::create);
         route
             .post("/register", registrations::store)
-            .middleware((verify_turnstile, throttle_magic_link));
+            .middleware((verify_turnstile, throttle_signup));
     });
     route.get("/login/magic/{token}", auth::confirm);
     route.post("/login/magic/{token}", auth::consume);

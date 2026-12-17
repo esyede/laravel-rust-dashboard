@@ -74,6 +74,7 @@
     "logout": "signed out",
     "magic_link": "requested a login link",
     "login_mail_cap_reached": "reached the daily login email cap",
+    "signup_mail_cap_reached": "reached the daily sign-up email cap",
     "2fa_failed": "entered a wrong second-factor answer",
     "2fa_locked": "was locked out of the second-factor step"
   },

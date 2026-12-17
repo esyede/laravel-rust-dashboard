@@ -111,22 +111,33 @@ running so pending lookups and receipt emails can be retried.
 
 ## Email and spam
 
-The login and register forms mail a link to any address typed in, as any
-signup that confirms the address must. Their limits share one card,
-Admin › Settings › Login protection: per address (10 minutes, hour, day),
-per IP (10 minutes, day), a daily total for the whole site, the minimum
-time to fill the form and the mail-domain (MX) check. A filled honeypot,
-a form sent too fast or an address on the suppression list gets the usual
-answer and no mail. Before going live:
+The login form only sends to existing accounts. Registration sends a
+confirmation link, or a sign-in link if the address already has an account.
+Admin › Settings › Login protection controls the per-address and per-IP
+request limits for both forms. Each form uses separate counters and a
+separate email budget. The defaults are 1,000 login emails and 250
+registration emails per UTC day. Requests that fail the form checks and
+login requests for unknown addresses do not spend an email slot.
 
-- Turn on Turnstile (Admin › Settings › Features) with the site and secret
-  keys from Cloudflare: it stops scripted posts before any limit is spent.
+- Turn on Turnstile (Admin › Settings › Features), configure both
+  production keys and restrict the widget to the production hostname.
+  Confirm that the server rejects a request without a valid token.
+- Share the cache across replicas and configure trusted proxies to pass
+  the actual visitor IP. The application keeps its address/IP limits and
+  email budgets even when you add edge protection.
+- If the public hostname is proxied through Cloudflare, configure separate
+  [WAF rate limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/)
+  for `/login/magic-link` and `/register` when your plan allows it.
+  Restrict them to POST if available. Tune the thresholds against normal
+  traffic, including users sharing one public IP.
+- Adjust the two email budgets for normal traffic. An exhausted budget
+  only pauses that form until 00:00 UTC. The admin dashboard and activity
+  log show the affected form. The application allows requests if the
+  budget counter is unavailable, so set a send-volume or spending alert
+  with your email provider and monitor cache errors.
 - Send through a transactional mail service from a subdomain of its own
   (for example `mail.your-domain.example`) with SPF, DKIM and DMARC set, so
   abuse of the forms cannot hurt the reputation of the main domain.
-- Set the daily total to what real traffic needs; when it is reached,
-  login and register mails pause until 00:00 UTC and the admin activity
-  log records it.
 - The SMTP server must offer STARTTLS (or TLS on port 465); mail is only
   sent in the clear to a server on the same machine.
 - Only addresses the SMTP server refuses outright are suppressed. Bounces
