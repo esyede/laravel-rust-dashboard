@@ -26,7 +26,7 @@ struct MemberRow {
 #[laravel::query]
 #[derive(Serialize)]
 pub struct Filters {
-    #[validate(one_of("owner", "admin", "editor", "viewer"))]
+    #[validate(one_of(["owner", "admin", "editor", "viewer"]))]
     role: Option<String>,
     per_page: Option<u64>,
 }

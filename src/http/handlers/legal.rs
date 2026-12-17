@@ -22,8 +22,10 @@ async fn page(request: &Request, name: &str, title_key: &str) -> laravel::Result
 pub async fn terms(request: Request) -> laravel::Result<View> {
     let settings = Settings::load().await.unwrap_or_default();
     let locale = site::locale(&request, &settings).await;
-    Ok(view("legal.show", data! { title_key => "site.terms_title", terms => true })
-        .with_html("body", Html::raw(site_pages::terms(&settings, &locale))))
+    Ok(
+        view("legal.show", data! { title_key => "site.terms_title", terms => true })
+            .with_html("body", Html::raw(site_pages::terms(&settings, &locale))),
+    )
 }
 
 pub async fn privacy(request: Request) -> laravel::Result<View> {

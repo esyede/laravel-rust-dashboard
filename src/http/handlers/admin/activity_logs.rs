@@ -25,7 +25,7 @@ pub struct Filters {
     #[validate(max_length(100))]
     action: Option<String>,
     #[serde(rename = "actorType")]
-    #[validate(one_of("user", "admin", "system"))]
+    #[validate(one_of(["user", "admin", "system"]))]
     actor_type: Option<String>,
     #[validate(max_length(40))]
     category: Option<String>,

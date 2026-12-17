@@ -13,13 +13,19 @@ use crate::support::{lang, nav, timezones};
 /// page's locale.
 #[middleware]
 pub async fn share_page(request: Request, next: Next) -> Response {
+    // Release the page context's stack frame before polling the route handler.
+    share_page_data(&request).await;
+    next.run(request).await
+}
+
+async fn share_page_data(request: &Request) {
     let path = request.path().to_string();
     // The panel shows the admin, never a member signed in alongside.
     let in_panel = path == "/admin" || path.starts_with("/admin/");
     let user = if in_panel {
         None
     } else {
-        member_or_suspended_notice(&request).await
+        member_or_suspended_notice(request).await
     };
     let settings = Settings::load().await.unwrap_or_else(|error| {
         tracing::error!(%error, "settings could not be loaded; using defaults");
@@ -28,7 +34,7 @@ pub async fn share_page(request: Request, next: Next) -> Response {
     let locale = match (settings.locked_locale(), &user) {
         (Some(locked), _) => locked,
         (None, Some(user)) => lang::normalize(&user.locale).to_string(),
-        (None, None) => resolve_locale(&request).await,
+        (None, None) => resolve_locale(request).await,
     };
     let features = settings.features();
 
@@ -47,7 +53,7 @@ pub async fn share_page(request: Request, next: Next) -> Response {
     );
     laravel::view::share("live_reload", crate::http::handlers::live_reload::enabled());
 
-    if in_panel && let Some(admin) = current_admin(&request).await {
+    if in_panel && let Some(admin) = current_admin(request).await {
         let display_name = if admin.name.is_empty() {
             admin.email.clone()
         } else {
@@ -165,8 +171,6 @@ pub async fn share_page(request: Request, next: Next) -> Response {
             }
         }
     }
-
-    next.run(request).await
 }
 
 async fn unread_count(user_id: u64) -> i64 {

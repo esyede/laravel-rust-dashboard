@@ -22,21 +22,21 @@ pub const PER_PAGE: u64 = 25;
 pub struct Filters {
     #[validate(max_length(255))]
     pub q: Option<String>,
-    #[validate(one_of("active", "suspended"))]
+    #[validate(one_of(["active", "suspended"]))]
     pub status: Option<String>,
     /// Joined on or after this day (display zone).
     pub from: Option<Date>,
     /// Joined on or before this day.
     pub to: Option<Date>,
-    #[validate(one_of("yes", "no"))]
+    #[validate(one_of(["yes", "no"]))]
     pub verified: Option<String>,
     /// "30" | "90" days without a sign-in (never counts), or "never".
-    #[validate(one_of("30", "90", "never"))]
+    #[validate(one_of(["30", "90", "never"]))]
     pub inactive: Option<String>,
     pub team: Option<u64>,
-    #[validate(one_of("none", "pending", "approved", "rejected"))]
+    #[validate(one_of(["none", "pending", "approved", "rejected"]))]
     pub kyc: Option<String>,
-    #[validate(one_of("on", "off"))]
+    #[validate(one_of(["on", "off"]))]
     pub two_factor: Option<String>,
     pub per_page: Option<u64>,
 }
@@ -288,7 +288,7 @@ pub struct UpdateUser {
     #[transform(lowercase)]
     #[validate(required, email, max_length(255))]
     email: String,
-    #[validate(required, one_of("en", "id"))]
+    #[validate(required, one_of(["en", "id"]))]
     locale: String,
 }
 

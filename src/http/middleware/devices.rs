@@ -18,7 +18,7 @@ pub async fn check_device(auth: Auth<User>, request: Request, next: Next) -> lar
     let session = request.session()?;
     if session.has(IMPERSONATOR_KEY)
         || !Settings::load().await?.feature("devices")
-        || devices::check(&request, &user).await?
+        || Box::pin(devices::check(&request, &user)).await?
     {
         return Ok(next.run(request).await);
     }

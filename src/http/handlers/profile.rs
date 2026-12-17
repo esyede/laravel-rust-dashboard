@@ -16,7 +16,7 @@ use crate::support::timezones::{self, TIMEZONES};
 pub struct UpdateProfile {
     #[validate(required, max_length(255))]
     name: String,
-    #[validate(required, one_of("en", "id"))]
+    #[validate(required, one_of(["en", "id"]))]
     locale: String,
     timezone: Option<String>,
 }

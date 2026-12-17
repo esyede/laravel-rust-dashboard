@@ -19,7 +19,7 @@ pub struct Filters {
     #[validate(max_length(255))]
     q: Option<String>,
     /// "solo" (owner only) or "many" (2+ members).
-    #[validate(one_of("solo", "many"))]
+    #[validate(one_of(["solo", "many"]))]
     members: Option<String>,
     from: Option<Date>,
     to: Option<Date>,

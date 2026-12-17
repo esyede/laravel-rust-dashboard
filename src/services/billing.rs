@@ -436,38 +436,56 @@ pub async fn checkout(
         _ => return Ok(Err(Error::Plan)),
     };
     let grace = setting_days("grace_days").await?;
-    let invoice = db::transaction(async |_| {
-        let sub = locked_subscription(team.id).await?;
-        let mut kind = NEW;
-        let mut due = now() + days(7);
-        if let Some(sub) = sub.as_ref().filter(|_| matches!(state(sub.as_ref(), grace), ACTIVE | GRACE)) {
-            if sub.plan_id == plan.id {
-                kind = RENEWAL;
-                if let Some(ends) = sub.ends_at {
-                    due = ends + days(grace);
-                    if due < now() {
-                        due = now() + days(1);
-                    }
-                }
-            } else if let Some(current) = Plan::find(sub.plan_id).await?
-                && monthly_equivalent(&plan, period) < monthly_equivalent(&current, &sub.period)
-            {
-                db::table("subscriptions").filter(col("id").eq(sub.id))
-                    .update(values! { next_plan_id: plan.id, next_period: period, cancel_at_period_end: false, updated_at: now() })
-                    .await?;
-                cancel_open_invoices(team.id, 0).await?;
-                return Ok::<_, laravel::Error>(None);
-            }
-        }
-        if let Some(open) = open_invoice(team.id, None).await?
-            && open.plan_id == plan.id && open.period == period && open.kind == kind
-        {
-            return Ok(Some(open));
-        }
-        cancel_open_invoices(team.id, 0).await?;
-        Ok(Some(issue(team.id, &plan, period, kind, due, Some(actor.id)).await?))
-    }).await?;
+    // Keep checkout and its nested invoice savepoint off the transaction callback stack.
+    let invoice = db::transaction(async |_| Box::pin(checkout_locked(actor, team, &plan, period, grace)).await).await?;
     Ok(Ok(invoice))
+}
+
+async fn checkout_locked(
+    actor: &User,
+    team: &Team,
+    plan: &Plan,
+    period: &str,
+    grace: i64,
+) -> laravel::Result<Option<Invoice>> {
+    let sub = locked_subscription(team.id).await?;
+    let mut kind = NEW;
+    let mut due = now() + days(7);
+    if let Some(sub) = sub
+        .as_ref()
+        .filter(|_| matches!(state(sub.as_ref(), grace), ACTIVE | GRACE))
+    {
+        if sub.plan_id == plan.id {
+            kind = RENEWAL;
+            if let Some(ends) = sub.ends_at {
+                due = ends + days(grace);
+                if due < now() {
+                    due = now() + days(1);
+                }
+            }
+        } else if let Some(current) = Plan::find(sub.plan_id).await?
+            && monthly_equivalent(plan, period) < monthly_equivalent(&current, &sub.period)
+        {
+            db::table("subscriptions")
+                .filter(col("id").eq(sub.id))
+                .update(values! {
+                    next_plan_id: plan.id, next_period: period, cancel_at_period_end: false, updated_at: now()
+                })
+                .await?;
+            cancel_open_invoices(team.id, 0).await?;
+            return Ok(None);
+        }
+    }
+    if let Some(open) = open_invoice(team.id, None).await?
+        && open.plan_id == plan.id
+        && open.period == period
+        && open.kind == kind
+    {
+        return Ok(Some(open));
+    }
+    cancel_open_invoices(team.id, 0).await?;
+    let invoice = issue(team.id, plan, period, kind, due, Some(actor.id)).await?;
+    Ok(Some(invoice))
 }
 
 /// Stops (or restarts) the renewal at period end.

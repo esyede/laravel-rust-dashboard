@@ -46,7 +46,7 @@ pub struct AdminSession;
 impl RequestGuard for AdminSession {
     type User = Admin;
 
-    async fn user(&self, request: &Request) -> laravel::Result<Option<Admin>> {
+    async fn user(&self, request: &mut Request) -> laravel::Result<Option<Admin>> {
         Ok(current_admin(request).await)
     }
 }
