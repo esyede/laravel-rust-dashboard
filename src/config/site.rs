@@ -19,8 +19,10 @@ pub struct Site {
     #[env("BACKUP_SCHEDULE", default = "30 2 * * *")]
     pub backup_schedule: String,
 
-    #[env("ADMIN_REQUIRE_MFA", default = false)]
-    pub admin_require_mfa: bool,
+    /// Operators must enroll in TOTP before using the panel. Unset, it is
+    /// on in production only, so a mailbox alone never opens the panel there.
+    #[env("ADMIN_REQUIRE_MFA")]
+    pub admin_require_mfa: Option<bool>,
 
     #[env("BACKUP_MAX_AGE_HOURS", default = 30)]
     pub backup_max_age_hours: u32,

@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use crate::http::middleware::resolve_locale;
 use crate::models::{Admin, User};
 use crate::services::passkeys::{self, Ceremony};
-use crate::services::settings::Settings;
+use crate::services::settings::{self, Settings};
 use crate::services::two_factor::{self, Account};
 use crate::services::{activity, two_factor::Error};
 use crate::support::{lang, timezones};
@@ -75,8 +75,7 @@ async fn show(account: Account, side: Side, session: &Session) -> laravel::Resul
         data! {
             base => side.base,
             confirmed => account.confirmed(),
-            can_disable => !matches!(account, Account::Admin(_))
-                || !laravel::config().section::<crate::config::site::Site>().admin_require_mfa,
+            can_disable => !matches!(account, Account::Admin(_)) || !settings::deployment_requires_admin_mfa(),
             setup => session.get::<Value>(SETUP),
             recovery_codes => session.get::<Vec<String>>(RECOVERY).unwrap_or_default(),
             passkeys_enabled => passkeys::enabled(&settings),
@@ -138,11 +137,7 @@ async fn disable(mut account: Account, side: Side, input: ValidRequest<Code>) ->
     let (form, request) = input.into_parts();
     let session = request.session()?;
     ensure_reachable(&account).await?;
-    if matches!(account, Account::Admin(_))
-        && laravel::config()
-            .section::<crate::config::site::Site>()
-            .admin_require_mfa
-    {
+    if matches!(account, Account::Admin(_)) && settings::deployment_requires_admin_mfa() {
         laravel::abort!(403);
     }
     match two_factor::disable(&mut account, form.code()).await? {

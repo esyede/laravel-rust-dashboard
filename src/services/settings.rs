@@ -465,7 +465,7 @@ impl Settings {
     }
 
     pub fn admin_mfa_required(&self) -> bool {
-        laravel::config().section::<Site>().admin_require_mfa
+        deployment_requires_admin_mfa()
             || (self.bool("security.two_factor_enabled") && self.bool("security.require_admin_2fa"))
     }
 
@@ -654,6 +654,17 @@ pub async fn update(values: &[(String, String)]) -> laravel::Result<Result<(), E
     Ok(Ok(()))
 }
 
+/// `ADMIN_REQUIRE_MFA`, on in production when unset. Unlike the panel's
+/// switch, operators cannot turn their TOTP off while it holds.
+pub fn deployment_requires_admin_mfa() -> bool {
+    let config = laravel::config();
+    admin_mfa_by_env(config.section::<Site>().admin_require_mfa, config.app.env.as_str())
+}
+
+fn admin_mfa_by_env(explicit: Option<bool>, env: &str) -> bool {
+    explicit.unwrap_or(env == "production")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -711,5 +722,13 @@ mod tests {
         assert_eq!(invalid("login.daily_cap", "0"), None);
         assert_eq!(invalid("features.kyc", "false"), None);
         assert_eq!(invalid("backup.disk", "ftp"), Some("admin.settings.errors.invalid"));
+    }
+
+    #[test]
+    fn operator_mfa_is_required_in_production_unless_set() {
+        assert!(admin_mfa_by_env(None, "production"));
+        assert!(!admin_mfa_by_env(None, "local"));
+        assert!(!admin_mfa_by_env(Some(false), "production"));
+        assert!(admin_mfa_by_env(Some(true), "local"));
     }
 }

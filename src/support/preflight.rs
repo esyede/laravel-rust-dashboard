@@ -12,6 +12,8 @@ pub struct Facts<'a> {
     pub cache: &'a str,
     pub file_sessions: bool,
     pub sqlite: bool,
+    /// `ADMIN_REQUIRE_MFA=false` set explicitly.
+    pub admin_mfa_off: bool,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -55,6 +57,12 @@ pub fn check(facts: &Facts) -> Report {
         report.problems = serious;
     } else {
         report.warnings = serious;
+    }
+    if facts.env == "production" && facts.admin_mfa_off {
+        report.warnings.push(
+            "ADMIN_REQUIRE_MFA is false: a mailbox alone opens the admin panel; remove it to require operator TOTP"
+                .into(),
+        );
     }
 
     if parsed.as_ref().is_some_and(|url| url.scheme() == "http") && !local {
@@ -117,6 +125,7 @@ pub async fn guard_server() -> laravel::Result<()> {
         cache: &config.cache.default,
         file_sessions: matches!(config.session.driver, laravel::config::session::Driver::File),
         sqlite,
+        admin_mfa_off: config.section::<crate::config::site::Site>().admin_require_mfa == Some(false),
     });
     report.problems.extend(key_problem);
     for warning in &report.warnings {
@@ -151,6 +160,7 @@ mod tests {
             cache: "redis",
             file_sessions: false,
             sqlite: false,
+            admin_mfa_off: false,
         }
     }
 
@@ -209,5 +219,22 @@ mod tests {
         });
         assert!(report.problems.is_empty());
         assert_eq!(report.warnings.len(), 3);
+    }
+
+    #[test]
+    fn turning_operator_mfa_off_in_production_is_a_warning() {
+        let off = Facts {
+            admin_mfa_off: true,
+            ..facts("production")
+        };
+        assert!(check(&off).problems.is_empty());
+        assert_eq!(check(&off).warnings.len(), 1);
+        assert_eq!(
+            check(&Facts {
+                admin_mfa_off: true,
+                ..facts("staging")
+            }),
+            Report::default()
+        );
     }
 }

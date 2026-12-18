@@ -64,9 +64,11 @@ Role changes are checked on subsequent requests and revoke the operator's MCP to
 Keep at least one platform operator for provisioning and recovery. Enable the relevant panel
 feature for each scoped role before handing over the account.
 
-`ADMIN_REQUIRE_MFA` defaults to `false` for development. In production, have existing platform
-operators enroll in TOTP, store recovery codes securely and verify a fresh sign-in first. Set
-`ADMIN_REQUIRE_MFA=true` on every application instance and restart them. This deployment setting
+`ADMIN_REQUIRE_MFA` is on when `APP_ENV=production` and off elsewhere unless set, so local
+development signs in with the magic link alone. Before deploying to production, have existing
+platform operators enroll in TOTP, store recovery codes securely and verify a fresh sign-in;
+an operator who has not enrolled is sent to setup on their next panel request. Setting
+`ADMIN_REQUIRE_MFA=false` in production turns it off and logs a preflight warning. This deployment setting
 requires operator enrollment independently of the general 2FA switch and prevents removal of
 operator TOTP while enabled. Existing enrolled operators still complete the normal login
 challenge. Verify that an unenrolled operator is redirected to setup and that a protected panel

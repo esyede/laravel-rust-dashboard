@@ -412,6 +412,16 @@ async fn a_stale_tab_regenerating_codes_does_not_rearm_a_disabled_secret(_app: A
     Ok(())
 }
 
+#[laravel::test]
+async fn operators_may_skip_mfa_outside_production(app: Application) -> laravel::Result<()> {
+    let admin = create!(Admin {
+        email: "operator@example.com"
+    })
+    .await?;
+    app.get("/admin/dashboard").acting_as(&admin).await.assert_ok();
+    Ok(())
+}
+
 fn app_with_required_operator_mfa() -> Application {
     app::testing::configure().with_env("ADMIN_REQUIRE_MFA", "true").create()
 }
