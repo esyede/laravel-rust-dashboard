@@ -27,18 +27,19 @@ pub async fn store(
     let (grant, request) = input.into_parts();
     let plan: u64 = grant.plan.and_then(|plan| plan.trim().parse().ok()).unwrap_or(0);
     let days: i64 = grant.days.and_then(|days| days.trim().parse().ok()).unwrap_or(0);
-    if billing::grant(&team, plan, days).await?.is_err() {
-        request.session()?.flash("flash.error", "billing.admin.grant_invalid");
-        return Ok(Redirect::to(BACK).into_response());
-    }
-    log(
-        &request,
-        &admin,
+    let entry = entry(
         "admin.billing_granted",
         &team,
         Some(json!({ "plan": plan, "days": days })),
-    )
-    .await;
+    );
+    let granted = billing::grant(&team, plan, days);
+    if activity::audited_admin(&request, admin.id, entry, granted)
+        .await?
+        .is_err()
+    {
+        request.session()?.flash("flash.error", "billing.admin.grant_invalid");
+        return Ok(Redirect::to(BACK).into_response());
+    }
     request.session()?.flash("flash.success", "billing.admin.granted");
     Ok(Redirect::to(BACK).into_response())
 }
@@ -49,11 +50,11 @@ pub async fn destroy(
     request: Request,
 ) -> laravel::Result<Response> {
     let team = find(team_id).await?;
-    if let Err(error) = billing::end(&team).await? {
+    let entry = entry("admin.billing_ended", &team, None);
+    if let Err(error) = activity::audited_admin(&request, admin.id, entry, billing::end(&team)).await? {
         request.session()?.flash("flash.error", error.to_string());
         return Ok(Redirect::to(BACK).into_response());
     }
-    log(&request, &admin, "admin.billing_ended", &team, None).await;
     request.session()?.flash("flash.success", "billing.admin.ended");
     Ok(Redirect::to(BACK).into_response())
 }
@@ -65,13 +66,12 @@ async fn find(id: u64) -> laravel::Result<Team> {
     }
 }
 
-async fn log(request: &Request, admin: &Admin, action: &str, team: &Team, properties: Option<serde_json::Value>) {
-    let entry = activity::Entry {
+fn entry<'a>(action: &'a str, team: &Team, properties: Option<serde_json::Value>) -> activity::Entry<'a> {
+    activity::Entry {
         action,
         subject_type: "team",
         subject_id: team.id,
         team_id: None,
         properties,
-    };
-    activity::log_admin(request, admin.id, entry).await;
+    }
 }

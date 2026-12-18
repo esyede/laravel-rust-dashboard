@@ -16,18 +16,16 @@ pub async fn store(
 ) -> laravel::Result<Redirect> {
     let session = request.session()?;
     let invoice = find(&key).await?;
-    match outcome(billing::void_invoice(&invoice).await) {
-        Ok(()) => {
-            let entry = activity::Entry {
-                action: "admin.invoice_canceled",
-                subject_type: "team",
-                subject_id: invoice.team_id.unwrap_or_default(),
-                team_id: None,
-                properties: Some(json!({ "invoice": invoice.number })),
-            };
-            activity::log_admin(&request, admin.id, entry).await;
-            session.flash("flash.success", "billing.admin.voided");
-        }
+    let entry = activity::Entry {
+        action: "admin.invoice_canceled",
+        subject_type: "team",
+        subject_id: invoice.team_id.unwrap_or_default(),
+        team_id: None,
+        properties: Some(json!({ "invoice": invoice.number })),
+    };
+    let voided = billing::void_invoice(&invoice);
+    match outcome(activity::audited_admin(&request, admin.id, entry, voided).await) {
+        Ok(()) => session.flash("flash.success", "billing.admin.voided"),
         Err(key) => session.flash("flash.error", key),
     }
     Ok(Redirect::to(format!("/admin/billing/invoices/{}", invoice.number)))

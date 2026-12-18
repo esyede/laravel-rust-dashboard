@@ -31,6 +31,8 @@ pub async fn store(
         session.flash("flash.error", "billing.admin.reason_required");
         return Ok(back);
     }
+    // The payment event, written in the payment's own transaction, already
+    // records this with the reason; this row adds the admin to the trail.
     let answer = match outcome(billing::mark_paid_by_hand(&invoice, &reason).await) {
         Ok(answer) => answer,
         Err(key) => {

@@ -2,6 +2,7 @@
 
 use std::future::IntoFuture;
 
+use laravel::db;
 use laravel::http::Request;
 use laravel::model::create;
 use serde_json::{Value, json};
@@ -15,7 +16,8 @@ use crate::models::{ActivityLog, Admin, User};
 use crate::services::admin_auth;
 
 /// One audit row by the signed-in member `actor_id`. Failures are logged,
-/// never surfaced: the action itself already happened.
+/// never surfaced: the action itself already happened. Money actions use
+/// `audited_admin` instead, which commits the row with the action.
 pub struct Entry<'a> {
     pub action: &'a str,
     pub subject_type: &'a str,
@@ -103,9 +105,70 @@ pub async fn log_system(request: &Request, entry: Entry<'_>) {
     record(request, "system", None, entry).await;
 }
 
+/// Runs an admin's action on money and writes its audit row in the same
+/// transaction: when the row cannot be written, the action is undone, so a
+/// grant, payment or cancellation never goes unrecorded.
+pub async fn audited_admin<T, E>(
+    request: &Request,
+    admin_id: u64,
+    entry: Entry<'_>,
+    action: impl Future<Output = laravel::Result<Result<T, E>>>,
+) -> laravel::Result<Result<T, E>> {
+    // Boxed: billing actions are deep futures, kept off the request's stack.
+    let action = Box::pin(action);
+    let (done, row_id) = Box::pin(db::transaction(async |_| {
+        let done = action.await?;
+        let row_id = match &done {
+            Ok(_) => Some(insert(request, "admin", Some(admin_id), &entry).await?),
+            Err(_) => None,
+        };
+        Ok((done, row_id))
+    }))
+    .await?;
+    if row_id.is_some() {
+        export("admin", Some(admin_id), &entry, row_id);
+    }
+    Ok(done)
+}
+
 async fn record(request: &Request, actor_type: &str, actor_id: Option<u64>, entry: Entry<'_>) {
+    let row_id = match insert(request, actor_type, actor_id, &entry).await {
+        Ok(id) => Some(id),
+        Err(error) => {
+            tracing::error!(%error, action = entry.action, "activity log failed");
+            None
+        }
+    };
+    export(actor_type, actor_id, &entry, row_id);
+}
+
+async fn insert(request: &Request, actor_type: &str, actor_id: Option<u64>, entry: &Entry<'_>) -> laravel::Result<u64> {
     let user_agent = request.header("user-agent").unwrap_or_default();
     let category = entry.action.split('.').next().unwrap_or_default();
+    let row = Box::pin(
+        create!(ActivityLog {
+            actor_type: actor_type,
+            actor_id: actor_id,
+            team_id: entry.team_id,
+            action: entry.action,
+            category: category,
+            subject_type: (!entry.subject_type.is_empty()).then_some(entry.subject_type),
+            subject_id: (!entry.subject_type.is_empty()).then_some(entry.subject_id),
+            properties: entry.properties.clone(),
+            ip: truncate(&request.ip().to_string(), 45),
+            user_agent: truncate(user_agent, 255),
+            created_at: laravel::now(),
+        })
+        .into_future(),
+    )
+    .await?;
+    Ok(row.id)
+}
+
+fn export(actor_type: &str, actor_id: Option<u64>, entry: &Entry<'_>, row_id: Option<u64>) {
+    if !laravel::config().section::<Site>().audit_log_export {
+        return;
+    }
     let target = match entry.action {
         "admin.backup_downloaded" | "admin.backup_deleted" => Some("archive"),
         "admin.kyc_file_viewed" => Some("file_kind"),
@@ -118,45 +181,19 @@ async fn record(request: &Request, actor_type: &str, actor_id: Option<u64>, entr
             .and_then(|properties| properties.get("file"))
             .cloned(),
     );
-    let row = Box::pin(
-        create!(ActivityLog {
-            actor_type: actor_type,
-            actor_id: actor_id,
-            team_id: entry.team_id,
-            action: entry.action,
-            category: category,
-            subject_type: (!entry.subject_type.is_empty()).then_some(entry.subject_type),
-            subject_id: (!entry.subject_type.is_empty()).then_some(entry.subject_id),
-            properties: entry.properties,
-            ip: truncate(&request.ip().to_string(), 45),
-            user_agent: truncate(user_agent, 255),
-            created_at: laravel::now(),
-        })
-        .into_future(),
-    )
-    .await;
-    let row_id = match row {
-        Ok(row) => Some(row.id),
-        Err(error) => {
-            tracing::error!(%error, action = entry.action, "activity log failed");
-            None
-        }
-    };
-    if laravel::config().section::<Site>().audit_log_export {
-        let mut event = json!({
-            "action": entry.action,
-            "actor_type": actor_type,
-            "actor_id": actor_id,
-            "team_id": entry.team_id,
-            "subject_type": entry.subject_type,
-            "subject_id": (!entry.subject_type.is_empty()).then_some(entry.subject_id),
-            "activity_id": row_id,
-        });
-        if let Some((key, value)) = target {
-            event[key] = value;
-        }
-        emit(event);
+    let mut event = json!({
+        "action": entry.action,
+        "actor_type": actor_type,
+        "actor_id": actor_id,
+        "team_id": entry.team_id,
+        "subject_type": entry.subject_type,
+        "subject_id": (!entry.subject_type.is_empty()).then_some(entry.subject_id),
+        "activity_id": row_id,
+    });
+    if let Some((key, value)) = target {
+        event[key] = value;
     }
+    emit(event);
 }
 
 pub fn backup_restored(snapshot_at: &str) {
