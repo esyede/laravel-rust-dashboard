@@ -44,14 +44,19 @@ pub async fn index(
         .await?
         .appends(&filters);
     let pager = paging::pager(&page);
-    let mut rows = Vec::new();
-    for plan in page.items() {
-        rows.push(json!({
-            "id": plan.id, "code": plan.code, "name": plan.name, "active": plan.is_active, "default": plan.is_default,
-            "monthly": price_or_dash(plan.price_monthly), "yearly": price_or_dash(plan.price_yearly),
-            "subscribers": plans::subscribers(plan).await?,
-        }));
-    }
+    let ids: Vec<u64> = page.items().iter().map(|plan| plan.id).collect();
+    let subscribers = plans::subscribers(&ids).await?;
+    let rows: Vec<Value> = page
+        .items()
+        .iter()
+        .map(|plan| {
+            json!({
+                "id": plan.id, "code": plan.code, "name": plan.name, "active": plan.is_active, "default": plan.is_default,
+                "monthly": price_or_dash(plan.price_monthly), "yearly": price_or_dash(plan.price_yearly),
+                "subscribers": subscribers.get(&plan.id).copied().unwrap_or(0),
+            })
+        })
+        .collect();
     let gateways = gateway_rows().await?;
     let any_gateway = gateways.iter().any(|row| row["configured"] == true);
     let active = filters.status.is_some() || q.is_some();

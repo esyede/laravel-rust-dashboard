@@ -34,22 +34,24 @@ pub fn export_time(zone: &str, at: impl Into<Option<Timestamp>>) -> Value {
 pub async fn export(user: &User) -> laravel::Result<Value> {
     let zone = Settings::load().await?.member_zone(&user.timezone);
     let at = |time: Option<Timestamp>| export_time(&zone, time);
-    let mut memberships = Vec::new();
-    for membership in TeamUser::query()
+    let joined = TeamUser::query()
         .filter(TeamUser::user_id.eq(user.id))
         .order_by(TeamUser::id.desc())
         .get()
-        .await?
-    {
-        if let Some(team) = Team::find(membership.team_id).await? {
-            memberships.push(json!({
+        .await?;
+    let teams = Team::find_many(joined.iter().map(|m| m.team_id).collect::<Vec<_>>()).await?;
+    let memberships: Vec<Value> = joined
+        .iter()
+        .filter_map(|membership| {
+            let team = teams.iter().find(|team| team.id == membership.team_id)?;
+            Some(json!({
                 "team_id": team.id,
                 "team_name": team.name,
                 "role": membership.role,
                 "joined_at": at(Some(membership.created_at)),
-            }));
-        }
-    }
+            }))
+        })
+        .collect();
     let invitations: Vec<Value> = TeamInvitation::query()
         .filter(TeamInvitation::email.eq(&user.email))
         .order_by(TeamInvitation::id.desc())

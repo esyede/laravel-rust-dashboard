@@ -416,6 +416,10 @@ async fn admins_manage_plans_and_grant_them(app: Application) -> laravel::Result
         .await
         .assert_session_has("flash.success", "billing.admin.granted");
     assert_eq!(billing::status(&team).await?.state, billing::ACTIVE);
+    app.get("/admin/billing/plans")
+        .acting_as(&admin)
+        .await
+        .assert_see(r#"data-subscribers="1""#);
     app.get("/admin/billing/subscriptions")
         .acting_as(&admin)
         .await

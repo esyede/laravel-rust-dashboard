@@ -52,7 +52,7 @@
                                 </td>
                                 <td class="text-right text-mono">{{ row.monthly }}</td>
                                 <td class="text-right text-mono">{{ row.yearly }}</td>
-                                <td class="hidden-xs text-right">{{ row.subscribers }}</td>
+                                <td class="hidden-xs text-right" data-subscribers="{{ row.subscribers }}">{{ row.subscribers }}</td>
                                 <td class="text-right"><div class="row-actions"><a href="/admin/billing/plans/{{ row.id }}/edit" hx-get="/admin/billing/plans/{{ row.id }}/edit" hx-target="#plan-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#plan-modal')" class="btn-icon btn-icon-primary" title="{{ t('billing.admin.edit') }}" aria-label="{{ t('billing.admin.edit') }}"><i class="fa fa-edit"></i></a></div></td>
                             </tr>
                             {% endfor %}

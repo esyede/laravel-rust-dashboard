@@ -1,7 +1,7 @@
 //! Plans teams subscribe to and the payment channels invoices are paid
 //! through.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
 use base64::Engine;
@@ -11,7 +11,7 @@ use laravel::model::create;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use crate::models::{PaymentChannel, Plan, Subscription};
+use crate::models::{PaymentChannel, Plan};
 use crate::services::entitlements::{LIMIT_API_TEAM_RATE, LIMIT_API_TOKENS, LIMIT_TEAM_INVITES};
 use crate::services::payment_gateways::{self, Gateway};
 use crate::support::images;
@@ -95,11 +95,16 @@ pub async fn default_plan() -> laravel::Result<Option<Plan>> {
 }
 
 /// Teams on the plan now (not ended by an admin).
-pub async fn subscribers(plan: &Plan) -> laravel::Result<u64> {
-    Subscription::query()
-        .filter(Subscription::plan_id.eq(plan.id) & Subscription::canceled_at.is_null())
-        .count()
-        .await
+/// Live subscriptions per plan, for the plans given, in one query.
+pub async fn subscribers(plan_ids: &[u64]) -> laravel::Result<HashMap<u64, i64>> {
+    let counts: Vec<(u64, i64)> = db::table("subscriptions")
+        .select(("plan_id", col("*").count().alias("subscribers")))
+        .filter(col("plan_id").is_in(plan_ids))
+        .filter(col("canceled_at").is_null())
+        .group_by(["plan_id"])
+        .get()
+        .await?;
+    Ok(counts.into_iter().collect())
 }
 
 pub async fn validate_plan(input: &PlanInput, existing: Option<&Plan>) -> laravel::Result<Errors> {
