@@ -97,7 +97,7 @@ async fn send_alert(user: &User, row: &UserDevice, raw: &str) {
         ("device", name(row)),
         ("ip", row.ip.clone()),
         ("time", time),
-        ("link", laravel::url::to(&format!("/devices/revoke/{raw}"))),
+        ("link", crate::support::links::mailed(&format!("/devices/revoke/{raw}"))),
     ];
     if let Err(error) = mail::send("auth.new_device", &user.locale, &user.email, &data).await {
         tracing::error!(%error, "new device mail");

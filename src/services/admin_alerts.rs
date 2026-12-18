@@ -165,7 +165,7 @@ impl Heartbeat {
 /// queue would never leave), then records the alert. It is dated `now`,
 /// the end of what was counted, so the next count starts right after.
 async fn raise(kind: &str, count: u64, now: Timestamp) {
-    let link = laravel::url::to(link(kind));
+    let link = crate::support::links::mailed(link(kind));
     let admins = Admin::query().filter(Admin::suspended_at.is_null()).get().await;
     for admin in admins.unwrap_or_else(|error| {
         tracing::error!(%error, kind, "admin alert recipients");

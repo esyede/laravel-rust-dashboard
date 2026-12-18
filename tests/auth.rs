@@ -474,3 +474,27 @@ async fn a_login_link_cannot_follow_an_email_to_another_account(_app: Applicatio
     ));
     Ok(())
 }
+
+#[laravel::test]
+async fn mailed_links_ignore_a_forged_host(app: Application) -> laravel::Result<()> {
+    create!(User {
+        email: "member@example.com",
+        locale: "en"
+    })
+    .await?;
+    let mail = mail::fake();
+    let home = format!("{}/login/magic/", laravel::config().app.url.trim_end_matches('/'));
+
+    app.post("/login/magic-link")
+        .header("Host", "attacker.localhost")
+        .header("X-Forwarded-Host", "attacker.localhost")
+        .form([("email", "member@example.com")])
+        .await;
+
+    mail.assert_queued_where::<Message>(|queued| {
+        queued
+            .html()
+            .is_some_and(|html| html.contains(&home) && !html.contains("attacker"))
+    });
+    Ok(())
+}

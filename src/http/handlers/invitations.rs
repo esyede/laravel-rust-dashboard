@@ -93,7 +93,7 @@ pub async fn find_in(team: &Team, invitation_id: u64) -> laravel::Result<Option<
 /// Mails the join link in the invitee's language (else the inviter's) and
 /// returns it for the one-time "copy link" box.
 pub async fn send_mail(actor: &User, team: &Team, email: &str, raw: &str) -> String {
-    let link = laravel::url::to(&format!("/invitations/{raw}"));
+    let link = crate::support::links::mailed(&format!("/invitations/{raw}"));
     let locale = match User::first_where(User::email.eq(email)).await {
         Ok(Some(invitee)) if !invitee.locale.is_empty() => invitee.locale,
         _ if !actor.locale.is_empty() => actor.locale.clone(),

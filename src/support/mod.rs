@@ -1,6 +1,7 @@
 pub mod htmx;
 pub mod images;
 pub mod lang;
+pub mod links;
 pub mod nav;
 pub mod paging;
 pub mod preflight;

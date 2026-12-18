@@ -43,7 +43,7 @@ pub async fn store(
         return Ok(Redirect::to("/settings/profile"));
     }
     let raw = auth::request_email_change(&user, &email).await?;
-    let link = laravel::url::to(&format!("/login/magic/{raw}"));
+    let link = crate::support::links::mailed(&format!("/login/magic/{raw}"));
     let data = [
         ("link", link),
         ("minutes", auth::email_change_minutes().await?.to_string()),

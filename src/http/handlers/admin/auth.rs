@@ -38,7 +38,7 @@ pub async fn show(session: Session) -> laravel::Result<View> {
 pub async fn send(session: Session, input: ValidRequest<MagicLinkRequest>) -> laravel::Result<Redirect> {
     let (form, _) = input.into_parts();
     if let Some((admin, raw)) = admin_auth::request_magic_link(&form.email).await? {
-        let link = laravel::url::to(&format!("/admin/login/magic/{raw}"));
+        let link = crate::support::links::mailed(&format!("/admin/login/magic/{raw}"));
         let locale = if admin.locale.is_empty() { "en" } else { &admin.locale };
         let data = [
             ("link", link),

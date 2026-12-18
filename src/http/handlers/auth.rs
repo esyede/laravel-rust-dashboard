@@ -116,7 +116,7 @@ pub async fn screen(
 /// Mails `user` a login link in their language.
 pub async fn mail_login_link(user: &User) -> laravel::Result<()> {
     let raw = auth::request_magic_link(&user.email).await?;
-    let link = laravel::url::to(&format!("/login/magic/{raw}"));
+    let link = crate::support::links::mailed(&format!("/login/magic/{raw}"));
     let data = [("link", link), ("minutes", auth::link_minutes().await?.to_string())];
     if let Err(error) = mail::send("auth.magic_link", &user.locale, &user.email, &data).await {
         tracing::error!(%error, "magic link mail failed");

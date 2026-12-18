@@ -77,7 +77,7 @@ pub async fn store(session: Session, input: ValidRequest<RegisterRequest>) -> la
         Some(user) => mail_login_link(&user).await?,
         None => {
             let raw = auth::request_signup_link(&form.email, &form.name).await?;
-            let link = laravel::url::to(&format!("/login/magic/{raw}"));
+            let link = crate::support::links::mailed(&format!("/login/magic/{raw}"));
             let locale = session_locale(&session).await;
             let data = [
                 ("link", link),
