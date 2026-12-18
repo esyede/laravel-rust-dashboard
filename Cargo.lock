@@ -4469,7 +4469,7 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm",
  "ammonia",
- "base64 0.22.1",
+ "base64 0.23.1",
  "ciborium",
  "data-encoding",
  "dotenvy",
