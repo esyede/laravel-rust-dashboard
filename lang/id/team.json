@@ -10,6 +10,7 @@
   "member_removed": "Anggota dihapus.",
   "limit_reached": "Anda sudah mencapai batas jumlah tim yang boleh dibuat.",
   "invalid_role": "Pilih peran yang valid.",
+  "open_payment": "Bayar atau batalkan tagihan tim yang masih terbuka, dan tunggu pembayaran yang sudah dimulai kedaluwarsa, sebelum menghapus tim.",
   "default_name": "Tim :name",
   "roles": {
     "owner": "Pemilik",

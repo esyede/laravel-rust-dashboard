@@ -3,7 +3,8 @@
 use laravel::db::{self, col};
 use laravel::model::{create, update};
 
-use crate::models::{ApiToken, Team, TeamUser, User};
+use crate::models::{ApiToken, Invoice, Team, TeamUser, User};
+use crate::services::billing;
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
 use crate::support::resubmit;
@@ -27,6 +28,8 @@ pub enum TeamError {
     NotFound,
     #[error("team.invalid_role")]
     InvalidRole,
+    #[error("team.open_payment")]
+    OpenPayment,
 }
 
 /// Capabilities derived from a role (owner and admin hold all of them).
@@ -227,7 +230,10 @@ pub async fn rename_team(actor_role: &str, team: &mut Team, name: &str) -> larav
 }
 
 /// Owner only: drops memberships (cascade), API tokens and current-team
-/// pointers, then tells every member.
+/// pointers, then tells every member. Its invoices stay as the record.
+/// Refused while a bill is unpaid or a payment is still open at the gateway
+/// (a canceled invoice's payment can still settle), so no money lands on a
+/// team that is gone.
 pub async fn delete_team(actor: &User, team: Team) -> laravel::Result<Result<(), TeamError>> {
     if team.owner_id != actor.id {
         return Ok(Err(TeamError::Forbidden));
@@ -246,14 +252,30 @@ pub async fn delete_team(actor: &User, team: Team) -> laravel::Result<Result<(),
             .value::<u64>("id")
             .await?;
         if exists.is_none() {
-            return Ok(false);
+            return Ok(Ok(false));
+        }
+        let open = Invoice::query()
+            .filter(
+                Invoice::team_id.eq(team_id)
+                    & (Invoice::status.eq(billing::UNPAID)
+                        | (Invoice::status.ne(billing::PAID)
+                            & Invoice::transaction_expires_at.gt(laravel::now().timestamp()))),
+            )
+            .exists()
+            .await?;
+        if open {
+            return Ok(Err(TeamError::OpenPayment));
         }
         ApiToken::query().filter(ApiToken::team_id.eq(team_id)).delete().await?;
         update!(User::query().filter(User::current_team_id.eq(team_id)) { current_team_id: None::<u64> }).await?;
         team.delete().await?;
-        Ok(true)
+        Ok(Ok(true))
     })
     .await?;
+    let deleted = match deleted {
+        Ok(deleted) => deleted,
+        Err(error) => return Ok(Err(error)),
+    };
     if !deleted {
         return Ok(Ok(()));
     }

@@ -285,6 +285,7 @@
       "pending": "Belum dibayar",
       "closed": "Kedaluwarsa atau gagal",
       "refunded": "Di-refund: sesuaikan paket",
+      "orphaned": "Tim sudah dihapus: refund",
       "ignored": "Diabaikan",
       "unknown": "Invoice tidak ditemukan",
       "amount": "Nominal tidak cocok",

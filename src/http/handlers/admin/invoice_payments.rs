@@ -41,7 +41,7 @@ pub async fn store(
     let entry = activity::Entry {
         action: "admin.invoice_marked_paid",
         subject_type: "team",
-        subject_id: invoice.team_id,
+        subject_id: invoice.team_id.unwrap_or_default(),
         team_id: None,
         properties: Some(json!({ "invoice": invoice.number, "reason": reason })),
     };

@@ -1,8 +1,6 @@
 //! `/admin/billing/invoices`: every team's invoices, and one with its
 //! payment timeline.
 
-use std::collections::HashMap;
-
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use serde::Serialize;
@@ -35,7 +33,7 @@ pub async fn index(
     let search = match q {
         Some(q) => {
             let teams = Team::query().filter(Team::name.contains(q)).pluck(Team::id).await?;
-            Some(Invoice::number.contains(q) | Invoice::team_id.is_in(teams))
+            Some(Invoice::number.contains(q) | Invoice::team_id.is_in(teams) | Invoice::team_name.contains(q))
         }
         None => None,
     };
@@ -47,11 +45,6 @@ pub async fn index(
         .await?
         .appends(&filters);
     let pager = paging::pager(&page);
-    let teams: HashMap<u64, String> = Team::find_many(page.items().iter().map(|row| row.team_id).collect::<Vec<_>>())
-        .await?
-        .into_iter()
-        .map(|team| (team.id, team.name))
-        .collect();
     let rows: Vec<Value> = page
         .items()
         .iter()
@@ -60,7 +53,7 @@ pub async fn index(
                 "number": row.number, "plan_name": row.plan_name, "period": row.period, "status": row.status,
                 "amount": plans::idr(row.amount), "created_at": row.created_at,
                 "url": format!("/admin/billing/invoices/{}", row.number),
-                "team": teams.get(&row.team_id), "team_url": format!("/admin/teams/{}", row.team_id),
+                "team": row.team_name, "team_url": row.team_id.map(|id| format!("/admin/teams/{id}")),
             })
         })
         .collect();
@@ -80,7 +73,10 @@ pub async fn show(
     Params(key): Params<String>,
 ) -> laravel::Result<Response> {
     let invoice = find(&key).await?;
-    let team = Team::find(invoice.team_id).await?;
+    let team = match invoice.team_id {
+        Some(id) => Team::find(id).await?,
+        None => None,
+    };
     let events: Vec<Value> = PaymentEvent::query()
         .filter(PaymentEvent::invoice_id.eq(invoice.id))
         .order_by(PaymentEvent::id.desc())
@@ -104,10 +100,10 @@ pub async fn show(
     let syncable = invoice.gateway_reference.is_some() && invoice.gateway.as_deref().and_then(Gateway::find).is_some();
     let payable = matches!(invoice.status.as_str(), billing::UNPAID | billing::EXPIRED);
     let cancelable = invoice.status == billing::UNPAID;
-    let row = invoice_row(invoice.team_id, &invoice);
+    let row = invoice_row(invoice.team_id.unwrap_or_default(), &invoice);
     Ok(view(
         "admin.billing.invoice",
-        data! { invoice => row, id => invoice.id, team, payment, events, syncable, payable, cancelable },
+        data! { invoice => row, id => invoice.id, team, team_name => invoice.team_name, payment, events, syncable, payable, cancelable },
     )
     .into_response())
 }

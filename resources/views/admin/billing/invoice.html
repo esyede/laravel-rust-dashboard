@@ -5,7 +5,7 @@
 {% set inv = invoice %}
 {% block title %}{{ inv.number }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('billing.admin.invoices_title'), '/admin/billing/invoices'], [inv.number]]) }}{% endblock %}
-{% block heading %}{{ inv.number }}{% if team %} <small><a href="/admin/teams/{{ team.id }}">{{ team.name }}</a></small>{% endif %}{% endblock %}
+{% block heading %}{{ inv.number }}{% if team %} <small><a href="/admin/teams/{{ team.id }}">{{ team.name }}</a></small>{% elif team_name %} <small>{{ team_name }}</small>{% endif %}{% endblock %}
 {% block content %}
 <div class="row row-stretch" data-admin-invoice="{{ id }}">
     <div class="col-md-6">

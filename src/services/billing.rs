@@ -81,6 +81,8 @@ pub mod outcome {
     /// Expired or failed at the gateway.
     pub const CLOSED: &str = "closed";
     pub const REFUNDED: &str = "refunded";
+    /// The invoice's team was deleted before the payment landed: refund it.
+    pub const ORPHANED: &str = "orphaned";
     pub const IGNORED: &str = "ignored";
     pub const UNKNOWN: &str = "unknown";
     pub const AMOUNT: &str = "amount";
@@ -526,7 +528,9 @@ pub async fn cancel_renewal(actor: &User, team: &Team, cancel: bool) -> laravel:
 /// A team's invoice by its number, or by its id (links made before invoice
 /// URLs carried the number).
 pub async fn invoice_of(team: &Team, key: &str) -> laravel::Result<Option<Invoice>> {
-    Ok(find_invoice(key).await?.filter(|invoice| invoice.team_id == team.id))
+    Ok(find_invoice(key)
+        .await?
+        .filter(|invoice| invoice.team_id == Some(team.id)))
 }
 
 /// Any team's invoice by its number or id (the admin panel).
@@ -575,7 +579,7 @@ pub async fn pay(
     if let Err(error) = owner(actor, team) {
         return Ok(Err(error));
     }
-    if invoice.status != UNPAID || invoice.team_id != team.id {
+    if invoice.status != UNPAID || invoice.team_id != Some(team.id) {
         return Ok(Err(Error::Invoice));
     }
     let pending = invoice.pending_payment_gateway.is_some();
@@ -1009,10 +1013,14 @@ async fn mark_paid(invoice: &Invoice, payment: Settlement<'_>, record: &mut Reco
     } else {
         now()
     };
+    let Some(team_id) = invoice.team_id else {
+        tracing::warn!(gateway = payment.gateway, reference = payment.reference, invoice = %invoice.number, "a deleted team's invoice was paid; refund it");
+        record.outcome = outcome::ORPHANED;
+        return Ok(());
+    };
     let grace = setting_days("grace_days").await?;
-    let (id, team_id, gateway, reference, fee, total) = (
+    let (id, gateway, reference, fee, total) = (
         invoice.id,
-        invoice.team_id,
         payment.gateway,
         payment.reference,
         payment.fee,
@@ -1062,7 +1070,7 @@ async fn mark_paid(invoice: &Invoice, payment: Settlement<'_>, record: &mut Reco
             record.outcome = outcome::SUPERSEDED;
         } else {
             let invoice = Invoice::find_or_fail(id).await?;
-            apply(&invoice, grace).await?;
+            apply(team_id, &invoice, grace).await?;
             cancel_open_invoices(team_id, id).await?;
             Box::pin(record_paid_notice(&invoice)).await?;
             record.outcome = outcome::PAID;
@@ -1121,8 +1129,8 @@ pub async fn void_invoice(invoice: &Invoice) -> laravel::Result<Result<(), Error
 }
 
 /// Extends (same plan, still paid) or starts the paid period.
-async fn apply(invoice: &Invoice, grace: i64) -> laravel::Result<()> {
-    let sub = locked_subscription(invoice.team_id).await?;
+async fn apply(team_id: u64, invoice: &Invoice, grace: i64) -> laravel::Result<()> {
+    let sub = locked_subscription(team_id).await?;
     let current = state(sub.as_ref(), grace);
     let continuing = matches!(current, ACTIVE | GRACE)
         && sub
@@ -1145,7 +1153,7 @@ async fn apply(invoice: &Invoice, grace: i64) -> laravel::Result<()> {
         ends_at: Some(ends_at),
         trial_used_at: None,
     };
-    write_period(invoice.team_id, sub.as_ref(), period).await
+    write_period(team_id, sub.as_ref(), period).await
 }
 
 /// An admin gives a team a plan for some days (extends the same plan).
@@ -1235,6 +1243,10 @@ async fn issue(
     due: Timestamp,
     by: Option<u64>,
 ) -> laravel::Result<Invoice> {
+    let team_name = db::table("teams")
+        .filter(col("id").eq(team_id))
+        .value::<String>("name")
+        .await?;
     let mut attempts = 0;
     loop {
         let mut random = [0u8; 3];
@@ -1250,7 +1262,8 @@ async fn issue(
         let created = db::transaction(async |_| {
             create!(Invoice {
                 number: number,
-                team_id: team_id,
+                team_id: Some(team_id),
+                team_name: &team_name,
                 plan_id: plan.id,
                 plan_name: &plan.name,
                 period: period,
@@ -1280,7 +1293,10 @@ async fn date_for(user: &User, at: Option<Timestamp>) -> laravel::Result<String>
 }
 
 async fn record_paid_notice(invoice: &Invoice) -> laravel::Result<()> {
-    let Some(team) = Team::find(invoice.team_id).await? else {
+    let Some(team_id) = invoice.team_id else {
+        return Ok(());
+    };
+    let Some(team) = Team::find(team_id).await? else {
         return Ok(());
     };
     let (Some(owner), Some(sub)) = (User::find(team.owner_id).await?, subscription_of(team.id).await?) else {
@@ -1514,7 +1530,10 @@ async fn reconcile_pending() -> u64 {
             if claimed == 0 {
                 return Ok::<_, laravel::Error>(false);
             }
-            let team = Team::find_or_fail(invoice.team_id).await?;
+            let Some(team_id) = invoice.team_id else {
+                return Ok(false);
+            };
+            let team = Team::find_or_fail(team_id).await?;
             let actor = User::find_or_fail(team.owner_id).await?;
             Ok(Box::pin(pay(&actor, &team, &invoice, "")).await?.is_ok())
         }

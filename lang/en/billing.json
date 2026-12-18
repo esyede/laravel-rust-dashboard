@@ -285,6 +285,7 @@
       "pending": "Still unpaid",
       "closed": "Expired or failed",
       "refunded": "Refunded: adjust the plan",
+      "orphaned": "Team deleted: refund",
       "ignored": "Ignored",
       "unknown": "Invoice not found",
       "amount": "Amount mismatch",

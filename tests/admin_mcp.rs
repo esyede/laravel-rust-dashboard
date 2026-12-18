@@ -125,7 +125,7 @@ async fn an_ai_client_reads_the_panel_and_changes_nothing(app: Application) -> l
     .await?;
     let invoice = create!(Invoice {
         number: "INV-202612-0001",
-        team_id: team.id,
+        team_id: Some(team.id),
         plan_id: 1,
         plan_name: "Pro",
         period: "monthly",

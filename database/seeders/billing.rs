@@ -284,7 +284,8 @@ impl Demo {
                 let number = format!("INV{}{}", issued.strftime("%Y%m%d"), hex::encode(random).to_uppercase());
                 let invoice = create!(Invoice {
                     number: number,
-                    team_id: team.id,
+                    team_id: Some(team.id),
+                    team_name: &team.name,
                     plan_id: plan.id,
                     plan_name: &plan.name,
                     period: bill.period,
@@ -369,7 +370,11 @@ impl Demo {
                 } else {
                     payment_gateways::EXPIRED
                 };
-                let reference = format!("T{}{:010}", 4000 + invoice.team_id, invoice.id * 7919 + salt);
+                let reference = format!(
+                    "T{}{:010}",
+                    4000 + invoice.team_id.unwrap_or_default(),
+                    invoice.id * 7919 + salt
+                );
                 let (steps, qr_url, pay_code) = match channel.group_name.as_str() {
                     "QRIS" => (
                         vec![

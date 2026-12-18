@@ -767,7 +767,7 @@ async fn admins_mark_many_invoices_paid_by_hand(_app: Application) -> laravel::R
     for (number, kind) in [("INV-202612-0901", "new"), ("INV-202612-0902", "renewal")] {
         let invoice = create!(Invoice {
             number: number,
-            team_id: team.id,
+            team_id: Some(team.id),
             plan_id: pro.id,
             plan_name: "Pro",
             period: "monthly",
@@ -809,5 +809,62 @@ async fn a_retry_recovers_the_original_gateway_attempt(_app: Application) -> lar
     assert_eq!(recovered.attempts, 1);
     assert!(recovered.pending_payment_gateway.is_none());
     http.assert_sent_count(2);
+    Ok(())
+}
+
+fn paid(invoice: &Invoice) -> serde_json::Value {
+    json!({ "reference": format!("REF-{}", invoice.id), "merchant_ref": format!("{}-1", invoice.number),
+            "status": "PAID", "total_amount": invoice.amount, "fee_customer": 0 })
+}
+
+#[laravel::test]
+async fn a_deleted_team_leaves_its_invoices_as_the_record(app: Application) -> laravel::Result<()> {
+    let (owner, team, pro) = setup().await?;
+    let invoice = billing::checkout(&owner, &team, pro.id, "monthly")
+        .await?
+        .unwrap()
+        .unwrap();
+    let url = format!("/teams/{}", team.id);
+
+    app.delete(&url)
+        .acting_as(&owner)
+        .await
+        .assert_session_has("flash.error", "team.open_payment");
+    app.assert_database_has("teams", json!({ "id": team.id })).await;
+
+    callback(&app, paid(&invoice)).await.assert_ok();
+    app.delete(&url)
+        .acting_as(&owner)
+        .await
+        .assert_redirect_to("/dashboard");
+
+    app.assert_database_missing("teams", json!({ "id": team.id })).await;
+    let kept = Invoice::find_or_fail(invoice.id).await?;
+    assert_eq!(
+        (kept.team_id, kept.team_name.as_deref(), kept.status.as_str()),
+        (None, Some("Acme"), billing::PAID)
+    );
+    assert_eq!(events_of(&invoice).await?, ["callback:paid"]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_payment_landing_after_its_team_is_gone_is_flagged_for_refund(app: Application) -> laravel::Result<()> {
+    let (owner, team, pro) = setup().await?;
+    let invoice = billing::checkout(&owner, &team, pro.id, "monthly")
+        .await?
+        .unwrap()
+        .unwrap();
+    db::table("invoices")
+        .filter(col("id").eq(invoice.id))
+        .update(values! { status: billing::CANCELED })
+        .await?;
+    team::delete_team(&owner, team).await?.unwrap();
+
+    callback(&app, paid(&invoice)).await.assert_ok();
+
+    let kept = Invoice::find_or_fail(invoice.id).await?;
+    assert_eq!((kept.team_id, kept.status.as_str()), (None, billing::CANCELED));
+    assert_eq!(events_of(&invoice).await?, ["callback:orphaned"]);
     Ok(())
 }

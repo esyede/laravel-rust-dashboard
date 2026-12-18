@@ -85,7 +85,7 @@ async fn the_team_page_tells_what_happened_to_the_team(app: Application) -> lara
     .await?;
     let invoice = create!(Invoice {
         number: "INV-202612-0001",
-        team_id: team.id,
+        team_id: Some(team.id),
         plan_id: 1,
         plan_name: "Pro",
         period: "monthly",

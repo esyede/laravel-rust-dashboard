@@ -54,7 +54,10 @@ pub struct Subscription {
 pub struct Invoice {
     pub id: u64,
     pub number: String,
-    pub team_id: u64,
+    /// None once the team is deleted; the invoice stays as the record.
+    pub team_id: Option<u64>,
+    /// The team's name when billed, kept for the record.
+    pub team_name: Option<String>,
     pub plan_id: u64,
     pub plan_name: String,
     pub period: String,

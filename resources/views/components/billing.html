@@ -22,7 +22,7 @@
             {% for row in rows %}
             <tr data-invoice="{{ row.number }}">
                 <td>{% if row.url %}<a href="{{ row.url }}" class="text-mono">{{ row.number }}</a>{% else %}<span class="text-mono">{{ row.number }}</span>{% endif %}</td>
-                {% if admin %}<td><span class="user-cell"><span class="avatar avatar-team" aria-hidden="true">{{ row.team|initials }}</span><a href="{{ row.team_url }}">{{ row.team }}</a></span></td>{% endif %}
+                {% if admin %}<td><span class="user-cell"><span class="avatar avatar-team" aria-hidden="true">{{ row.team|initials }}</span>{% if row.team_url %}<a href="{{ row.team_url }}">{{ row.team }}</a>{% else %}{{ row.team }}{% endif %}</span></td>{% endif %}
                 <td>{{ row.plan_name }} <small class="text-muted">· {{ t('billing.periods.' ~ row.period) }}</small></td>
                 <td class="text-right text-mono">{{ row.amount }}</td>
                 <td>{{ invoice_status_label(row.status) }}</td>

@@ -10,6 +10,7 @@
   "member_removed": "Member removed.",
   "limit_reached": "You have reached the number of teams you may create.",
   "invalid_role": "Pick a valid role.",
+  "open_payment": "Pay or cancel this team's open invoice, and wait for any payment you started to expire, before deleting the team.",
   "default_name": ":name's Team",
   "roles": {
     "owner": "Owner",
