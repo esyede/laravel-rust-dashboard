@@ -4,17 +4,23 @@ on:
     push:
         branches: [main, master, 0.x]
     pull_request:
+    # Advisories are published whether or not the code changes: the audit
+    # also runs weekly (Monday 08:17 WIB) and on demand.
+    schedule:
+        - cron: '17 1 * * 1'
+    workflow_dispatch:
 
 permissions:
     contents: read
 
 concurrency:
-    group: ${{ github.workflow }}-${{ github.ref }}
+    group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
     cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
     rust:
         name: Rust (${{ matrix.db }})
+        if: github.event_name != 'schedule'
         runs-on: ubuntu-latest
         timeout-minutes: 40
         strategy:
@@ -93,6 +99,7 @@ jobs:
 
     image:
         name: Container image
+        if: github.event_name != 'schedule'
         runs-on: ubuntu-latest
         timeout-minutes: 40
         steps:

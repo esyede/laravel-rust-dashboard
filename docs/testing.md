@@ -6,7 +6,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same three steps on every push to `main` and every pull request, with the tests on SQLite (in memory), PostgreSQL, MySQL and MariaDB.
+CI (`.github/workflows/ci.yml`) runs the same three steps on every push to `main` and every pull request, with the tests on SQLite (in memory), PostgreSQL, MySQL and MariaDB. It also fails on any known vulnerability in `Cargo.lock` (`cargo audit`), and runs that audit alone every Monday, so a new advisory is caught even while the code does not change. Dependencies are updated by hand: `cargo update` for compatible releases, and a major version as its own change.
 
 ## Choosing the database
 
