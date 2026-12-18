@@ -13,6 +13,16 @@ const VERSIONS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
 const MAX_BODY: usize = 64 * 1024;
 
+/// Enough of a tool's arguments for the audit log to hold a whole query.
+const MAX_LOGGED: usize = 4500;
+
+fn caller(request: &Request) -> McpCaller {
+    request
+        .extension::<McpCaller>()
+        .cloned()
+        .expect("authenticate_mcp runs before the MCP handler")
+}
+
 fn answer(id: &Value, result: Value) -> Response {
     Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response()
 }
@@ -53,7 +63,7 @@ pub async fn store(request: Request) -> laravel::Result<Response> {
             )
         }
         "ping" => answer(id, json!({})),
-        "tools/list" => answer(id, json!({ "tools": mcp::tools() })),
+        "tools/list" => answer(id, json!({ "tools": mcp::tools(caller(&request).token.sql_access) })),
         "tools/call" => call(&request, id, params).await?,
         _ => error(id, -32601, "method not found"),
     })
@@ -62,17 +72,17 @@ pub async fn store(request: Request) -> laravel::Result<Response> {
 async fn call(request: &Request, id: &Value, params: &Value) -> laravel::Result<Response> {
     let name = params["name"].as_str().unwrap_or_default();
     let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
-    let Some(result) = mcp::call(name, &args).await? else {
+    let caller = caller(request);
+    let Some(result) = mcp::call(name, &args, caller.token.sql_access).await? else {
         return Ok(error(id, -32602, &format!("unknown tool: {name}")));
     };
-    let caller = request
-        .extension::<McpCaller>()
-        .cloned()
-        .expect("authenticate_mcp runs before the MCP handler");
     // The arguments as given, cut short: a client may send anything.
     let mut arguments = args.to_string();
-    if arguments.len() > 500 {
-        let cut = (0..=500).rev().find(|i| arguments.is_char_boundary(*i)).unwrap_or(0);
+    if arguments.len() > MAX_LOGGED {
+        let cut = (0..=MAX_LOGGED)
+            .rev()
+            .find(|i| arguments.is_char_boundary(*i))
+            .unwrap_or(0);
         arguments.truncate(cut);
     }
     let entry = activity::Entry::panel("admin.mcp_tool_called")

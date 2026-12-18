@@ -30,7 +30,7 @@ fn rpc(id: u64, method: &str, params: Value) -> Value {
 #[laravel::test]
 async fn the_endpoint_is_closed_until_the_feature_is_on(app: Application) -> laravel::Result<()> {
     let admin = root().await?;
-    let (raw, _) = mcp_tokens::create(&admin, "Claude").await?;
+    let (raw, _) = mcp_tokens::create(&admin, "Claude", false).await?;
     app.post("/api/mcp")
         .header("Authorization", format!("Bearer {raw}"))
         .json(rpc(1, "ping", json!({})))
@@ -71,7 +71,7 @@ async fn admins_mint_and_revoke_their_tokens(app: Application) -> laravel::Resul
     let token = AdminMcpToken::query().first().await?.expect("minted");
     let days = (token.expires_at.as_second() - laravel::now().timestamp().as_second()) / 86_400;
     assert!((89..=90).contains(&days), "lasts mcp.token_days");
-    let (raw, other) = mcp_tokens::create(&admin, "Desktop").await?;
+    let (raw, other) = mcp_tokens::create(&admin, "Desktop", false).await?;
     let bearer = format!("Bearer {raw}");
     app.post("/api/mcp")
         .header("Authorization", &bearer)
@@ -109,7 +109,7 @@ async fn admins_mint_and_revoke_their_tokens(app: Application) -> laravel::Resul
 async fn an_ai_client_reads_the_panel_and_changes_nothing(app: Application) -> laravel::Result<()> {
     switch(true).await?;
     let admin = root().await?;
-    let (raw, _) = mcp_tokens::create(&admin, "Claude").await?;
+    let (raw, _) = mcp_tokens::create(&admin, "Claude", false).await?;
     let bearer = format!("Bearer {raw}");
     let user = create!(User {
         name: "Taylor",
@@ -285,4 +285,159 @@ async fn an_ai_client_reads_the_panel_and_changes_nothing(app: Application) -> l
         .await
         .assert_status(401);
     Ok(())
+}
+
+#[laravel::test]
+async fn only_a_token_allowed_sql_queries_the_database_and_sees_no_secrets(app: Application) -> laravel::Result<()> {
+    switch(true).await?;
+    let admin = root().await?;
+    let call = |name: &str, arguments: Value| rpc(1, "tools/call", json!({ "name": name, "arguments": arguments }));
+    let sql = |query: &str| call("sql_query", json!({ "sql": query }));
+    let tool_names = |listed: Value| -> Vec<String> {
+        listed["result"]["tools"]
+            .as_array()
+            .expect("tools")
+            .iter()
+            .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+            .collect()
+    };
+
+    let (plain, _) = mcp_tokens::create(&admin, "Lookups", false).await?;
+    let plain = format!("Bearer {plain}");
+    let listed = app
+        .post("/api/mcp")
+        .header("Authorization", &plain)
+        .json(rpc(1, "tools/list", json!({})))
+        .await
+        .json();
+    assert!(!tool_names(listed).contains(&"sql_query".to_owned()));
+    app.post("/api/mcp")
+        .header("Authorization", &plain)
+        .json(sql("SELECT id FROM users"))
+        .await
+        .assert_json_path("error.code", -32602);
+
+    app.post("/admin/mcp")
+        .acting_as(&admin)
+        .form([("name", "Analyst"), ("sql_access", "true")])
+        .await
+        .assert_redirect_to("/admin/mcp");
+    app.get("/admin/mcp").acting_as(&admin).await.assert_see("data-mcp-sql");
+    let (raw, _) = mcp_tokens::create(&admin, "Analyst", true).await?;
+    let bearer = format!("Bearer {raw}");
+    let listed = app
+        .post("/api/mcp")
+        .header("Authorization", &bearer)
+        .json(rpc(1, "tools/list", json!({})))
+        .await
+        .json();
+    let names = tool_names(listed);
+    assert!(names.contains(&"sql_query".to_owned()) && names.contains(&"describe_tables".to_owned()));
+
+    let user = create!(User {
+        name: "Taylor Otwell",
+        email: "taylor@example.com",
+        locale: "en",
+        terms_accepted_at: laravel::now()
+    })
+    .await?;
+    create!(Team {
+        name: "Acme",
+        owner_id: user.id
+    })
+    .await?;
+
+    let found = app
+        .post("/api/mcp")
+        .header("Authorization", &bearer)
+        .json(sql(
+            "SELECT u.id, u.name, u.email, u.created_at, t.name AS team_name, count(*) AS teams \
+             FROM users u JOIN teams t ON t.owner_id = u.id GROUP BY u.id, u.name, u.email, u.created_at, t.name",
+        ))
+        .await
+        .json();
+    let result = &found["result"]["structuredContent"];
+    assert_eq!(
+        result["columns"],
+        json!(["id", "name", "email", "created_at", "team_name", "teams"])
+    );
+    assert_eq!(result["rows"][0][0], json!(user.id));
+    assert_eq!(result["rows"][0][1], "T*** O***");
+    assert_eq!(result["rows"][0][2], "t***@example.com");
+    assert!(
+        result["rows"][0][3].is_string(),
+        "a time reads as text: {}",
+        result["rows"][0][3]
+    );
+    assert_eq!(result["rows"][0][4], "A***");
+    assert_eq!(result["rows"][0][5], 1);
+
+    let tokens = app
+        .post("/api/mcp")
+        .header("Authorization", &bearer)
+        .json(sql("SELECT * FROM admin_mcp_tokens ORDER BY id"))
+        .await
+        .json();
+    let result = &tokens["result"]["structuredContent"];
+    let column = result["columns"]
+        .as_array()
+        .expect("columns")
+        .iter()
+        .position(|name| name == "token_hash")
+        .expect("token_hash listed");
+    assert_eq!(result["rows"][0][column], "[hidden]");
+    assert!(!tokens.to_string().contains(&mcp_tokens_hash(&raw)), "no token hash");
+
+    for refused in [
+        "SELECT token_hash FROM admin_mcp_tokens",
+        "SELECT * FROM sessions",
+        "DELETE FROM users",
+        "SELECT id FROM users; DELETE FROM users",
+        "SELECT no_such_column FROM users",
+        "SELECT upper(name) FROM users",
+    ] {
+        app.post("/api/mcp")
+            .header("Authorization", &bearer)
+            .json(sql(refused))
+            .await
+            .assert_json_path("result.isError", true);
+    }
+    app.assert_database_has("users", json!({ "id": user.id })).await;
+
+    let limited = app
+        .post("/api/mcp")
+        .header("Authorization", &bearer)
+        .json(call(
+            "sql_query",
+            json!({ "sql": "SELECT id FROM admin_mcp_tokens", "limit": 1 }),
+        ))
+        .await
+        .json();
+    assert_eq!(limited["result"]["structuredContent"]["row_count"], 1);
+    assert_eq!(limited["result"]["structuredContent"]["truncated"], true);
+
+    let schema = app
+        .post("/api/mcp")
+        .header("Authorization", &bearer)
+        .json(call("describe_tables", json!({})))
+        .await
+        .json();
+    let tables = &schema["result"]["structuredContent"]["tables"];
+    assert!(
+        tables["sessions"].is_null() && tables["cache"].is_null(),
+        "hidden tables are not listed"
+    );
+    let users = tables["users"].to_string();
+    assert!(users.contains("totp_secret") && users.contains("(hidden)") && users.contains("(masked)"));
+
+    app.assert_database_has(
+        "activity_logs",
+        json!({ "action": "admin.mcp_token_created", "actor_id": admin.id }),
+    )
+    .await;
+    Ok(())
+}
+
+fn mcp_tokens_hash(raw: &str) -> String {
+    app::services::auth::hash_token(raw)
 }

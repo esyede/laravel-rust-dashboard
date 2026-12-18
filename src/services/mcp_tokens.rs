@@ -10,8 +10,9 @@ use crate::models::{Admin, AdminMcpToken};
 use crate::services::auth::hash_token;
 use crate::services::settings::Settings;
 
-/// Mints a token that lasts `mcp.token_days`.
-pub async fn create(admin: &Admin, name: &str) -> laravel::Result<(String, AdminMcpToken)> {
+/// Mints a token that lasts `mcp.token_days`; `sql_access` lets it run
+/// read-only SQL too.
+pub async fn create(admin: &Admin, name: &str, sql_access: bool) -> laravel::Result<(String, AdminMcpToken)> {
     let days = Settings::load().await?.int("mcp.token_days");
     let mut bytes = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut bytes);
@@ -21,7 +22,8 @@ pub async fn create(admin: &Admin, name: &str) -> laravel::Result<(String, Admin
         name: name,
         token_hash: hash_token(&raw),
         expires_at: laravel::now().timestamp() + SignedDuration::from_hours(24 * days),
-        created_at: laravel::now()
+        created_at: laravel::now(),
+        sql_access: sql_access
     })
     .await?;
     Ok((raw, token))

@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::models::{
     ActivityLog, AdminAlert, FailedJob, Invoice, MailLog, PaymentEvent, Plan, Subscription, Team, TeamUser, User,
 };
-use crate::services::failed_jobs;
+use crate::services::{failed_jobs, mcp_sql};
 
 /// A tool's input could not be used; the client sees the message.
 #[derive(Debug, thiserror::Error)]
@@ -19,8 +19,9 @@ fn refuse(message: impl Into<String>) -> laravel::Result<Result<Value, Refusal>>
     Ok(Err(Refusal(message.into())))
 }
 
-/// The tools, as `tools/list` describes them.
-pub fn tools() -> Value {
+/// The tools, as `tools/list` describes them; the SQL ones only for a
+/// token allowed to run SQL.
+pub fn tools(sql: bool) -> Value {
     let int = |description: &str| json!({ "type": "integer", "description": description });
     let text = |description: &str| json!({ "type": "string", "description": description });
     let tool = |name: &str, description: &str, properties: Value, required: &[&str]| {
@@ -31,7 +32,7 @@ pub fn tools() -> Value {
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
         })
     };
-    json!([
+    let mut tools = json!([
         tool(
             "find_users",
             "Members whose email or name contains the query (up to 10): status, verification, last sign-in, teams.",
@@ -79,12 +80,39 @@ pub fn tools() -> Value {
             }),
             &[],
         ),
-    ])
+    ]);
+    if sql && let Some(list) = tools.as_array_mut() {
+        list.push(tool(
+            "describe_tables",
+            "Every table the SQL tool can read, with its columns and types; columns marked hidden or masked come \
+             back that way.",
+            json!({}),
+            &[],
+        ));
+        list.push(tool(
+            "sql_query",
+            "Runs one read-only SELECT (CTEs, joins and aggregates allowed) and returns its rows. Secret columns \
+             (token hashes, 2FA secrets, payloads, payment codes) and the sessions and cache tables cannot be \
+             named; in results, secrets read [hidden] and names, email addresses, phone numbers and IP addresses \
+             are masked (plans and channels: use their code); a name or phone column must keep a name-like alias \
+             (lower(name) AS name). Only common functions; no comments or variables. \
+             Runs within 5 seconds.",
+            json!({
+                "sql": text("The SELECT statement, written for the panel's database."),
+                "limit": int("At most 500 rows; 100 by default."),
+            }),
+            &["sql"],
+        ));
+    }
+    tools
 }
 
-/// Runs a tool; `None` when there is no tool by that name.
-pub async fn call(name: &str, args: &Value) -> laravel::Result<Option<Result<Value, Refusal>>> {
+/// Runs a tool; `None` when there is no tool by that name, or it is a
+/// SQL tool and `sql` is off.
+pub async fn call(name: &str, args: &Value, sql: bool) -> laravel::Result<Option<Result<Value, Refusal>>> {
     let result = match name {
+        "describe_tables" if sql => mcp_sql::describe().await?,
+        "sql_query" if sql => mcp_sql::query(args).await?,
         "find_users" => find_users(args).await?,
         "team" => team(args).await?,
         "invoice" => invoice(args).await?,
@@ -97,7 +125,7 @@ pub async fn call(name: &str, args: &Value) -> laravel::Result<Option<Result<Val
     Ok(Some(result))
 }
 
-fn limit(args: &Value, default: u64, max: u64) -> u64 {
+pub(crate) fn limit(args: &Value, default: u64, max: u64) -> u64 {
     args["limit"].as_u64().unwrap_or(default).clamp(1, max)
 }
 

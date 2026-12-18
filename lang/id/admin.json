@@ -578,6 +578,9 @@
     "endpoint_hint": "Streamable HTTP; kirim token sebagai Authorization: Bearer.",
     "created": "Token dibuat.",
     "revoked": "Token dicabut.",
-    "name_required": "Beri nama token."
+    "name_required": "Beri nama token.",
+    "sql_access": "Izinkan SQL hanya-baca",
+    "sql_access_help": "Klien boleh menjalankan query SELECT sendiri. Rahasia tetap tersembunyi; nama, alamat email, nomor HP dan alamat IP disamarkan.",
+    "sql_badge": "SQL"
   }
 }

@@ -94,6 +94,22 @@ actor and subject IDs. Local activity pruning still follows `PRUNE_ACTIVITY_LOGS
 destination's retention for your investigation and privacy requirements. Log forwarding depends on
 the deployed collector and storage policy.
 
+## MCP SQL access
+
+An MCP token created with **Allow read-only SQL** also gets `describe_tables` and `sql_query`. Other tokens
+keep the fixed lookups only. A query must be one SELECT (CTEs, joins and aggregates are fine) that calls
+only common functions. It may not contain comments or variables, and it may not name a secret column
+(token hashes, 2FA secrets, payloads, payment codes) or the `sessions` and `cache` tables. It runs in a
+transaction that is always rolled back. On Postgres that transaction is read-only, so the database itself
+refuses writes. On MySQL, MariaDB and SQLite, the query check and the rollback keep it to reads. Queries
+stop after 5 seconds and return at most 500 rows.
+
+In the results, secret values read `[hidden]`. Names, email addresses, phone numbers and IP addresses
+come back masked, including inside JSON columns. Masking keys on column names, so `plans.name` is masked
+too; query `code` instead. A name or phone column may appear in the SELECT list as itself, or under
+an alias that is still a name (`lower(name) AS name`), so that it stays masked. Every query is
+written to the audit log with the token that sent it.
+
 ---
 
 [← Back to README](../README.md)

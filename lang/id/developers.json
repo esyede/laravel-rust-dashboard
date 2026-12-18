@@ -32,7 +32,9 @@
       "mail_history": "Periksa riwayat pengiriman untuk alamat email tertentu.",
       "failed_jobs": "Lihat job yang gagal dan jumlah job yang masih mengantre.",
       "recent_alerts": "Lihat peringatan terbaru yang dikirim ke admin.",
-      "activity_log": "Filter log audit berdasarkan member, tim, atau tindakan."
+      "activity_log": "Filter log audit berdasarkan member, tim, atau tindakan.",
+      "describe_tables": "Daftar tabel dan kolom yang bisa dibaca tool SQL (token yang diizinkan SQL).",
+      "sql_query": "Jalankan satu SELECT hanya-baca; rahasia disembunyikan, data pribadi disamarkan (token yang diizinkan SQL)."
     }
   }
 }

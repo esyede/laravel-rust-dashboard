@@ -16,7 +16,7 @@ const RAW_TOKEN: &str = "mcp_token";
 pub async fn documentation() -> View {
     view(
         "admin.mcp.docs",
-        data! { endpoint => laravel::url::to("/api/mcp"), tools => mcp::tools() },
+        data! { endpoint => laravel::url::to("/api/mcp"), tools => mcp::tools(true) },
     )
 }
 
@@ -47,6 +47,7 @@ pub async fn index(Authenticated(admin): Authenticated<Admin>, session: Session)
 pub struct NewToken {
     #[validate(required, max_length(100))]
     name: String,
+    sql_access: Option<String>,
 }
 
 pub async fn store(
@@ -60,8 +61,10 @@ pub async fn store(
         errors.add("name", "admin.mcp.name_required");
         return Err(errors.into());
     }
-    let (raw, token) = mcp_tokens::create(&admin, form.name.trim()).await?;
-    let entry = activity::Entry::panel("admin.mcp_token_created").with(json!({ "name": token.name }));
+    let sql_access = form.sql_access.as_deref() == Some("true");
+    let (raw, token) = mcp_tokens::create(&admin, form.name.trim(), sql_access).await?;
+    let entry = activity::Entry::panel("admin.mcp_token_created")
+        .with(json!({ "name": token.name, "sql_access": token.sql_access }));
     activity::log_admin(&request, admin.id, entry).await;
     session.flash(RAW_TOKEN, raw);
     session.flash("flash.success", "admin.mcp.created");

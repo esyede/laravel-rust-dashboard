@@ -46,7 +46,7 @@
                         <tbody>
                             {% for row in rows %}
                             <tr data-mcp-token-row="{{ row.token.id }}">
-                                <td><strong>{{ row.token.name }}</strong><br><small class="text-muted">{{ when(row.token.created_at, tz, '%Y-%m-%d %H:%M') }}</small></td>
+                                <td><strong>{{ row.token.name }}</strong>{% if row.token.sql_access %} <span class="label label-warning" data-mcp-sql>{{ t('admin.mcp.sql_badge') }}</span>{% endif %}<br><small class="text-muted">{{ when(row.token.created_at, tz, '%Y-%m-%d %H:%M') }}</small></td>
                                 <td class="hidden-xs text-muted">{% if row.token.last_used_at %}{{ when(row.token.last_used_at, tz, '%Y-%m-%d %H:%M') }}{% else %}{{ t('admin.mcp.never') }}{% endif %}</td>
                                 <td>{% if row.expired %}<span class="label label-default">{{ t('admin.mcp.expired') }}</span>{% else %}<span class="text-mono">{{ when(row.token.expires_at, tz, '%Y-%m-%d') }}</span>{% endif %}</td>
                                 <td class="text-right">{{ row_delete(t('admin.mcp.revoke'), '/admin/mcp/' ~ row.token.id, t('admin.mcp.revoke_title'), t('admin.mcp.revoke_body', name=row.token.name)) }}</td>
@@ -69,6 +69,13 @@
                         <label for="mcp-name">{{ t('admin.mcp.column_name') }}</label>
                         <input type="text" id="mcp-name" name="name" class="form-control" maxlength="100" required placeholder="{{ t('admin.mcp.name_placeholder') }}">
                         {% if errors.name %}<p class="help-block">{{ t(errors.name) }}</p>{% endif %}
+                    </div>
+                    <div class="form-group">
+                        <label class="form-toggle" for="mcp-sql">
+                            <span class="switch"><input type="checkbox" id="mcp-sql" name="sql_access" value="true" aria-describedby="mcp-sql-help"><span></span></span>
+                            {{ t('admin.mcp.sql_access') }}
+                        </label>
+                        <p class="help-block" id="mcp-sql-help">{{ t('admin.mcp.sql_access_help') }}</p>
                     </div>
                     <p class="text-muted small no-margin">{{ t('admin.mcp.new_hint') }}</p>
                 </div>

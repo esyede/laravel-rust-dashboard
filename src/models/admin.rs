@@ -109,4 +109,6 @@ pub struct AdminMcpToken {
     pub last_used_at: Option<Timestamp>,
     pub expires_at: Timestamp,
     pub created_at: Timestamp,
+    /// May run read-only SQL (`sql_query`, `describe_tables`).
+    pub sql_access: bool,
 }

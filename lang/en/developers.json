@@ -32,7 +32,9 @@
       "mail_history": "Check delivery history for an email address.",
       "failed_jobs": "Inspect failed jobs and the number of waiting jobs.",
       "recent_alerts": "Review recent alerts sent to admins.",
-      "activity_log": "Filter the audit log by member, team, or action."
+      "activity_log": "Filter the audit log by member, team, or action.",
+      "describe_tables": "List the tables and columns the SQL tool can read (tokens allowed to run SQL).",
+      "sql_query": "Run one read-only SELECT; secrets hidden, personal data masked (tokens allowed to run SQL)."
     }
   }
 }
