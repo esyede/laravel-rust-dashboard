@@ -120,7 +120,7 @@ pub fn routes(route: &mut Router) {
             ));
             route
                 .delete("/settings/profile", profile::destroy)
-                .middleware(feature("account_deletion"));
+                .middleware((feature("account_deletion"), throttle_two_factor));
             route
                 .get("/settings/export", data_exports::show)
                 .middleware(feature("data_export"));
@@ -176,16 +176,11 @@ pub fn routes(route: &mut Router) {
                         "/settings/two-factor/passkeys",
                         two_factor_settings::member_passkey_store,
                     );
+                    route.post(
+                        "/settings/two-factor/passkeys/{id}/delete",
+                        two_factor_settings::member_passkey_destroy,
+                    );
                 });
-            route
-                .post(
-                    "/settings/two-factor/passkeys/{id}/delete",
-                    two_factor_settings::member_passkey_destroy,
-                )
-                .middleware(not_impersonating(
-                    "/settings/two-factor",
-                    "settings.two_factor.impersonating",
-                ));
             route.middleware(feature("notifications")).group(|route| {
                 route.get("/notifications", notifications::index);
                 route.post("/notifications/read-all", notification_bulk_reads::store);

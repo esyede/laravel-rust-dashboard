@@ -233,9 +233,21 @@ async fn passkey_store(account: Account, side: Side, input: ValidRequest<NewPass
     Ok(Json(json!({ "redirect": side.base })).into_response())
 }
 
-/// Removes one passkey; the app code stays the second factor.
-async fn passkey_destroy(account: Account, side: Side, id: u64, request: Request) -> laravel::Result<Redirect> {
+/// Removes one passkey; the app code stays the second factor. Like adding
+/// one, it takes a current code: a stolen session alone must not strip the
+/// owner's factors.
+async fn passkey_destroy(
+    account: Account,
+    side: Side,
+    id: u64,
+    input: ValidRequest<Code>,
+) -> laravel::Result<Redirect> {
+    let (form, request) = input.into_parts();
     let session = request.session()?;
+    if two_factor::verify(&account, form.code()).await?.is_err() {
+        session.flash("flash.error", Error::InvalidCode.lang_key());
+        return Ok(Redirect::to(side.base));
+    }
     match passkeys::delete(&account, id).await? {
         Ok(passkey) => {
             log(
@@ -294,9 +306,9 @@ pub async fn member_passkey_store(
 pub async fn member_passkey_destroy(
     Authenticated(user): Authenticated<User>,
     Params(id): Params<u64>,
-    request: Request,
+    input: ValidRequest<Code>,
 ) -> laravel::Result<Redirect> {
-    passkey_destroy(Account::User(user), MEMBER, id, request).await
+    passkey_destroy(Account::User(user), MEMBER, id, input).await
 }
 
 pub async fn admin_show(Authenticated(admin): Authenticated<Admin>, session: Session) -> laravel::Result<Response> {
@@ -341,7 +353,7 @@ pub async fn admin_passkey_store(
 pub async fn admin_passkey_destroy(
     Authenticated(admin): Authenticated<Admin>,
     Params(id): Params<u64>,
-    request: Request,
+    input: ValidRequest<Code>,
 ) -> laravel::Result<Redirect> {
-    passkey_destroy(Account::Admin(admin), ADMIN, id, request).await
+    passkey_destroy(Account::Admin(admin), ADMIN, id, input).await
 }

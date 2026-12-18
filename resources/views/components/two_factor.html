@@ -114,8 +114,10 @@
                 {% if item.last_used_at %}· {{ t('settings.two_factor.passkey_used_at', date=item.last_used_at|date('%Y-%m-%d %H:%M', tz=tz)) }}{% endif %}
             </small>
         </div>
-        <form method="post" action="{{ base }}/passkeys/{{ item.id }}/delete" hx-confirm="{{ t('settings.two_factor.passkey_remove_confirm', name=item.name) }}" data-confirm-title="{{ t('settings.two_factor.passkey_remove_title') }}" data-confirm-label="{{ t('settings.two_factor.passkey_remove') }}" hx-disabled-elt="find button[type=submit]" hx-disinherit="*">
+        <form class="form-inline" method="post" action="{{ base }}/passkeys/{{ item.id }}/delete" hx-confirm="{{ t('settings.two_factor.passkey_remove_confirm', name=item.name) }}" data-confirm-title="{{ t('settings.two_factor.passkey_remove_title') }}" data-confirm-label="{{ t('settings.two_factor.passkey_remove') }}" hx-disabled-elt="find button[type=submit]" hx-disinherit="*">
             {{ csrf_field() }}
+            <label class="sr-only" for="passkey-remove-code-{{ item.id }}">{{ t('settings.two_factor.disable_label') }}</label>
+            <input id="passkey-remove-code-{{ item.id }}" name="code" class="form-control input-sm" placeholder="{{ t('settings.two_factor.disable_label') }}" autocomplete="one-time-code" inputmode="numeric" required>
             <button type="submit" class="btn btn-default btn-xs"><i class="fa fa-trash"></i> {{ t('settings.two_factor.passkey_remove') }}</button>
         </form>
     </li>

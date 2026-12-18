@@ -8,6 +8,7 @@ use laravel::validation::invalid;
 
 use crate::models::User;
 use crate::services::settings::Settings;
+use crate::services::two_factor::{self, Account};
 use crate::services::{accounts, activity, admin_auth, kyc, mail, team};
 use crate::support::timezones::{self, TIMEZONES};
 
@@ -86,9 +87,12 @@ pub async fn update(
 pub struct DeleteAccount {
     #[serde(default)]
     confirm: String,
+    #[validate(max_length(64))]
+    code: Option<String>,
 }
 
-/// `DELETE /settings/profile`: typing DELETE confirms.
+/// `DELETE /settings/profile`: typing DELETE confirms, and a 2FA account
+/// also gives a current code, so a stolen session cannot erase it.
 pub async fn destroy(
     auth_guard: Auth<User>,
     Authenticated(user): Authenticated<User>,
@@ -103,6 +107,13 @@ pub async fn destroy(
     if form.confirm != "DELETE" {
         session.flash("flash.error", "settings.profile.delete_confirm_error");
         return Ok(Redirect::to("/settings/profile"));
+    }
+    if user.totp_confirmed_at.is_some() {
+        let account = Account::User(user.clone());
+        if let Err(error) = two_factor::verify(&account, form.code.as_deref().unwrap_or_default().trim()).await? {
+            session.flash("flash.error", error.lang_key());
+            return Ok(Redirect::to("/settings/profile"));
+        }
     }
     let (id, email, locale) = (user.id, user.email.clone(), user.locale.clone());
     let removed = match accounts::delete(user).await? {

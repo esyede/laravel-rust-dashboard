@@ -454,3 +454,55 @@ async fn required_operator_mfa_can_enroll_with_global_two_factor_off(app: Applic
         .assert_status(403);
     Ok(())
 }
+
+#[laravel::test]
+async fn an_armed_member_deletes_the_account_with_a_code(app: Application) -> laravel::Result<()> {
+    let user = member("leaving@example.com").await?;
+    let (secret, _) = arm(Account::User(user.clone())).await?;
+    let user = User::find(user.id).await?.unwrap();
+
+    app.get("/settings/profile")
+        .acting_as(&user)
+        .await
+        .assert_see("id=\"delete-code\"");
+    app.delete("/settings/profile")
+        .acting_as(&user)
+        .form([("confirm", "DELETE")])
+        .await
+        .assert_session_has("flash.error", "auth.two_factor.invalid_code");
+    app.assert_model_exists(&user).await;
+    app.delete("/settings/profile")
+        .acting_as(&user)
+        .form([("confirm", "DELETE"), ("code", current(&secret).as_str())])
+        .await;
+    app.assert_model_missing(&user).await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn removing_a_passkey_takes_a_code(app: Application) -> laravel::Result<()> {
+    let user = member("keys@example.com").await?;
+    let (secret, _) = arm(Account::User(user.clone())).await?;
+    let passkey = create!(Passkey {
+        user_id: Some(user.id),
+        name: "Laptop",
+        credential_id: "abc",
+        credential: "{}"
+    })
+    .await?;
+    let user = User::find(user.id).await?.unwrap();
+    let url = format!("/settings/two-factor/passkeys/{}/delete", passkey.id);
+
+    app.post(&url)
+        .acting_as(&user)
+        .await
+        .assert_session_has("flash.error", "auth.two_factor.invalid_code");
+    app.assert_model_exists(&passkey).await;
+    app.post(&url)
+        .acting_as(&user)
+        .form([("code", current(&secret).as_str())])
+        .await
+        .assert_session_has("flash.success", "settings.two_factor.passkey_removed");
+    app.assert_model_missing(&passkey).await;
+    Ok(())
+}

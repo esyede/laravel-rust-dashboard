@@ -134,11 +134,11 @@ pub fn routes(route: &mut Router) {
                     "/admin/settings/two-factor/passkeys",
                     two_factor_settings::admin_passkey_store,
                 );
+                route.post(
+                    "/admin/settings/two-factor/passkeys/{id}/delete",
+                    two_factor_settings::admin_passkey_destroy,
+                );
             });
-            route.post(
-                "/admin/settings/two-factor/passkeys/{id}/delete",
-                two_factor_settings::admin_passkey_destroy,
-            );
             route.get("/admin/features", features::index);
             route.get("/admin/features/sidebar", features::sidebar);
             route.patch("/admin/features/{feature}", features::update);
