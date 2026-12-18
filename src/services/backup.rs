@@ -377,7 +377,8 @@ async fn run_inner() -> laravel::Result<RunResult> {
     let outcome = async {
         let sent = Box::pin(store_blobs(&disk, &manifest.files, &mut stored)).await?;
         let path = work.0.join(&name);
-        backup_crypt::seal(&zip, &path, &backup_crypt::current_key()?)?;
+        let (source, sealed, key) = (zip.clone(), path.clone(), backup_crypt::current_key()?);
+        laravel::task::spawn_blocking(move || backup_crypt::seal(&source, &sealed, &key)).await??;
         let size = std::fs::metadata(&path)?.len();
         Box::pin(disk.put_file(&format!("{FOLDER}/{name}"), &path)).await?;
         Ok::<_, laravel::Error>((sent, size))
@@ -634,33 +635,49 @@ pub fn open(source: &Path, dir: &Path, allow_unencrypted: bool) -> laravel::Resu
 }
 
 /// Writes the archive with its uploads put back in to `out`: a plain zip
-/// that restores anywhere.
+/// that restores anywhere. Decrypting and zipping run on the blocking pool,
+/// so a large download does not stall the requests sharing its thread.
 pub async fn export(name: &str, out: &Path) -> laravel::Result<Result<(), Error>> {
     let work = WorkDir::new("backup-export")?;
     let stored = match fetch(name, work.path()).await? {
-        Ok(stored) => open(&stored, work.path(), true)?,
+        Ok(stored) => stored,
         Err(error) => return Ok(Err(error)),
     };
-    let mut source = zip::ZipArchive::new(std::fs::File::open(&stored)?).map_err(zip_error)?;
-    let manifest = read_manifest(&mut source)?;
-    let mut archive = zip::ZipWriter::new(std::io::BufWriter::new(std::fs::File::create(out)?));
-    for i in 0..source.len() {
-        let entry = source.by_index_raw(i).map_err(zip_error)?;
-        archive.raw_copy_file(entry).map_err(zip_error)?;
-    }
+    let (dir, out) = (work.path().to_path_buf(), out.to_path_buf());
+    let (manifest, mut archive) = laravel::task::spawn_blocking(move || {
+        let stored = open(&stored, &dir, true)?;
+        let mut source = zip::ZipArchive::new(std::fs::File::open(&stored)?).map_err(zip_error)?;
+        let manifest = read_manifest(&mut source)?;
+        let mut archive = zip::ZipWriter::new(std::io::BufWriter::new(std::fs::File::create(&out)?));
+        for i in 0..source.len() {
+            let entry = source.by_index_raw(i).map_err(zip_error)?;
+            archive.raw_copy_file(entry).map_err(zip_error)?;
+        }
+        Ok::<_, laravel::Error>((manifest, archive))
+    })
+    .await??;
     let disk = backup_disks::open().await?;
-    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
     let blob = work.path().join("blob");
-    for (key, hash) in &manifest.files {
-        if !disk.download(&blob_key(hash), &blob).await? {
+    for (key, hash) in manifest.files {
+        if !disk.download(&blob_key(&hash), &blob).await? {
             return Err(laravel::Error::msg(format!("export {key}: the stored copy is missing")));
         }
-        archive
-            .start_file(format!("{UPLOADS}{key}"), options)
-            .map_err(zip_error)?;
-        std::io::copy(&mut std::fs::File::open(&blob)?, &mut archive)?;
+        let blob = blob.clone();
+        archive = laravel::task::spawn_blocking(move || {
+            let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+            archive
+                .start_file(format!("{UPLOADS}{key}"), options)
+                .map_err(zip_error)?;
+            std::io::copy(&mut std::fs::File::open(&blob)?, &mut archive)?;
+            Ok::<_, laravel::Error>(archive)
+        })
+        .await??;
     }
-    archive.finish().map_err(zip_error)?.flush()?;
+    laravel::task::spawn_blocking(move || {
+        archive.finish().map_err(zip_error)?.flush()?;
+        Ok::<_, laravel::Error>(())
+    })
+    .await??;
     Ok(Ok(()))
 }
 
