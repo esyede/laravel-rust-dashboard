@@ -24,7 +24,8 @@ pub async fn store(Authenticated(user): Authenticated<User>, Params(id): Params<
         .as_ref()
         .and_then(|data| data.get("url"))
         .and_then(|url| url.as_str())
-        .filter(|url| url.starts_with('/') && !url.starts_with("//"))
+        // Browsers read `/\host` like `//host`: either would leave the site.
+        .filter(|url| url.starts_with('/') && !url.starts_with("//") && !url.contains('\\'))
         .unwrap_or("/notifications");
     Ok(Redirect::to(target.to_string()))
 }

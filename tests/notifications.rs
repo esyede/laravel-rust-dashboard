@@ -63,6 +63,11 @@ async fn reading_one_follows_its_local_link(app: Application) -> laravel::Result
         .acting_as(&me)
         .await
         .assert_redirect_to("/notifications");
+    let sneaky = notification(&me, "Sneaky", Some("/\\evil.example/")).await?;
+    app.post(format!("/notifications/{}/read", sneaky.id))
+        .acting_as(&me)
+        .await
+        .assert_redirect_to("/notifications");
 
     assert!(Notification::find_or_fail(local.id).await?.read_at.is_some());
     Ok(())
