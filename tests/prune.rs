@@ -1,5 +1,5 @@
 use app::models::User;
-use app::services::prune;
+use app::services::{prune, team};
 use laravel::db::{self, values};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -7,7 +7,7 @@ use laravel::time::SignedDuration;
 
 #[laravel::test]
 async fn prune_deletes_rows_past_their_retention(_app: Application) -> laravel::Result<()> {
-    let user = create!(User {
+    let mut user = create!(User {
         name: "Taylor",
         email: "taylor@example.com",
         locale: "en",
@@ -43,6 +43,25 @@ async fn prune_deletes_rows_past_their_retention(_app: Application) -> laravel::
             })
             .await?;
     }
+    let acme = team::create_team(&mut user, "Acme").await?.expect("team");
+    for (hash, expires_at, accepted_at) in [
+        ("lapsed", hours(2), None),
+        ("taken", hours(2), Some(hours(3))),
+        ("open", now + SignedDuration::from_hours(1), None),
+    ] {
+        db::table("team_invitations")
+            .insert(values! {
+                team_id: acme.id,
+                email: format!("{hash}@example.com"),
+                role: "editor",
+                token_hash: hash,
+                invited_by: user.id,
+                expires_at: expires_at,
+                accepted_at: accepted_at,
+                created_at: now,
+            })
+            .await?;
+    }
 
     let result = prune::prune().await?;
     assert_eq!(result.get("auth_tokens"), Some(&1));
@@ -52,5 +71,10 @@ async fn prune_deletes_rows_past_their_retention(_app: Application) -> laravel::
         .pluck::<String>("title")
         .await?;
     assert_eq!(left, vec!["old unread", "new read"]);
+    let invitations: Vec<String> = db::table("team_invitations")
+        .order_by("id")
+        .pluck::<String>("token_hash")
+        .await?;
+    assert_eq!(invitations, vec!["taken", "open"]);
     Ok(())
 }

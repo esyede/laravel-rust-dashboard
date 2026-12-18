@@ -28,6 +28,9 @@ pub async fn prune() -> laravel::Result<BTreeMap<&'static str, u64>> {
             .await?;
         result.insert(table, deleted);
     }
+    // An invitation nobody took holds an email address and nothing else.
+    let unanswered = col("accepted_at").is_null() & col("expires_at").lt(token_cutoff);
+    result.insert("team_invitations", in_batches("team_invitations", unanswered).await?);
 
     let days = settings.int("prune.notifications_days");
     if days > 0 {
