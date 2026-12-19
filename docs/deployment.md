@@ -207,6 +207,17 @@ leaves a few knobs out. Each has a stand-in:
 | A worker concurrency setting | `queue:work` reads it only as a flag | `QUEUE_CONCURRENCY` fills the flag when it is not given, so an image without a shell can set it |
 | A branded page for an unknown `/api/*` path | API routes answer in JSON | The JSON `404`, which API clients can read |
 
+## Optional variables
+
+Mail, display timezone, retention, Turnstile, TriPay and the backup disk are
+saved in Admin › Settings and have no variable. These are read when set and
+are not in `.env.example`:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `APP_LOCALE` | `en` | Locale of guests and new accounts until Settings › System sets one |
+| `TRIPAY_BASE_URL` | by mode | Points TriPay calls at a mock |
+
 ## Environment names
 
 Older deployments may use other names for some variables. These are still

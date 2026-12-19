@@ -90,7 +90,7 @@ destination with append-only ingestion and retention managed separately from the
 app and collector writer no permission to rewrite or delete stored events. Configure alerts for
 collector failures or missing ingestion. To validate, change a disposable operator's role and
 check that the destination records its ID and new role. Then test a panel action and trace its
-actor and subject IDs. Local activity pruning still follows `PRUNE_ACTIVITY_LOGS_DAYS`. Set the
+actor and subject IDs. Local activity pruning still follows the activity-log retention in Settings › System › Retention. Set the
 destination's retention for your investigation and privacy requirements. Log forwarding depends on
 the deployed collector and storage policy.
 

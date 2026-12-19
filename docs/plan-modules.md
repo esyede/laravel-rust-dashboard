@@ -42,9 +42,10 @@ secret. Values live in the `settings` table, cached for
 `SETTINGS_CACHE_TTL` seconds; saving clears the cache.
 
 - **Read order:** the value saved in the panel, then the environment
-  variable named with `.env("…")` (a fallback, shown as "From env", so older
-  `.env` deployments keep working; saving the field moves it to the
-  database), then the default.
+  variable named with `.env("…")` (a fallback, shown as "From env"; saving
+  the field moves it to the database), then the default. Only settings a
+  deployment shares across installations have one (the S3 bucket and the
+  Google OAuth client); the rest live in the database alone.
 - **Secret** fields are encrypted with `APP_KEY`, write-only in the panel
   (shown as `••••1a2b`), and every change is in the activity log without
   the value. Changing `APP_KEY` without `app:rotate-key` makes them

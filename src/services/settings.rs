@@ -85,7 +85,7 @@ pub const SYSTEM: &[Field] = &[
     field("app.support_email", "app", Kind::Email, ""),
     field("app.default_locale", "app", Kind::Select(&lang::LOCALES), "en"),
     field("app.lock_locale", "app", Kind::Bool, "false"),
-    field("app.display_timezone", "app", Kind::Select(timezones::TIMEZONES), "UTC").env("APP_DISPLAY_TIMEZONE"),
+    field("app.display_timezone", "app", Kind::Select(timezones::TIMEZONES), "UTC"),
     field("app.lock_timezone", "app", Kind::Bool, "false"),
     field("auth.signup_enabled", "access", Kind::Bool, "true"),
     field("app.maintenance", "maintenance", Kind::Bool, "false"),
@@ -114,12 +114,12 @@ pub const SYSTEM: &[Field] = &[
 
 /// The SMTP connection, read on every send.
 pub const MAIL: &[Field] = &[
-    field("mail.host", "mail", Kind::Text, "127.0.0.1").env("MAIL_HOST"),
-    int("mail.port", "mail", "1025", 1, 65535).env("MAIL_PORT"),
-    field("mail.username", "mail", Kind::Text, "").env("MAIL_USERNAME"),
-    field("mail.password", "mail", Kind::Secret, "").env("MAIL_PASSWORD"),
-    field("mail.from_address", "mail", Kind::Email, "noreply@saas.test").env("MAIL_FROM_ADDRESS"),
-    field("mail.from_name", "mail", Kind::Text, "SaaS Starter").env("MAIL_FROM_NAME"),
+    field("mail.host", "mail", Kind::Text, "127.0.0.1"),
+    int("mail.port", "mail", "1025", 1, 65535),
+    field("mail.username", "mail", Kind::Text, ""),
+    field("mail.password", "mail", Kind::Secret, ""),
+    field("mail.from_address", "mail", Kind::Email, "noreply@saas.test"),
+    field("mail.from_name", "mail", Kind::Text, "SaaS Starter"),
 ];
 
 /// How many teams one member may start and join.
@@ -130,11 +130,11 @@ pub const TEAMS: &[Field] = &[
 
 /// What `app:prune` keeps.
 pub const RETENTION: &[Field] = &[
-    int("prune.token_grace_hours", "retention", "1", 0, 720).env("PRUNE_TOKEN_GRACE_HOURS"),
-    int("prune.failed_jobs_days", "retention", "30", 0, 3650).env("PRUNE_FAILED_JOBS_DAYS"),
-    int("prune.activity_logs_days", "retention", "365", 0, 3650).env("PRUNE_ACTIVITY_LOGS_DAYS"),
-    int("prune.payment_events_days", "retention", "365", 0, 3650).env("PRUNE_PAYMENT_EVENTS_DAYS"),
-    int("prune.mail_logs_days", "retention", "30", 0, 3650).env("PRUNE_MAIL_LOGS_DAYS"),
+    int("prune.token_grace_hours", "retention", "1", 0, 720),
+    int("prune.failed_jobs_days", "retention", "30", 0, 3650),
+    int("prune.activity_logs_days", "retention", "365", 0, 3650),
+    int("prune.payment_events_days", "retention", "365", 0, 3650),
+    int("prune.mail_logs_days", "retention", "30", 0, 3650),
 ];
 
 /// The TriPay gateway's settings.
@@ -144,11 +144,10 @@ pub const TRIPAY: &[Field] = &[
         "gateway:tripay",
         Kind::Select(&["sandbox", "production"]),
         "sandbox",
-    )
-    .env("TRIPAY_MODE"),
-    field("tripay.merchant_code", "gateway:tripay", Kind::Text, "").env("TRIPAY_MERCHANT_CODE"),
-    field("tripay.api_key", "gateway:tripay", Kind::Secret, "").env("TRIPAY_API_KEY"),
-    field("tripay.private_key", "gateway:tripay", Kind::Secret, "").env("TRIPAY_PRIVATE_KEY"),
+    ),
+    field("tripay.merchant_code", "gateway:tripay", Kind::Text, ""),
+    field("tripay.api_key", "gateway:tripay", Kind::Secret, ""),
+    field("tripay.private_key", "gateway:tripay", Kind::Secret, ""),
 ];
 
 /// An optional module an admin can switch off.
@@ -244,7 +243,7 @@ pub const FEATURES: &[Feature] = &[
         "notifications",
         "features.notifications",
         "account",
-        &[int("prune.notifications_days", "notifications", "90", 0, 3650).env("PRUNE_NOTIFICATIONS_DAYS")],
+        &[int("prune.notifications_days", "notifications", "90", 0, 3650)],
     ),
     feature("email_change", "features.email_change", "account", &[]),
     feature("data_export", "features.data_export", "account", &[]).compliance(),
@@ -269,8 +268,8 @@ pub const FEATURES: &[Feature] = &[
         "features.turnstile",
         "security",
         &[
-            field("turnstile.site_key", "turnstile", Kind::Text, "").env("TURNSTILE_SITE_KEY"),
-            field("turnstile.secret_key", "turnstile", Kind::Secret, "").env("TURNSTILE_SECRET_KEY"),
+            field("turnstile.site_key", "turnstile", Kind::Text, ""),
+            field("turnstile.secret_key", "turnstile", Kind::Secret, ""),
         ],
     )
     .off(),
@@ -305,8 +304,7 @@ pub const FEATURES: &[Feature] = &[
                 "backup",
                 Kind::Select(&["local", "s3", "gdrive"]),
                 "local",
-            )
-            .env("BACKUP_DISK"),
+            ),
             int("backup.keep", "backup", "7", 1, 365),
             field("backup.s3_key", "backup", Kind::Text, "").env("AWS_ACCESS_KEY_ID"),
             field("backup.s3_secret", "backup", Kind::Secret, "").env("AWS_SECRET_ACCESS_KEY"),
