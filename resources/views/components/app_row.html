@@ -1,0 +1,29 @@
+{# One application on the admin Applications page, swapped in place after each switch. #}
+{% macro app_row(row) %}
+{% set name = t(row.name) %}
+<li id="application-{{ row.key }}" class="feature-row">
+    <div>
+        <strong><i class="fa fa-{{ row.icon }} fa-fw text-muted" aria-hidden="true"></i> {{ name }}</strong>
+        {% if row.offered %}<span class="label label-success">{{ t('apps.admin.offered_label') }}</span>{% else %}<span class="label label-default">{{ t('apps.admin.withdrawn_label') }}</span>{% endif %}
+        <p class="text-muted">{{ t('apps.' ~ row.key ~ '.description') }}</p>
+        <p class="text-muted"><small data-app-teams="{{ row.key }}"><i class="fa fa-briefcase"></i> {{ tc('apps.admin.teams_using', row.teams, count=row.teams) }}</small></p>
+    </div>
+    <div class="feature-row-actions">
+        {% if row.has_settings %}
+        <a href="/admin/applications/{{ row.key }}/settings" class="btn btn-default btn-xs" hx-get="/admin/applications/{{ row.key }}/settings" hx-target="#application-modal-content" hx-swap="innerHTML" hx-push-url="false" x-data x-on:click="AdminLTE.openModal('#application-modal')" data-app-settings="{{ row.key }}"><i class="fa fa-sliders"></i> {{ t('ui.features.settings') }}</a>
+        {% endif %}
+        <label aria-label="{{ name }}">
+            <span class="switch">
+                <input type="checkbox" name="enabled" value="true"{% if row.offered %} checked{% endif %}
+                    hx-patch="/admin/applications/{{ row.key }}" hx-trigger="change" hx-target="#application-{{ row.key }}"
+                    hx-swap="outerHTML" hx-disabled-elt="this"
+                    data-feature-confirm="{{ tc('apps.admin.confirm_withdraw', row.teams, count=row.teams) if row.offered and row.teams > 0 else '' }}"
+                    data-confirm-title="{{ name }}"
+                    data-confirm-label="{{ t('apps.admin.withdraw' if row.offered else 'apps.admin.offer') }}"
+                    data-confirm-tone="{{ 'danger' if row.offered else 'primary' }}">
+                <span></span>
+            </span>
+        </label>
+    </div>
+</li>
+{% endmacro %}

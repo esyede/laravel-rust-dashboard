@@ -1,5 +1,6 @@
 mod admin_alerts;
 mod admin_create;
+mod apps;
 mod backups;
 mod billing_run;
 mod mail_preview;
@@ -18,6 +19,18 @@ fn schedule(schedule: &mut Schedule, config: &Config) {
     schedule
         .command("news:notify")
         .every_minute()
+        .without_overlapping()
+        .on_one_runner();
+    // Each reminder is claimed by moving its next run, so runs never send twice.
+    schedule
+        .command("reminders:send")
+        .every_minute()
+        .without_overlapping()
+        .on_one_runner();
+    // Each task is claimed once through due_notified_at.
+    schedule
+        .command("tasks:notify-due")
+        .every_five_minutes()
         .without_overlapping()
         .on_one_runner();
     // Renewal invoices, reminders and expiries; each claims its rows.

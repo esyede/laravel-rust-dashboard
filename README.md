@@ -51,7 +51,7 @@ Every topic lives in the [`docs`](./docs) folder. The framework itself is docume
 | --- | --- |
 | **Getting Started** | [Installation, Running & Demo Data](docs/getting-started.md) · [Development](docs/development.md) · [Testing](docs/testing.md) |
 | **Operations** | [Deployment](docs/deployment.md) · [Maintenance](docs/operations.md) · [Backups & Restore](docs/backups.md) |
-| **Reference** | [Features, Settings & Plan Entitlements](docs/plan-modules.md) · [REST API](docs/api.md) |
+| **Reference** | [Features, Applications, Settings & Plan Entitlements](docs/plan-modules.md) · [REST API](docs/api.md) |
 
 ## Get Involved
 

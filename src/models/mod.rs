@@ -1,6 +1,7 @@
 mod activity_log;
 mod admin;
 mod admin_alert;
+mod apps;
 mod auth_token;
 mod billing;
 mod content;
@@ -15,6 +16,7 @@ mod user;
 pub use activity_log::ActivityLog;
 pub use admin::{Admin, AdminMcpToken};
 pub use admin_alert::{AdminAlert, QueueHeartbeat};
+pub use apps::{Note, Reminder, Task, TeamApp};
 pub use auth_token::{AdminAuthToken, AuthToken};
 pub use billing::{BillingMail, Invoice, PaymentAttempt, PaymentChannel, PaymentEvent, Plan, Subscription};
 pub use content::{Banner, News, NewsRead};

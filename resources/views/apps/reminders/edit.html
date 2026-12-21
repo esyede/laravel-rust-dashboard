@@ -1,0 +1,23 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% block title %}{{ t('apps.reminders.edit_title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('apps.reminders.name'), '/teams/' ~ team.id ~ '/reminders'], [t('apps.reminders.edit_title')]]) }}{% endblock %}
+{% block heading %}{{ t('apps.reminders.edit_title') }}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-lg-7">
+        {% if reminder.stopped %}<div class="callout callout-warning"><p>{{ t('apps.reminders.stopped_help') }}</p></div>{% endif %}
+        <form data-dirty-form method="post" action="/teams/{{ team.id }}/reminders/{{ reminder.id }}" novalidate>
+            {{ csrf_field() }}
+            <input type="hidden" name="_method" value="PATCH">
+            <div class="box">
+                <div class="box-body">{% include "apps.reminders.fields" %}</div>
+                <div class="box-footer form-actions">
+                    <a class="btn btn-default" href="/teams/{{ team.id }}/reminders">{{ t('apps.cancel') }}</a>
+                    <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('apps.reminders.save') }}</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

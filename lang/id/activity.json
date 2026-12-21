@@ -67,7 +67,9 @@
     "kyc_file_viewed": "melihat berkas verifikasi identitas",
     "users_exported": "mengekspor daftar pengguna",
     "log_downloaded": "mengunduh berkas log",
-    "logout": "keluar dari panel admin"
+    "logout": "keluar dari panel admin",
+    "application_toggled": "menawarkan atau menarik aplikasi",
+    "application_settings_changed": "mengubah pengaturan aplikasi"
   },
   "auth": {
     "login": "masuk",
@@ -106,5 +108,22 @@
     "downgrade_scheduled": "menjadwalkan pergantian paket",
     "renewal_canceled": "membatalkan perpanjangan paket",
     "renewal_resumed": "melanjutkan perpanjangan paket"
+  },
+  "app": {
+    "enabled": "mengaktifkan aplikasi",
+    "disabled": "menonaktifkan aplikasi"
+  },
+  "note": {
+    "created": "membuat catatan",
+    "deleted": "menghapus catatan"
+  },
+  "task": {
+    "created": "membuat tugas",
+    "completed": "menyelesaikan tugas",
+    "deleted": "menghapus tugas"
+  },
+  "reminder": {
+    "created": "menjadwalkan pengingat",
+    "deleted": "menghapus pengingat"
   }
 }

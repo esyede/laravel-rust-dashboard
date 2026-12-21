@@ -42,11 +42,17 @@
   "limits": {
     "team_invites": "Up to :n invited members",
     "api_tokens": "Up to :n API keys",
-    "api_team_rate_per_minute": "Up to :n API requests a minute"
+    "api_team_rate_per_minute": "Up to :n API requests a minute",
+    "notes": "Up to :n notes",
+    "open_tasks": "Up to :n open tasks",
+    "reminders": "Up to :n scheduled reminders"
   },
   "allows": {
     "invitations": "Team invitations",
-    "api": "API access"
+    "api": "API access",
+    "app_notes": "Notes app",
+    "app_tasks": "Tasks app",
+    "app_reminders": "Reminders app"
   },
   "invoices_title": "Invoices",
   "no_invoices": "No invoices yet.",
@@ -292,6 +298,9 @@
       "signature": "Bad signature",
       "invalid": "Unreadable",
       "failed": "Error"
-    }
+    },
+    "limit_notes": "Notes",
+    "limit_open_tasks": "Open tasks",
+    "limit_reminders": "Scheduled reminders"
   }
 }

@@ -1,0 +1,34 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% block title %}{{ note.title }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('apps.notes.name'), '/teams/' ~ team.id ~ '/notes'], [note.title]]) }}{% endblock %}
+{% block actions %}
+<div class="content-header-actions">
+    {% if can_write %}
+    {% set pin_verb = 'DELETE' if note.pinned else 'POST' %}
+    <form method="post" action="/teams/{{ team.id }}/notes/{{ note.id }}/pin" class="inline-form">
+        {{ csrf_field() }}
+        {% if note.pinned %}<input type="hidden" name="_method" value="DELETE">{% endif %}
+        <button type="submit" class="btn btn-default btn-sm" data-pin="{{ pin_verb }}"><i class="fa fa-thumb-tack"></i> {{ t('apps.notes.unpin' if note.pinned else 'apps.notes.pin') }}</button>
+    </form>
+    <a class="btn btn-primary btn-sm" href="/teams/{{ team.id }}/notes/{{ note.id }}/edit"><i class="fa fa-edit"></i> {{ t('apps.notes.edit') }}</a>
+    {% endif %}
+    {% if can_delete %}
+    <button type="button" class="btn btn-danger btn-sm" x-data x-on:click='$dispatch("confirm-action", {{ {'verb': 'DELETE', 'url': '/teams/' ~ team.id ~ '/notes/' ~ note.id, 'title': t('apps.notes.delete_title'), 'body': t('apps.notes.delete_body', title=note.title), 'label': t('apps.notes.delete')}|tojson }})'><i class="fa fa-trash"></i> {{ t('apps.notes.delete') }}</button>
+    {% endif %}
+</div>
+{% endblock %}
+{% block heading %}{{ note.title }}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-lg-9">
+        <div class="box">
+            <div class="box-body news-body" data-note-body>{{ note.body|safe }}</div>
+            <div class="box-footer text-muted small">
+                {% if note.author %}{{ t('apps.notes.written_by', name=note.author) }} · {% endif %}<time datetime="{{ note.created_at }}">{{ note.created_at|date('%Y-%m-%d %H:%M', tz=tz) }}</time>
+                {% if note.updated_at != note.created_at %} · {{ t('apps.notes.edited_by', name=note.editor or '—') }} <time datetime="{{ note.updated_at }}">{{ note.updated_at|date('%Y-%m-%d %H:%M', tz=tz) }}</time>{% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

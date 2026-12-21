@@ -1,0 +1,22 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% block title %}{{ t('apps.tasks.edit_title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('apps.tasks.name'), '/teams/' ~ team.id ~ '/tasks'], [t('apps.tasks.edit_title')]]) }}{% endblock %}
+{% block heading %}{{ t('apps.tasks.edit_title') }}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-lg-7">
+        <form data-dirty-form method="post" action="/teams/{{ team.id }}/tasks/{{ task.id }}" novalidate>
+            {{ csrf_field() }}
+            <input type="hidden" name="_method" value="PATCH">
+            <div class="box">
+                <div class="box-body">{% include "apps.tasks.fields" %}</div>
+                <div class="box-footer form-actions">
+                    <a class="btn btn-default" href="/teams/{{ team.id }}/tasks">{{ t('apps.cancel') }}</a>
+                    <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> {{ t('apps.tasks.save') }}</button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

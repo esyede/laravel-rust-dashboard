@@ -67,7 +67,9 @@
     "kyc_file_viewed": "viewed an identity verification file",
     "users_exported": "exported the user list",
     "log_downloaded": "downloaded a log file",
-    "logout": "signed out of the admin panel"
+    "logout": "signed out of the admin panel",
+    "application_toggled": "offered or withdrew an application",
+    "application_settings_changed": "changed application settings"
   },
   "auth": {
     "login": "signed in",
@@ -106,5 +108,22 @@
     "downgrade_scheduled": "scheduled a plan change",
     "renewal_canceled": "cancelled the plan renewal",
     "renewal_resumed": "resumed the plan renewal"
+  },
+  "app": {
+    "enabled": "switched an app on",
+    "disabled": "switched an app off"
+  },
+  "note": {
+    "created": "created a note",
+    "deleted": "deleted a note"
+  },
+  "task": {
+    "created": "created a task",
+    "completed": "completed a task",
+    "deleted": "deleted a task"
+  },
+  "reminder": {
+    "created": "scheduled a reminder",
+    "deleted": "deleted a reminder"
   }
 }

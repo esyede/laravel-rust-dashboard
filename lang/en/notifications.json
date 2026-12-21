@@ -19,6 +19,7 @@
     "security": "Security",
     "kyc": "KYC",
     "news": "News",
-    "billing": "Billing"
+    "billing": "Billing",
+    "apps": "Apps"
   }
 }

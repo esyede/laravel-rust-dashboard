@@ -1,4 +1,6 @@
 pub mod activity_logs;
+pub mod application_settings;
+pub mod applications;
 pub mod auth;
 pub mod backup_disk_tests;
 pub mod backup_downloads;

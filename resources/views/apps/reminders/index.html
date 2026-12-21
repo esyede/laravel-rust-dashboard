@@ -1,0 +1,90 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% from "components.lists" import filter_bar, filter_select, pager as list_pager, empty_state %}
+{% from "components.inputs" import row_menu %}
+{% block title %}{{ t('apps.reminders.name') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('apps.reminders.name')]]) }}{% endblock %}
+{% block actions %}
+<div class="content-header-actions">
+    <span class="text-muted small" data-app-usage>{{ t('apps.reminders.usage', used=active, limit=limit) }}</span>
+    {% if can_write %}
+    {% if active >= limit %}<span tabindex="0" title="{{ t('apps.reminders.limit_reached', n=limit) }}">{% endif %}
+    <button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#reminder-modal"{% if active >= limit %} disabled{% endif %}><i class="fa fa-plus"></i> {{ t('apps.reminders.new') }}</button>
+    {% if active >= limit %}</span>{% endif %}
+    {% endif %}
+</div>
+{% endblock %}
+{% block heading %}{{ t('apps.reminders.name') }} <small>{{ t('apps.reminders.subtitle') }}</small>{% endblock %}
+{% block content %}
+<div class="box">
+    {% call filter_bar('/teams/' ~ team.id ~ '/reminders', status != '', per_page) %}
+        {{ filter_select('status', t('apps.reminders.filter_status'), [['', t('apps.reminders.status_scheduled')], ['stopped', t('apps.reminders.status_stopped')]], status) }}
+    {% endcall %}
+    <div class="box-body no-padding">
+        {% if not rows %}
+        {{ empty_state('bell', t('apps.reminders.empty_stopped' if status else 'apps.reminders.empty')) }}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>{{ t('apps.reminders.field_title') }}</th>
+                        <th>{{ t('apps.reminders.next_run') }}</th>
+                        <th class="hidden-xs">{{ t('apps.reminders.field_frequency') }}</th>
+                        <th class="hidden-xs">{{ t('apps.reminders.field_audience') }}</th>
+                        <th class="hidden-xs">{{ t('apps.reminders.author') }}</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for reminder in rows %}
+                    <tr data-reminder="{{ reminder.id }}">
+                        <td>
+                            <strong>{{ reminder.title }}</strong>
+                            {% if reminder.note %}<p class="text-muted small no-margin">{{ reminder.note }}</p>{% endif %}
+                        </td>
+                        <td class="text-mono">
+                            {% if reminder.next_run_at %}<time datetime="{{ reminder.next_run_at }}">{{ reminder.next_run_at|date('%Y-%m-%d %H:%M', tz=tz) }}</time>
+                            {% else %}<span class="text-muted">{{ t('apps.reminders.stopped') }}</span>{% endif %}
+                            {% if reminder.last_sent_at %}<br><small class="text-muted">{{ t('apps.reminders.last_sent') }} {{ reminder.last_sent_at|date('%Y-%m-%d %H:%M', tz=tz) }}</small>{% endif %}
+                        </td>
+                        <td class="hidden-xs">{{ t('apps.reminders.frequencies.' ~ reminder.frequency) }}</td>
+                        <td class="hidden-xs"><span class="label {{ 'label-primary' if reminder.audience == 'team' else 'label-default' }}">{{ t('apps.reminders.audiences.' ~ reminder.audience) }}</span></td>
+                        <td class="hidden-xs">{{ reminder.author or '—' }}</td>
+                        <td class="text-right">
+                            {% if reminder.can_manage %}
+                            {% call row_menu(reminder.title) %}
+                            <li><a href="/teams/{{ team.id }}/reminders/{{ reminder.id }}/edit"><i class="fa fa-edit"></i> {{ t('apps.reminders.edit') }}</a></li>
+                            <li><a href="#" class="text-danger" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'DELETE', 'url': '/teams/' ~ team.id ~ '/reminders/' ~ reminder.id, 'title': t('apps.reminders.delete_title'), 'body': t('apps.reminders.delete_body', title=reminder.title), 'label': t('apps.reminders.delete')}|tojson }})'><i class="fa fa-trash"></i> {{ t('apps.reminders.delete') }}</a></li>
+                            {% endcall %}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager) }}</div>
+</div>
+{% if can_write %}
+{% set reminder = {'title': '', 'note': '', 'audience': 'me', 'frequency': 'once', 'starts_at': ''} %}
+<div class="modal" id="reminder-modal" tabindex="-1" aria-hidden="true" aria-labelledby="reminder-modal-title"{% if error('title') or error('note') or error('audience') or error('frequency') or error('starts_at') %} x-data x-init="$nextTick(() => AdminLTE.openModal($el))"{% endif %}>
+    <div class="modal-dialog">
+        <form class="modal-content" method="post" action="/teams/{{ team.id }}/reminders" hx-disabled-elt="find button[type=submit]" novalidate>
+            {{ csrf_field() }}
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                <h4 class="modal-title" id="reminder-modal-title">{{ t('apps.reminders.new') }}<small class="modal-subtitle">{{ t('apps.reminders.new_help') }}</small></h4>
+            </div>
+            <div class="modal-body">{% include "apps.reminders.fields" %}</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('apps.cancel') }}</button>
+                <button type="submit" class="btn btn-primary"><i class="fa fa-bell"></i> {{ t('apps.reminders.schedule') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

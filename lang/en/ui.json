@@ -18,7 +18,9 @@
     "toggle": "Toggle navigation",
     "search": "Search menu…",
     "news": "News",
-    "billing": "Billing"
+    "billing": "Billing",
+    "apps": "Apps",
+    "app_catalog": "All apps"
   },
   "account": {
     "label": "Account",
@@ -98,7 +100,8 @@
     "mail_logs": "Email",
     "logs_group": "Logs",
     "backups": "Backups",
-    "mcp": "AI access (MCP)"
+    "mcp": "AI access (MCP)",
+    "applications": "Applications"
   },
   "features": {
     "subtitle": "Switch optional modules on or off",
@@ -696,6 +699,18 @@
     "mcp_rate_per_minute": {
       "label": "Requests per minute",
       "help": "Per token; past it the AI client is told to wait."
+    },
+    "limits_notes": {
+      "label": "Notes per team",
+      "help": "How many notes a team keeps (1–100000). A plan may override it."
+    },
+    "limits_open_tasks": {
+      "label": "Open tasks per team",
+      "help": "Tasks not done yet (1–100000); done tasks do not count. A plan may override it."
+    },
+    "limits_reminders": {
+      "label": "Scheduled reminders per team",
+      "help": "Reminders still to be sent (1–10000); finished ones do not count. A plan may override it."
     }
   },
   "timezone": {

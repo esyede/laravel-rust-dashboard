@@ -128,8 +128,16 @@ pub struct PlanForm {
     is_active: Option<String>,
     is_default: Option<String>,
     limit_team_invites: Option<String>,
+    limit_api_tokens: Option<String>,
+    limit_api_team_rate_per_minute: Option<String>,
+    limit_notes: Option<String>,
+    limit_open_tasks: Option<String>,
+    limit_reminders: Option<String>,
     allow_invitations: Option<String>,
     allow_api: Option<String>,
+    allow_app_notes: Option<String>,
+    allow_app_tasks: Option<String>,
+    allow_app_reminders: Option<String>,
 }
 
 impl PlanForm {
@@ -137,8 +145,16 @@ impl PlanForm {
     fn extra(&self, name: &str) -> Option<&str> {
         match name {
             "limit_team_invites" => self.limit_team_invites.as_deref(),
+            "limit_api_tokens" => self.limit_api_tokens.as_deref(),
+            "limit_api_team_rate_per_minute" => self.limit_api_team_rate_per_minute.as_deref(),
+            "limit_notes" => self.limit_notes.as_deref(),
+            "limit_open_tasks" => self.limit_open_tasks.as_deref(),
+            "limit_reminders" => self.limit_reminders.as_deref(),
             "allow_invitations" => self.allow_invitations.as_deref(),
             "allow_api" => self.allow_api.as_deref(),
+            "allow_app_notes" => self.allow_app_notes.as_deref(),
+            "allow_app_tasks" => self.allow_app_tasks.as_deref(),
+            "allow_app_reminders" => self.allow_app_reminders.as_deref(),
             _ => None,
         }
     }
@@ -279,7 +295,11 @@ fn render(request: &Request, form: Value, errors: Errors, status: u16) -> Respon
     } else {
         "admin.billing.plan_edit"
     };
-    let mut response = view(template, data! { form, errors }).into_response();
+    let mut response = view(
+        template,
+        data! { form, errors, limit_keys => plans::LIMIT_KEYS, capabilities => entitlements::TEAM_CAPABILITIES },
+    )
+    .into_response();
     *response.status_mut() = laravel::http::StatusCode::from_u16(status).unwrap_or_default();
     response
 }

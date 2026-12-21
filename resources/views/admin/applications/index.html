@@ -1,0 +1,26 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% from "components.app_row" import app_row %}
+{% block title %}{{ t('ui.admin.applications') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('ui.admin.settings'), '/admin/settings'], [t('ui.admin.applications')]]) }}{% endblock %}
+{% block heading %}{{ t('ui.admin.applications') }} <small>{{ t('apps.admin.subtitle') }}</small>{% endblock %}
+{% block content %}
+<div class="callout callout-info"><p>{{ t('apps.admin.intro') }}</p></div>
+<div class="row">
+    <div class="col-lg-8">
+        <div class="box">
+            <div class="box-header with-border"><h3 class="box-title">{{ t('apps.admin.list') }}</h3></div>
+            <div class="box-body no-padding">
+                <ul class="plain-list" data-applications>{% for row in rows %}{{ app_row(row) }}{% endfor %}</ul>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal" id="application-modal" tabindex="-1" aria-hidden="true" aria-labelledby="application-settings-title">
+    <div class="modal-dialog modal-compact">
+        <div class="modal-content" id="application-modal-content">
+            <div class="modal-body" aria-busy="true"><span class="skeleton skeleton-title"></span><span class="skeleton"></span><span class="skeleton"></span><span class="skeleton skeleton-short"></span></div>
+        </div>
+    </div>
+</div>
+{% endblock %}

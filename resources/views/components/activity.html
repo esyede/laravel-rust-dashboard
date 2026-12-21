@@ -15,7 +15,7 @@
 {# The kind of action, by its code's first part. #}
 {% macro action_icon(action) -%}
 {%- set kind = (action|split('.')|list)[0] -%}
-{{ {'auth': 'sign-in', 'admin': 'shield', 'invite': 'envelope', 'user': 'user', 'impersonation': 'eye', 'team': 'briefcase', 'kyc': 'user', 'api_token': 'key', '2fa': 'lock', 'member': 'users', 'device': 'desktop', 'billing': 'credit-card'}[kind] or 'bell' }}
+{{ {'auth': 'sign-in', 'admin': 'shield', 'invite': 'envelope', 'user': 'user', 'impersonation': 'eye', 'team': 'briefcase', 'kyc': 'user', 'api_token': 'key', '2fa': 'lock', 'member': 'users', 'device': 'desktop', 'billing': 'credit-card', 'app': 'th-large', 'note': 'sticky-note', 'task': 'check-square', 'reminder': 'bell'}[kind] or 'bell' }}
 {%- endmacro %}
 
 {# The audit trail as a table: when, who, what. #}

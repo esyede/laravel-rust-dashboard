@@ -11,9 +11,10 @@ use crate::http::handlers::{
     api_tokens, auth, billing, billing_checkouts, billing_renewals, billing_trials, content_images, dashboard,
     data_exports, device_revocations, device_sign_outs, devices, email_changes, impersonations, invitation_acceptances,
     invitation_declines, invitation_links, invitation_resends, invitations, invoice_cancellations, invoice_payments,
-    invoices, kyc, legal, live_reload, locale, member_options, members, news, notification_bulk_reads,
-    notification_reads, notifications, onboarding, passkey_challenges, profile, readiness, received_invitations,
-    registrations, site, team_activities, teams, two_factor_challenges, two_factor_settings,
+    invoices, kyc, legal, live_reload, locale, member_options, members, news, note_pins, notes,
+    notification_bulk_reads, notification_reads, notifications, onboarding, passkey_challenges, profile, readiness,
+    received_invitations, registrations, reminders, site, task_completions, tasks, team_activities, team_apps, teams,
+    two_factor_challenges, two_factor_settings,
 };
 
 pub fn routes(route: &mut Router) {
@@ -97,6 +98,30 @@ pub fn routes(route: &mut Router) {
                     .middleware(not_impersonating("", "team.api.impersonating"));
                 route.delete("/teams/{team}/settings/api/{token}", api_tokens::destroy);
             });
+            route.get("/teams/{team}/apps", team_apps::index);
+            route.post("/teams/{team}/apps/{app}", team_apps::store);
+            route.delete("/teams/{team}/apps/{app}", team_apps::destroy);
+            route.get("/teams/{team}/notes", notes::index);
+            route.get("/teams/{team}/notes/create", notes::create);
+            route.post("/teams/{team}/notes", notes::store);
+            route.get("/teams/{team}/notes/{note}", notes::show);
+            route.get("/teams/{team}/notes/{note}/edit", notes::edit);
+            route.patch("/teams/{team}/notes/{note}", notes::update);
+            route.delete("/teams/{team}/notes/{note}", notes::destroy);
+            route.post("/teams/{team}/notes/{note}/pin", note_pins::store);
+            route.delete("/teams/{team}/notes/{note}/pin", note_pins::destroy);
+            route.get("/teams/{team}/tasks", tasks::index);
+            route.post("/teams/{team}/tasks", tasks::store);
+            route.get("/teams/{team}/tasks/{task}/edit", tasks::edit);
+            route.patch("/teams/{team}/tasks/{task}", tasks::update);
+            route.delete("/teams/{team}/tasks/{task}", tasks::destroy);
+            route.post("/teams/{team}/tasks/{task}/completion", task_completions::store);
+            route.delete("/teams/{team}/tasks/{task}/completion", task_completions::destroy);
+            route.get("/teams/{team}/reminders", reminders::index);
+            route.post("/teams/{team}/reminders", reminders::store);
+            route.get("/teams/{team}/reminders/{reminder}/edit", reminders::edit);
+            route.patch("/teams/{team}/reminders/{reminder}", reminders::update);
+            route.delete("/teams/{team}/reminders/{reminder}", reminders::destroy);
             route.get("/teams/{team}/settings/members", members::index);
             route.patch("/teams/{team}/members/{user}", members::update);
             route.delete("/teams/{team}/members/{user}", members::destroy);

@@ -8,7 +8,9 @@ use serde_json::{Value, json};
 
 use laravel::time::Timestamp;
 
-use crate::models::{ActivityLog, ApiToken, Notification, Passkey, Team, TeamInvitation, TeamUser, User};
+use crate::models::{
+    ActivityLog, ApiToken, Note, Notification, Passkey, Reminder, Task, Team, TeamInvitation, TeamUser, User,
+};
 use crate::services::settings::Settings;
 
 #[derive(Debug, thiserror::Error)]
@@ -122,6 +124,47 @@ pub async fn export(user: &User) -> laravel::Result<Value> {
             })
         })
         .collect();
+    let notes: Vec<Value> = Note::query()
+        .filter(Note::user_id.eq(user.id))
+        .order_by(Note::id.desc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|n| {
+            json!({
+                "id": n.id, "team_id": n.team_id, "title": n.title, "body": n.body,
+                "created_at": at(Some(n.created_at)), "updated_at": at(Some(n.updated_at)),
+            })
+        })
+        .collect();
+    let tasks: Vec<Value> = Task::query()
+        .filter(Task::created_by.eq(user.id) | Task::assignee_id.eq(user.id))
+        .order_by(Task::id.desc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|t| {
+            json!({
+                "id": t.id, "team_id": t.team_id, "title": t.title, "description": t.description,
+                "priority": t.priority, "created_by_me": t.created_by == Some(user.id),
+                "assigned_to_me": t.assignee_id == Some(user.id), "due_on": t.due_on.map(|day| day.to_string()),
+                "completed_at": at(t.completed_at), "created_at": at(Some(t.created_at)),
+            })
+        })
+        .collect();
+    let reminders: Vec<Value> = Reminder::query()
+        .filter(Reminder::user_id.eq(user.id))
+        .order_by(Reminder::id.desc())
+        .get()
+        .await?
+        .into_iter()
+        .map(|r| {
+            json!({
+                "id": r.id, "team_id": r.team_id, "title": r.title, "note": r.note, "audience": r.audience,
+                "frequency": r.frequency, "next_run_at": at(r.next_run_at), "created_at": at(Some(r.created_at)),
+            })
+        })
+        .collect();
 
     Ok(json!({
         "profile": {
@@ -138,6 +181,9 @@ pub async fn export(user: &User) -> laravel::Result<Value> {
         "api_tokens": api_tokens,
         "passkeys": passkeys,
         "activity_logs": activity_logs,
+        "notes": notes,
+        "tasks": tasks,
+        "reminders": reminders,
     }))
 }
 
@@ -194,6 +240,11 @@ pub async fn delete(user: User) -> laravel::Result<Result<bool, AccountError>> {
         }
         let files = crate::services::kyc::delete_rows_for(&user).await?;
         anonymize_activity(user.id).await?;
+        // Their own reminders would have no one left to go to.
+        Reminder::query()
+            .filter(Reminder::user_id.eq(user.id) & Reminder::audience.eq(crate::services::reminders::AUDIENCE_ME))
+            .delete()
+            .await?;
         TeamInvitation::query()
             .filter(TeamInvitation::email.eq(&email))
             .delete()

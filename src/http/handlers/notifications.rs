@@ -10,7 +10,7 @@ use crate::services::settings::Settings;
 use crate::support::{paging, timezones};
 
 /// The type prefixes the inbox filters by (types are "<category>.<event>").
-pub const CATEGORIES: [&str; 8] = [
+pub const CATEGORIES: [&str; 9] = [
     "invite",
     "member",
     "permissions",
@@ -19,6 +19,7 @@ pub const CATEGORIES: [&str; 8] = [
     "kyc",
     "news",
     "billing",
+    "apps",
 ];
 
 /// Read as text so an unknown state, type or day is dropped, not refused.

@@ -1,4 +1,4 @@
-# Features, Settings and Plan Entitlements
+# Features, Applications, Settings and Plan Entitlements
 
 ## Feature switches
 
@@ -33,6 +33,59 @@ route.middleware(feature("invitations")).group(|route| { /* … */ });
 ```
 
 In code, ask `Settings::load().await?.feature("news")`.
+
+## Applications
+
+Applications are optional tools each team switches on for itself (Notes,
+Tasks and Reminders ship as samples). They live in `APPS`
+(`src/services/applications.rs`), next to the code that uses them. An app
+works for a team only when all three of these hold:
+
+1. **The admin offers it.** The switch on Admin › Settings › Applications is
+   the `apps.<key>` setting, and every app starts as offered. Withdrawing an
+   app hides it from every team at once, but keeps its data and the teams'
+   choices.
+2. **The team's plan allows it.** This is the capability `app_<key>` in
+   `TEAM_CAPABILITIES`.
+3. **The team switched it on.** That is a row in `team_apps`. The owner and
+   admins do this from the team's Apps page. Switching an app off keeps its
+   data.
+
+```rust
+App {
+    key: NOTES,
+    switch: "apps.notes",
+    name: "apps.notes.name",
+    icon: "sticky-note",
+    limit: entitlements::LIMIT_NOTES,
+    settings: &[int("limits.notes", "app:notes", "200", 1, 100_000)],
+},
+```
+
+The app's settings go in the Settings modal beside its switch, the same way
+a feature's do. `limit` names the plan limit that the app's rows count
+against.
+
+An app's handlers start with
+`applications::workspace(&user, team_id, KEY)`, which returns the team and
+the member's role. It answers 403 to someone outside the team, and 404 when
+the app does not work for the team. Scheduled work checks
+`applications::is_enabled` for each team, so a disabled app sends nothing.
+
+**Adding an app:**
+
+1. Add an `App` to `APPS` with its `LIMIT_…` constant.
+2. Add `app_<key>` to `TEAM_CAPABILITIES` and the limit to `LIMIT_KEYS`.
+3. Add a migration with a cascading `team_id`, a model in `src/models/apps.rs`,
+   a service, handlers, and routes under `/teams/{team}/<key>`.
+4. Add strings to `lang/{en,id}/apps.json`: `apps.<key>.name`,
+   `.description` and `.points.one|two|three`.
+5. Add the plan form labels (`billing.allows.app_<key>`,
+   `billing.admin.limit_<key>`) and the settings field label in `ui.json`.
+6. Write a feature test covering:
+   - the switch, the plan and the team toggle;
+   - the limit;
+   - who may write.
 
 ## Settings
 

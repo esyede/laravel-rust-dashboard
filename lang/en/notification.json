@@ -90,5 +90,23 @@
       "title": "Your :plan plan has ended",
       "body": ":team is back on the free plan. Your data is kept."
     }
+  },
+  "apps": {
+    "task_assigned": {
+      "title": "New task for you",
+      "body": ":name assigned you \":task\" in :team."
+    },
+    "task_due": {
+      "title": "Task due today",
+      "body": "\":task\" in :team is due today."
+    },
+    "task_overdue": {
+      "title": "Task overdue",
+      "body": "\":task\" in :team is past its due date."
+    },
+    "reminder": {
+      "title": "Reminder: :title",
+      "body": "A reminder from :team."
+    }
   }
 }

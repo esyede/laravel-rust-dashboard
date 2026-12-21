@@ -3,9 +3,9 @@ use laravel::prelude::*;
 
 use super::current_admin;
 use crate::models::{Admin, Notification, User};
-use crate::services::admin_auth;
 use crate::services::settings::Settings;
 use crate::services::team::{self, Permissions};
+use crate::services::{admin_auth, applications};
 use crate::support::{lang, nav, timezones};
 
 /// Shares what every page needs: locale, app name, the signed-in member
@@ -142,11 +142,17 @@ async fn share_page_data(request: &Request) {
                 .unwrap_or(false),
             None => false,
         };
+        let (apps_available, apps) = match &membership {
+            Some((team, _)) => team_apps(team).await,
+            None => (false, Vec::new()),
+        };
         let team_nav = membership.as_ref().map(|(team, role)| nav::TeamNav {
             id: team.id,
             is_owner: role == team::ROLE_OWNER,
             can_manage_settings: Permissions::of(role).manage_settings,
             api_allowed,
+            apps_available,
+            apps,
         });
         if let Some((team, role)) = &membership {
             laravel::view::share("current_team", team);
@@ -171,6 +177,21 @@ async fn share_page_data(request: &Request) {
             }
         }
     }
+}
+
+/// Whether the team may switch any application on, and the ones working.
+async fn team_apps(team: &crate::models::Team) -> (bool, Vec<&'static applications::App>) {
+    let available = applications::available(team).await.unwrap_or_else(|error| {
+        tracing::error!(%error, "team applications could not be loaded");
+        Vec::new()
+    });
+    let switched_on = applications::switched_on(team).await.unwrap_or_default();
+    let enabled = available
+        .iter()
+        .copied()
+        .filter(|app| switched_on.iter().any(|key| key == app.key))
+        .collect();
+    (!available.is_empty(), enabled)
 }
 
 async fn unread_count(user_id: u64) -> i64 {

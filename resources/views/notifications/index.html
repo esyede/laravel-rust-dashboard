@@ -1,8 +1,8 @@
 {% extends "layouts.app" %}
 {% from "components.breadcrumb" import breadcrumb %}
 {% from "components.lists" import filter_bar, filter_select, date_range, pager as list_pager, empty_state %}
-{% set icons = {'security': 'shield', 'kyc': 'user', 'news': 'megaphone', 'billing': 'credit-card', 'invite': 'envelope', 'permissions': 'key', 'team': 'briefcase', 'member': 'users'} %}
-{% set tones = {'security': 'label-danger', 'kyc': 'label-success', 'news': 'label-info', 'billing': 'label-warning', 'invite': 'label-info', 'permissions': 'label-warning', 'team': 'label-primary', 'member': 'label-primary'} %}
+{% set icons = {'security': 'shield', 'kyc': 'user', 'news': 'megaphone', 'billing': 'credit-card', 'invite': 'envelope', 'permissions': 'key', 'team': 'briefcase', 'member': 'users', 'apps': 'th-large'} %}
+{% set tones = {'security': 'label-danger', 'kyc': 'label-success', 'news': 'label-info', 'billing': 'label-warning', 'invite': 'label-info', 'permissions': 'label-warning', 'team': 'label-primary', 'member': 'label-primary', 'apps': 'label-success'} %}
 {% block title %}{{ t('notifications.title') }} · {{ app_name }}{% endblock %}
 {% block crumbs %}{{ breadcrumb([[t('ui.account.label'), ''], [t('notifications.title')]]) }}{% endblock %}
 {% block actions %}<div class="content-header-actions">{% if unread %}<form method="post" action="/notifications/read-all" class="inline-form">{{ csrf_field() }}<button type="submit" class="btn btn-default btn-sm"><i class="fa fa-check"></i> {{ t('notifications.mark_all') }}</button></form>{% endif %}</div>{% endblock %}

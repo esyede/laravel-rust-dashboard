@@ -41,6 +41,13 @@ pub struct User {
     pub updated_at: Timestamp,
 }
 
+impl User {
+    /// The name members see: the member's name, else their address.
+    pub fn display_name(&self) -> &str {
+        if self.name.is_empty() { &self.email } else { &self.name }
+    }
+}
+
 impl Authenticatable for User {
     type Id = u64;
 

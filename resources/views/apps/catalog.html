@@ -1,0 +1,53 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% from "components.lists" import empty_state %}
+{% block title %}{{ t('apps.catalog.title') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('apps.catalog.title')]]) }}{% endblock %}
+{% block heading %}{{ t('apps.catalog.title') }} <small>{{ t('apps.catalog.subtitle') }}</small>{% endblock %}
+{% block content %}
+{% if not manages %}<div class="callout callout-info"><p>{{ t('apps.catalog.managers_only') }}</p></div>{% endif %}
+{% if not apps %}
+<div class="box"><div class="box-body">{{ empty_state('th-large', t('apps.catalog.empty')) }}</div></div>
+{% else %}
+<div class="row row-stretch">
+    {% for app in apps %}
+    <div class="col-sm-6 col-lg-4">
+        <div class="box app-card{{ ' box-success' if app.enabled else '' }}" data-app="{{ app.key }}" data-enabled="{{ 'true' if app.enabled else 'false' }}">
+            <div class="box-body">
+                <div class="app-card-head">
+                    <span class="app-card-icon" aria-hidden="true"><i class="fa fa-{{ app.icon }}"></i></span>
+                    <div>
+                        <h3 class="box-title">{{ t(app.name) }}</h3>
+                        {% if app.enabled %}<span class="label label-success">{{ t('apps.catalog.on') }}</span>
+                        {% elif not app.allowed %}<span class="label label-warning">{{ t('apps.catalog.not_in_plan') }}</span>
+                        {% else %}<span class="label label-default">{{ t('apps.catalog.off') }}</span>{% endif %}
+                    </div>
+                </div>
+                <p class="text-muted">{{ t('apps.' ~ app.key ~ '.description') }}</p>
+                <ul class="app-card-points text-muted">
+                    {% for point in ['one', 'two', 'three'] %}<li><i class="fa fa-check text-success" aria-hidden="true"></i> {{ t('apps.' ~ app.key ~ '.points.' ~ point) }}</li>{% endfor %}
+                </ul>
+            </div>
+            <div class="box-footer form-actions">
+                {% if app.enabled %}
+                <a class="btn btn-primary btn-sm" href="{{ app.url }}"><i class="fa fa-arrow-right"></i> {{ t('apps.catalog.open') }}</a>
+                {% if manages %}
+                <button type="button" class="btn btn-default btn-sm" x-data x-on:click='$dispatch("confirm-action", {{ {'verb': 'DELETE', 'url': '/teams/' ~ team.id ~ '/apps/' ~ app.key, 'title': t('apps.catalog.disable_title', app=t(app.name)), 'body': t('apps.catalog.disable_body'), 'label': t('apps.catalog.disable')}|tojson }})'><i class="fa fa-power-off"></i> {{ t('apps.catalog.disable') }}</button>
+                {% endif %}
+                {% elif not app.allowed %}
+                {% if can_upgrade %}<a class="btn btn-warning btn-sm" href="/teams/{{ team.id }}/billing"><i class="fa fa-arrow-up"></i> {{ t('apps.catalog.upgrade') }}</a>{% else %}<span class="text-muted small">{{ t('apps.catalog.ask_owner') }}</span>{% endif %}
+                {% elif manages %}
+                <form method="post" action="/teams/{{ team.id }}/apps/{{ app.key }}" class="inline-form">
+                    {{ csrf_field() }}
+                    <button type="submit" class="btn btn-success btn-sm"><i class="fa fa-plus"></i> {{ t('apps.catalog.enable') }}</button>
+                </form>
+                {% else %}
+                <span class="text-muted small">{{ t('apps.catalog.ask_admin') }}</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

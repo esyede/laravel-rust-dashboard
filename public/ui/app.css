@@ -247,6 +247,11 @@
 
 /* Icons missing from AdminLTE Lite (same stroke-mask technique). */
 .fa-megaphone{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 11 18-5v12L3 14v-3z'/%3E%3Cpath d='M11.6 16.8a3 3 0 1 1-5.8-1.6'/%3E%3C/svg%3E")}
+.fa-sticky-note{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z'/%3E%3Cpath d='M15 3v4a2 2 0 0 0 2 2h4'/%3E%3C/svg%3E")}
+.fa-check-square{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 10.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12.5'/%3E%3Cpath d='m9 11 3 3L22 4'/%3E%3C/svg%3E")}
+.fa-square-o{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3C/svg%3E")}
+.fa-thumb-tack{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E")}
+.fa-power-off{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2v10'/%3E%3Cpath d='M18.4 6.6a9 9 0 1 1-12.77.04'/%3E%3C/svg%3E")}
 
 /* Dashboard content row: banner carousel + latest news. */
 .banner-carousel { position: relative; overflow: hidden; margin-bottom: 16px; border-radius: var(--radius); background: var(--surface-2); box-shadow: var(--shadow); }
@@ -461,7 +466,6 @@ img.img-loading { color: transparent; }
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 0 12px;
 }
-.plan-full-width { grid-column: 1 / -1; }
 .plan-prices { margin-bottom: 8px; }
 .plan-prices .form-group { margin-bottom: 0; }
 .compact-form .form-toggle {
@@ -759,6 +763,7 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 .inbox-icon-news, .inbox-icon-invite { background: var(--info-soft); color: var(--info, var(--primary)); }
 .inbox-icon-billing, .inbox-icon-permissions { background: var(--warning-soft); color: var(--warning); }
 .inbox-icon-team, .inbox-icon-member { background: var(--primary-soft); color: var(--primary); }
+.inbox-icon-apps { background: var(--success-soft); color: var(--success); }
 .inbox-unread { position: absolute; top: -3px; right: -3px; width: 10px; height: 10px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
 
 /* Profile: who the account is, at a glance, above its forms. */
@@ -827,3 +832,21 @@ input[type="file"].form-control::file-selector-button { height: 26px; margin-rig
 @container (min-width: 740px) {
     .public-faq-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Applications: the team's catalog cards, note cards and task rows. */
+.app-card { display: flex; flex-direction: column; height: calc(100% - 20px); }
+.app-card > .box-body { flex: 1; }
+.app-card-head { display: flex; gap: 12px; align-items: center; margin-bottom: 10px; }
+.app-card-head .box-title { display: block; margin-bottom: 4px; }
+.app-card-icon { display: inline-flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; background: var(--primary-soft); color: var(--primary); font-size: 20px; flex: none; }
+.app-card-points { padding-left: 0; margin: 0; list-style: none; font-size: 13px; }
+.app-card-points li { margin: 4px 0; }
+.note-card { display: block; height: calc(100% - 20px); color: inherit; transition: box-shadow .15s var(--ease), transform .15s var(--ease); }
+.note-card:hover, .note-card:focus { color: inherit; box-shadow: var(--shadow); transform: translateY(-1px); }
+.note-card-title { margin: 0 0 8px; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.note-card-excerpt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 8px; }
+.note-card-meta { margin: 0; }
+.task-check { font-size: 17px; color: var(--muted); }
+.task-check.is-done { color: var(--success); }
+.task-done .task-title { text-decoration: line-through; color: var(--muted); }
+.task-description { margin: 2px 0 0; white-space: pre-line; overflow-wrap: anywhere; }

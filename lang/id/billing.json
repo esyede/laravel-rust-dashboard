@@ -42,11 +42,17 @@
   "limits": {
     "team_invites": "Hingga :n anggota undangan",
     "api_tokens": "Hingga :n API key",
-    "api_team_rate_per_minute": "Hingga :n request API per menit"
+    "api_team_rate_per_minute": "Hingga :n request API per menit",
+    "notes": "Hingga :n catatan",
+    "open_tasks": "Hingga :n tugas terbuka",
+    "reminders": "Hingga :n pengingat terjadwal"
   },
   "allows": {
     "invitations": "Undangan tim",
-    "api": "Akses API"
+    "api": "Akses API",
+    "app_notes": "Aplikasi Catatan",
+    "app_tasks": "Aplikasi Tugas",
+    "app_reminders": "Aplikasi Pengingat"
   },
   "invoices_title": "Tagihan",
   "no_invoices": "Belum ada tagihan.",
@@ -292,6 +298,9 @@
       "signature": "Signature salah",
       "invalid": "Tidak terbaca",
       "failed": "Error"
-    }
+    },
+    "limit_notes": "Catatan",
+    "limit_open_tasks": "Tugas terbuka",
+    "limit_reminders": "Pengingat terjadwal"
   }
 }

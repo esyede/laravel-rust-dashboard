@@ -29,6 +29,7 @@ const PLACEHOLDERS: &[(&str, &[&str])] = &[
         "billing.paid",
         &["app", "team", "plan", "number", "amount", "date", "link"],
     ),
+    ("apps.reminder", &["app", "team", "title", "note", "link"]),
     ("mail.test", &["app"]),
     ("admin.alert_failed_jobs", &["app", "count", "link"]),
     ("admin.alert_queue_stuck", &["app", "count", "link"]),

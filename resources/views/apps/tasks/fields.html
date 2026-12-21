@@ -1,0 +1,36 @@
+{# The task form's fields; `task` holds the values (old input wins). #}
+{% from "components.inputs" import date_picker %}
+<div class="form-group{% if error('title') %} has-error{% endif %}">
+    <label class="control-label" for="task-title">{{ t('apps.tasks.field_title') }}</label>
+    <input type="text" id="task-title" name="title" class="form-control" maxlength="200" required value="{{ old('title', task.title) }}" placeholder="{{ t('apps.tasks.title_placeholder') }}"{% if error('title') %} aria-invalid="true" aria-describedby="task-title-error"{% endif %}>
+    {% if error('title') %}<p class="help-block" id="task-title-error">{{ t(error('title'), max=200) }}</p>{% endif %}
+</div>
+<div class="form-group{% if error('description') %} has-error{% endif %}">
+    <label class="control-label" for="task-description">{{ t('apps.tasks.field_description') }}</label>
+    <textarea id="task-description" name="description" class="form-control" rows="4" maxlength="5000">{{ old('description', task.description) }}</textarea>
+    {% if error('description') %}<p class="help-block">{{ t(error('description'), max=5000) }}</p>{% endif %}
+</div>
+<div class="compact-form-pair">
+    <div class="form-group{% if error('assignee_id') %} has-error{% endif %}">
+        <label class="control-label" for="task-assignee">{{ t('apps.tasks.field_assignee') }}</label>
+        {% set picked = old('assignee_id', task.assignee_id) %}
+        <select id="task-assignee" name="assignee_id" class="form-control" data-remote="/teams/{{ team.id }}/members/options" data-minimum-results-for-search="0">
+            <option value="">{{ t('apps.tasks.unassigned') }}</option>
+            {% if picked %}<option value="{{ picked }}" selected>{{ task.assignee or t('apps.tasks.member', id=picked) }}</option>{% endif %}
+        </select>
+        {% if error('assignee_id') %}<p class="help-block">{{ t(error('assignee_id')) }}</p>{% endif %}
+    </div>
+    <div class="form-group{% if error('priority') %} has-error{% endif %}">
+        <label class="control-label" for="task-priority">{{ t('apps.tasks.field_priority') }}</label>
+        {% set priority = old('priority', task.priority) or 'normal' %}
+        <select id="task-priority" name="priority" class="form-control">
+            {% for option in ['low', 'normal', 'high'] %}<option value="{{ option }}"{% if option == priority %} selected{% endif %}>{{ t('apps.tasks.priorities.' ~ option) }}</option>{% endfor %}
+        </select>
+        {% if error('priority') %}<p class="help-block">{{ t(error('priority')) }}</p>{% endif %}
+    </div>
+</div>
+<div class="form-group{% if error('due_on') %} has-error{% endif %}">
+    <label class="control-label" for="task-due">{{ t('apps.tasks.field_due') }}</label>
+    {{ date_picker('task-due', 'due_on', old('due_on', task.due_on), false, '', '', error('due_on')) }}
+    {% if error('due_on') %}<p class="help-block" id="task-due-error">{{ t(error('due_on')) }}</p>{% else %}<p class="help-block">{{ t('apps.tasks.due_help') }}</p>{% endif %}
+</div>

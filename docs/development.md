@@ -12,6 +12,7 @@
 | Mail | `resources/views/mail/templates/{key}.{locale}.tmpl`, sent only through `services::mail::send` |
 | Assets | `public/ui/` (AdminLTE, htmx and Alpine vendored, plus `app.js` and `app.css`); no build step |
 | Feature switches | `FEATURES` in `src/services/settings.rs`; guard routes with the `feature` middleware |
+| Applications | `APPS` in `src/services/applications.rs`; see [Applications](plan-modules.md#applications) |
 | Commands and schedule | `src/console/` |
 
 Template and asset changes show on the next page load in local
@@ -37,7 +38,7 @@ filters by `team_id` and checks the member's `Permissions`
 (`src/services/team.rs`), a handler module, routes, a page and a nav item,
 strings in `lang/en` and `lang/id`, and a feature test (CRUD, another team's
 records answer 404, the permission gate). If it can be switched off or sold
-per plan, see [Features, Settings and Plan Entitlements](plan-modules.md).
+per plan, see [Features, Applications, Settings and Plan Entitlements](plan-modules.md).
 
 ## Billing
 
@@ -97,6 +98,8 @@ keys and the SMTP password at their providers.
 | `app:prune` | delete expired tokens, old notifications, activity and failed jobs (daily, `PRUNE_SCHEDULE`) |
 | `billing:run` | issue renewal invoices, send reminders, expire overdue invoices (every 5 minutes) |
 | `news:notify` | notify members of news whose publication time has come (every minute) |
+| `reminders:send` | send the Reminders app's reminders that are due (every minute) |
+| `tasks:notify-due` | tell assignees when a task falls due or is overdue (every 5 minutes) |
 | `app:backup`, `app:restore` | see [Backups](backups.md) |
 | `app:rotate-key` | see above |
 | `queue:work`, `schedule:work` | the worker and the scheduler (`laravel dev` starts both) |

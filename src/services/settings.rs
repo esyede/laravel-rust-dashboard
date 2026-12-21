@@ -45,7 +45,7 @@ pub struct Field {
     pub hidden: bool,
 }
 
-const fn field(key: &'static str, group: &'static str, kind: Kind, default: &'static str) -> Field {
+pub(crate) const fn field(key: &'static str, group: &'static str, kind: Kind, default: &'static str) -> Field {
     Field {
         key,
         group,
@@ -75,7 +75,7 @@ impl Field {
     }
 }
 
-const fn int(key: &'static str, group: &'static str, default: &'static str, min: i64, max: i64) -> Field {
+pub(crate) const fn int(key: &'static str, group: &'static str, default: &'static str, min: i64, max: i64) -> Field {
     field(key, group, Kind::Int { min, max }, default)
 }
 
@@ -343,9 +343,13 @@ pub fn spec(key: &str) -> Option<Field> {
             if feature.on { "true" } else { "false" },
         ));
     }
+    if let Some(app) = crate::services::applications::by_switch(key) {
+        return Some(field(app.switch, "apps", Kind::Bool, "true"));
+    }
     [SYSTEM, TEAMS, MAIL, RETENTION, TRIPAY, SITE_PAGES]
         .into_iter()
         .chain(FEATURES.iter().map(|feature| feature.settings))
+        .chain(crate::services::applications::APPS.iter().map(|app| app.settings))
         .flatten()
         .find(|field| field.key == key)
         .copied()

@@ -18,7 +18,9 @@
     "toggle": "Buka/tutup navigasi",
     "search": "Cari menu…",
     "news": "Berita",
-    "billing": "Tagihan"
+    "billing": "Tagihan",
+    "apps": "Aplikasi",
+    "app_catalog": "Semua aplikasi"
   },
   "account": {
     "label": "Akun",
@@ -98,7 +100,8 @@
     "mail_logs": "Email",
     "logs_group": "Log",
     "backups": "Backup",
-    "mcp": "Akses AI (MCP)"
+    "mcp": "Akses AI (MCP)",
+    "applications": "Aplikasi"
   },
   "features": {
     "subtitle": "Nyalakan atau matikan modul opsional",
@@ -696,6 +699,18 @@
     "mcp_rate_per_minute": {
       "label": "Permintaan per menit",
       "help": "Per token; lewat dari itu klien AI diminta menunggu."
+    },
+    "limits_notes": {
+      "label": "Catatan per tim",
+      "help": "Jumlah catatan yang disimpan tim (1–100000). Paket bisa menimpanya."
+    },
+    "limits_open_tasks": {
+      "label": "Tugas terbuka per tim",
+      "help": "Tugas yang belum selesai (1–100000); tugas selesai tidak dihitung. Paket bisa menimpanya."
+    },
+    "limits_reminders": {
+      "label": "Pengingat terjadwal per tim",
+      "help": "Pengingat yang masih akan dikirim (1–10000); yang selesai tidak dihitung. Paket bisa menimpanya."
     }
   },
   "timezone": {

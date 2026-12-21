@@ -1,0 +1,49 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% from "components.lists" import filter_bar, filter_search, pager as list_pager, empty_state %}
+{% block title %}{{ t('apps.notes.name') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('apps.notes.name')]]) }}{% endblock %}
+{% block actions %}
+<div class="content-header-actions">
+    <span class="text-muted small" data-app-usage>{{ t('apps.usage', used=total, limit=limit) }}</span>
+    {% if can_write %}
+    {% if total >= limit %}<span tabindex="0" title="{{ t('apps.notes.limit_reached', n=limit) }}">{% endif %}
+    <a class="btn btn-primary btn-sm{{ ' disabled' if total >= limit else '' }}" href="/teams/{{ team.id }}/notes/create"{% if total >= limit %} aria-disabled="true"{% endif %}><i class="fa fa-plus"></i> {{ t('apps.notes.new') }}</a>
+    {% if total >= limit %}</span>{% endif %}
+    {% endif %}
+</div>
+{% endblock %}
+{% block heading %}{{ t('apps.notes.name') }} <small>{{ t('apps.notes.subtitle') }}</small>{% endblock %}
+{% macro note_card(note) %}
+<div class="col-sm-6 col-lg-4">
+    <a class="box note-card" href="/teams/{{ team.id }}/notes/{{ note.id }}" data-note="{{ note.id }}">
+        <div class="box-body">
+            <h4 class="note-card-title">{% if note.pinned %}<i class="fa fa-thumb-tack text-warning" title="{{ t('apps.notes.pinned_label') }}" aria-label="{{ t('apps.notes.pinned_label') }}"></i> {% endif %}{{ note.title }}</h4>
+            <p class="note-card-excerpt text-muted">{{ note.excerpt or t('apps.notes.no_body') }}</p>
+            <p class="note-card-meta"><small class="text-muted">{% if note.by %}{{ note.by }} · {% endif %}<time datetime="{{ note.updated_at }}">{{ note.updated_at|date('%Y-%m-%d %H:%M', tz=tz) }}</time></small></p>
+        </div>
+    </a>
+</div>
+{% endmacro %}
+{% block content %}
+{% if total == 0 %}
+<div class="box"><div class="box-body">{{ empty_state('sticky-note', t('apps.notes.empty')) }}</div></div>
+{% else %}
+<div class="box box-solid">
+    {% call filter_bar('/teams/' ~ team.id ~ '/notes', filters.q, per_page) %}
+        {{ filter_search('q', filters.q, t('apps.notes.search')) }}
+    {% endcall %}
+</div>
+{% if pinned %}
+<h5 class="form-section">{{ t('apps.notes.pinned_section') }}</h5>
+<div class="row row-stretch" data-pinned-notes>{% for note in pinned %}{{ note_card(note) }}{% endfor %}</div>
+<h5 class="form-section">{{ t('apps.notes.other_section') }}</h5>
+{% endif %}
+{% if notes %}
+<div class="row row-stretch" data-notes>{% for note in notes %}{{ note_card(note) }}{% endfor %}</div>
+<div class="box box-solid"><div class="box-footer">{{ list_pager(pager) }}</div></div>
+{% elif filters.q %}
+<div class="box"><div class="box-body">{{ empty_state('search', t('apps.notes.no_results')) }}</div></div>
+{% endif %}
+{% endif %}
+{% endblock %}

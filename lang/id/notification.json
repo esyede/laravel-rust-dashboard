@@ -90,5 +90,23 @@
       "title": "Paket :plan sudah berakhir",
       "body": ":team kembali ke paket gratis. Data Anda tetap tersimpan."
     }
+  },
+  "apps": {
+    "task_assigned": {
+      "title": "Tugas baru untuk Anda",
+      "body": ":name menugaskan \":task\" kepada Anda di :team."
+    },
+    "task_due": {
+      "title": "Tugas jatuh tempo hari ini",
+      "body": "\":task\" di :team jatuh tempo hari ini."
+    },
+    "task_overdue": {
+      "title": "Tugas terlambat",
+      "body": "\":task\" di :team sudah melewati tenggatnya."
+    },
+    "reminder": {
+      "title": "Pengingat: :title",
+      "body": "Pengingat dari :team."
+    }
   }
 }

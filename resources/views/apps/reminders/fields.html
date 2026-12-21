@@ -1,0 +1,36 @@
+{# The reminder form's fields; `reminder` holds the values (old input wins). #}
+{% from "components.inputs" import date_picker %}
+<div class="form-group{% if error('title') %} has-error{% endif %}">
+    <label class="control-label" for="reminder-title">{{ t('apps.reminders.field_title') }}</label>
+    <input type="text" id="reminder-title" name="title" class="form-control" maxlength="200" required value="{{ old('title', reminder.title) }}" placeholder="{{ t('apps.reminders.title_placeholder') }}"{% if error('title') %} aria-invalid="true" aria-describedby="reminder-title-error"{% endif %}>
+    {% if error('title') %}<p class="help-block" id="reminder-title-error">{{ t(error('title'), max=200) }}</p>{% endif %}
+</div>
+<div class="form-group{% if error('note') %} has-error{% endif %}">
+    <label class="control-label" for="reminder-note">{{ t('apps.reminders.field_note') }}</label>
+    <textarea id="reminder-note" name="note" class="form-control" rows="3" maxlength="1000">{{ old('note', reminder.note) }}</textarea>
+    {% if error('note') %}<p class="help-block">{{ t(error('note'), max=1000) }}</p>{% endif %}
+</div>
+<div class="compact-form-pair">
+    <div class="form-group{% if error('starts_at') %} has-error{% endif %}">
+        <label class="control-label" for="reminder-starts">{{ t('apps.reminders.field_starts_at') }}</label>
+        {{ date_picker('reminder-starts', 'starts_at', old('starts_at', reminder.starts_at), true, min, '', error('starts_at')) }}
+        {% if error('starts_at') %}<p class="help-block" id="reminder-starts-error">{{ t(error('starts_at')) }}</p>{% else %}<p class="help-block">{{ t('apps.reminders.starts_help', zone=tz) }}</p>{% endif %}
+    </div>
+    <div class="form-group{% if error('frequency') %} has-error{% endif %}">
+        <label class="control-label" for="reminder-frequency">{{ t('apps.reminders.field_frequency') }}</label>
+        {% set frequency = old('frequency', reminder.frequency) or 'once' %}
+        <select id="reminder-frequency" name="frequency" class="form-control">
+            {% for option in ['once', 'daily', 'weekly', 'monthly'] %}<option value="{{ option }}"{% if option == frequency %} selected{% endif %}>{{ t('apps.reminders.frequencies.' ~ option) }}</option>{% endfor %}
+        </select>
+        {% if error('frequency') %}<p class="help-block">{{ t(error('frequency')) }}</p>{% endif %}
+    </div>
+</div>
+<div class="form-group{% if error('audience') %} has-error{% endif %}">
+    <label class="control-label">{{ t('apps.reminders.field_audience') }}</label>
+    {% set audience = old('audience', reminder.audience) or 'me' %}
+    <div>
+        <label class="radio-inline"><input type="radio" name="audience" value="me"{% if audience == 'me' %} checked{% endif %}> {{ t('apps.reminders.audiences.me') }}</label>
+        <label class="radio-inline"{% if not can_address_team and audience != 'team' %} title="{{ t('apps.reminders.errors.audience_team') }}"{% endif %}><input type="radio" name="audience" value="team"{% if audience == 'team' %} checked{% endif %}{% if not can_address_team and audience != 'team' %} disabled{% endif %}> {{ t('apps.reminders.audiences.team') }}</label>
+    </div>
+    {% if error('audience') %}<p class="help-block">{{ t(error('audience')) }}</p>{% else %}<p class="help-block">{{ t('apps.reminders.audience_help') }}</p>{% endif %}
+</div>

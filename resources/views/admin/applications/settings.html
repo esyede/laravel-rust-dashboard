@@ -1,0 +1,13 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% set title = t('ui.features.settings_title', feature=t(name)) %}
+{% block title %}{{ title }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[t('ui.admin.dashboard'), '/admin/dashboard'], [t('ui.admin.applications'), '/admin/applications'], [title]]) }}{% endblock %}
+{% block heading %}{{ title }}{% endblock %}
+{% block content %}
+<div class="row">
+    <div class="col-lg-6">
+        <div class="box">{% include "admin.applications.settings_form" %}</div>
+    </div>
+</div>
+{% endblock %}

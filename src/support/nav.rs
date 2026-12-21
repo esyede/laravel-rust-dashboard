@@ -5,6 +5,8 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
+use crate::services::applications::App;
+
 /// The team the sidebar links into.
 pub struct TeamNav {
     pub id: u64,
@@ -12,6 +14,9 @@ pub struct TeamNav {
     pub can_manage_settings: bool,
     /// The API is on and the team's plan includes it.
     pub api_allowed: bool,
+    /// The applications the team may switch on, and those it did.
+    pub apps_available: bool,
+    pub apps: Vec<&'static App>,
 }
 
 #[derive(Serialize)]
@@ -112,6 +117,18 @@ pub fn member(path: &str, unread: i64, features: &HashMap<&str, bool>, team: Opt
             label: "ui.nav.team_group",
             items,
         });
+        if team.apps_available {
+            let mut apps: Vec<NavItem> = team
+                .apps
+                .iter()
+                .map(|app| item(path, app.url(team.id), app.name, app.icon))
+                .collect();
+            apps.push(item(path, url("/apps"), "ui.nav.app_catalog", "th-large"));
+            groups.push(NavGroup {
+                label: "ui.nav.apps",
+                items: apps,
+            });
+        }
     }
     groups.push(NavGroup {
         label: "ui.nav.account",
@@ -200,6 +217,7 @@ pub fn admin(path: &str, features: &HashMap<&str, bool>, kyc_pending: i64) -> Ve
         vec![
             item(path, "/admin/settings", "ui.admin.settings_system", "circle-o"),
             item(path, "/admin/features", "ui.admin.features", "circle-o"),
+            item(path, "/admin/applications", "ui.admin.applications", "circle-o"),
         ],
     )];
     if enabled("backup") {

@@ -16,8 +16,17 @@ pub const LIMIT_API_TOKENS: &str = "api_tokens";
 /// API requests a minute across all of a team's keys.
 pub const LIMIT_API_TEAM_RATE: &str = "api_team_rate_per_minute";
 
-/// Capabilities a plan can grant or withhold.
-pub const TEAM_CAPABILITIES: [&str; 2] = ["invitations", "api"];
+/// Notes a team keeps.
+pub const LIMIT_NOTES: &str = "notes";
+
+/// Tasks not done yet.
+pub const LIMIT_OPEN_TASKS: &str = "open_tasks";
+
+/// Reminders still scheduled.
+pub const LIMIT_REMINDERS: &str = "reminders";
+
+/// Capabilities a plan can grant or withhold (`app_<key>` for each application).
+pub const TEAM_CAPABILITIES: [&str; 5] = ["invitations", "api", "app_notes", "app_tasks", "app_reminders"];
 
 /// The team's plan, read once per request: the shell, the handler and
 /// each entitlement check would otherwise load the subscription and plan

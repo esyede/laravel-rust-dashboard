@@ -49,6 +49,11 @@ impl Permissions {
     }
 }
 
+/// Whether the role adds and changes team content (every role but viewer).
+pub fn can_contribute(role: &str) -> bool {
+    role != ROLE_VIEWER
+}
+
 pub fn normalize_role(role: &str) -> Option<&'static str> {
     let role = role.trim().to_lowercase();
     ASSIGNABLE_ROLES.into_iter().find(|r| *r == role)
@@ -117,6 +122,23 @@ pub async fn can_join_team(user: &User) -> laravel::Result<bool> {
     let joined = TeamUser::query().filter(TeamUser::user_id.eq(user.id)).count().await?
         - Team::query().filter(Team::owner_id.eq(user.id)).count().await?;
     Ok((joined as i64) < Settings::load().await?.int("limits.teams_joined_per_user"))
+}
+
+/// Display names by user id, for lists that name their authors.
+pub async fn display_names(
+    ids: impl IntoIterator<Item = u64>,
+) -> laravel::Result<std::collections::HashMap<u64, String>> {
+    let mut ids: Vec<u64> = ids.into_iter().collect();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(Default::default());
+    }
+    Ok(User::find_many(ids)
+        .await?
+        .into_iter()
+        .map(|user| (user.id, user.display_name().to_string()))
+        .collect())
 }
 
 pub async fn has_team(user: &User) -> laravel::Result<bool> {
@@ -394,6 +416,8 @@ async fn drop_membership(team: &Team, member: &User) -> laravel::Result<u64> {
             .delete()
             .await?;
         revoke_api_tokens(member.id, team.id).await?;
+        crate::services::tasks::unassign(team.id, member.id).await?;
+        crate::services::reminders::stop_personal(team.id, member.id).await?;
         update!(User::query().filter(User::id.eq(member.id) & User::current_team_id.eq(team.id)) {
             current_team_id: None::<u64>,
         })

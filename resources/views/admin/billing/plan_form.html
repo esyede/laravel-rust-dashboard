@@ -49,12 +49,12 @@
         </div>
         <h5 class="form-section">{{ t('billing.admin.entitlements') }} <small class="text-muted">{{ t('billing.admin.entitlements_desc') }}</small></h5>
         <div class="compact-form-pair">
-            {% for key in ['team_invites', 'api_tokens', 'api_team_rate_per_minute'] %}
-            <div{% if loop.last %} class="plan-full-width"{% endif %}>
+            {% for key in limit_keys %}
+            <div>
                 {{ field('limit_' ~ key, t('billing.admin.limit_' ~ key), form.limits[key], 'number') }}
             </div>
             {% endfor %}
-            {% for key in ['invitations', 'api'] %}
+            {% for key in capabilities %}
             {% set selected = form.allows[key] or '' %}
             <div class="form-group">
                 <label class="control-label" for="allow_{{ key }}">{{ t('billing.allows.' ~ key) }}</label>

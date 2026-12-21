@@ -390,7 +390,10 @@ async fn admins_manage_plans_and_grant_them(app: Application) -> laravel::Result
             ("price_monthly", "99.000"),
             ("is_active", "true"),
             ("limit_team_invites", "10"),
+            ("limit_api_tokens", "4"),
+            ("limit_reminders", "25"),
             ("allow_api", "no"),
+            ("allow_app_tasks", "no"),
         ])
         .await
         .assert_redirect_to("/admin/billing/plans")
@@ -407,7 +410,9 @@ async fn admins_manage_plans_and_grant_them(app: Application) -> laravel::Result
         .assert_dont_see("<html");
     assert_eq!(
         plan.entitlements.as_deref(),
-        Some(r#"{"limits":{"team_invites":10},"allows":{"api":false}}"#)
+        Some(
+            r#"{"limits":{"api_tokens":4,"reminders":25,"team_invites":10},"allows":{"api":false,"app_tasks":false}}"#
+        )
     );
 
     app.post(format!("/admin/billing/teams/{}/grant", team.id))

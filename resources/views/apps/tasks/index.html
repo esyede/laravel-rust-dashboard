@@ -1,0 +1,111 @@
+{% extends "layouts.app" %}
+{% from "components.breadcrumb" import breadcrumb %}
+{% from "components.lists" import filter_bar, filter_search, filter_select, filter_remote_select, pager as list_pager, empty_state %}
+{% from "components.inputs" import row_menu %}
+{% set tones = {'high': 'label-danger', 'normal': 'label-info', 'low': 'label-default'} %}
+{% block title %}{{ t('apps.tasks.name') }} · {{ app_name }}{% endblock %}
+{% block crumbs %}{{ breadcrumb([[team.name, '/teams/' ~ team.id ~ '/dashboard'], [t('apps.tasks.name')]]) }}{% endblock %}
+{% block actions %}
+<div class="content-header-actions">
+    <span class="text-muted small" data-app-usage>{{ t('apps.tasks.usage', used=open, limit=limit) }}</span>
+    {% if can_write %}
+    {% if open >= limit %}<span tabindex="0" title="{{ t('apps.tasks.limit_reached', n=limit) }}">{% endif %}
+    <button type="button" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#task-modal"{% if open >= limit %} disabled{% endif %}><i class="fa fa-plus"></i> {{ t('apps.tasks.new') }}</button>
+    {% if open >= limit %}</span>{% endif %}
+    {% endif %}
+</div>
+{% endblock %}
+{% block heading %}{{ t('apps.tasks.name') }} <small>{{ t('apps.tasks.subtitle') }}</small>{% endblock %}
+{% block content %}
+<div class="box">
+    {% call filter_bar('/teams/' ~ team.id ~ '/tasks', active, per_page) %}
+        {{ filter_search('q', filters.q, t('apps.tasks.search')) }}
+        {{ filter_select('status', t('apps.tasks.filter_status'), [['', t('apps.tasks.status_open')], ['done', t('apps.tasks.status_done')], ['all', t('apps.tasks.status_all')]], filters.status) }}
+        {% set ns = namespace(options=[['', t('apps.tasks.assignee_any')], ['me', t('apps.tasks.assignee_me')], ['none', t('apps.tasks.unassigned')]]) %}
+        {% for option in assignee_options %}{% set ns.options = ns.options + [option] %}{% endfor %}
+        {{ filter_remote_select('assignee', t('apps.tasks.field_assignee'), '/teams/' ~ team.id ~ '/members/options', ns.options, filters.assignee) }}
+        {{ filter_select('priority', t('apps.tasks.field_priority'), [['', t('apps.tasks.priority_any')], ['high', t('apps.tasks.priorities.high')], ['normal', t('apps.tasks.priorities.normal')], ['low', t('apps.tasks.priorities.low')]], filters.priority) }}
+        {{ filter_select('due', t('apps.tasks.field_due'), [['', t('apps.tasks.due_any')], ['overdue', t('apps.tasks.due_overdue')], ['today', t('apps.tasks.due_today')], ['week', t('apps.tasks.due_week')]], filters.due) }}
+    {% endcall %}
+    <div class="box-body no-padding">
+        {% if not rows %}
+        {{ empty_state('search' if active else 'check-square', t('apps.tasks.no_results' if active else 'apps.tasks.empty')) }}
+        {% else %}
+        <div class="table-responsive">
+            <table class="table task-table">
+                <thead>
+                    <tr>
+                        <th style="width:1%"><span class="sr-only">{{ t('apps.tasks.done_column') }}</span></th>
+                        <th>{{ t('apps.tasks.field_title') }}</th>
+                        <th class="hidden-xs">{{ t('apps.tasks.field_assignee') }}</th>
+                        <th>{{ t('apps.tasks.field_due') }}</th>
+                        <th class="hidden-xs">{{ t('apps.tasks.field_priority') }}</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for task in rows %}
+                    <tr data-task="{{ task.id }}"{% if task.done %} class="task-done"{% endif %}>
+                        <td>
+                            {% if can_write %}
+                            <form method="post" action="/teams/{{ team.id }}/tasks/{{ task.id }}/completion" class="no-margin">
+                                {{ csrf_field() }}
+                                {% if task.done %}<input type="hidden" name="_method" value="DELETE">{% endif %}
+                                <button type="submit" class="btn-icon task-check{{ ' is-done' if task.done else '' }}" title="{{ t('apps.tasks.reopen' if task.done else 'apps.tasks.complete') }}" aria-label="{{ t('apps.tasks.reopen' if task.done else 'apps.tasks.complete') }}: {{ task.title }}"><i class="fa fa-{{ 'check-square' if task.done else 'square-o' }}"></i></button>
+                            </form>
+                            {% else %}
+                            <i class="fa fa-{{ 'check-square text-success' if task.done else 'square-o text-muted' }}" aria-hidden="true"></i>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <strong class="task-title">{{ task.title }}</strong>
+                            {% if task.description %}<p class="text-muted small task-description">{{ task.description }}</p>{% endif %}
+                        </td>
+                        <td class="hidden-xs">{% if task.assignee %}<span{% if task.mine %} class="text-bold"{% endif %}>{{ task.assignee }}</span>{% else %}<span class="text-muted">{{ t('apps.tasks.unassigned') }}</span>{% endif %}</td>
+                        <td class="text-mono">
+                            {% if task.due_on %}
+                            {% if task.overdue %}<span class="label label-danger" title="{{ t('apps.tasks.overdue') }}">{{ task.due_on }}</span>
+                            {% elif task.due_today %}<span class="label label-warning" title="{{ t('apps.tasks.due_today') }}">{{ task.due_on }}</span>
+                            {% else %}<span class="text-muted">{{ task.due_on }}</span>{% endif %}
+                            {% else %}<span class="text-muted">—</span>{% endif %}
+                        </td>
+                        <td class="hidden-xs"><span class="label {{ tones[task.priority] }}">{{ t('apps.tasks.priorities.' ~ task.priority) }}</span></td>
+                        <td class="text-right">
+                            {% if can_write %}
+                            {% call row_menu(task.title) %}
+                            <li><a href="/teams/{{ team.id }}/tasks/{{ task.id }}/edit"><i class="fa fa-edit"></i> {{ t('apps.tasks.edit') }}</a></li>
+                            {% if task.can_delete %}
+                            <li><a href="#" class="text-danger" x-data x-on:click.prevent='$dispatch("confirm-action", {{ {'verb': 'DELETE', 'url': '/teams/' ~ team.id ~ '/tasks/' ~ task.id, 'title': t('apps.tasks.delete_title'), 'body': t('apps.tasks.delete_body', title=task.title), 'label': t('apps.tasks.delete')}|tojson }})'><i class="fa fa-trash"></i> {{ t('apps.tasks.delete') }}</a></li>
+                            {% endif %}
+                            {% endcall %}
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </div>
+    <div class="box-footer">{{ list_pager(pager) }}</div>
+</div>
+{% if can_write %}
+{% set task = {'title': '', 'description': '', 'priority': 'normal', 'assignee_id': '', 'assignee': '', 'due_on': ''} %}
+<div class="modal" id="task-modal" tabindex="-1" aria-hidden="true" aria-labelledby="task-modal-title"{% if error('title') or error('description') or error('assignee_id') or error('priority') or error('due_on') %} x-data x-init="$nextTick(() => AdminLTE.openModal($el))"{% endif %}>
+    <div class="modal-dialog">
+        <form class="modal-content" method="post" action="/teams/{{ team.id }}/tasks" hx-disabled-elt="find button[type=submit]" novalidate>
+            {{ csrf_field() }}
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">&times;</button>
+                <h4 class="modal-title" id="task-modal-title">{{ t('apps.tasks.new') }}</h4>
+            </div>
+            <div class="modal-body">{% include "apps.tasks.fields" %}</div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal">{{ t('apps.cancel') }}</button>
+                <button type="submit" class="btn btn-primary"><i class="fa fa-plus"></i> {{ t('apps.tasks.add') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
