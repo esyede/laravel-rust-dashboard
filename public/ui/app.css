@@ -248,7 +248,7 @@
 /* Icons missing from AdminLTE Lite (same stroke-mask technique). */
 .fa-megaphone{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 11 18-5v12L3 14v-3z'/%3E%3Cpath d='M11.6 16.8a3 3 0 1 1-5.8-1.6'/%3E%3C/svg%3E")}
 
-/* Dashboard content row: banner carousel + latest news (D22, D23). */
+/* Dashboard content row: banner carousel + latest news. */
 .banner-carousel { position: relative; overflow: hidden; margin-bottom: 16px; border-radius: var(--radius); background: var(--surface-2); box-shadow: var(--shadow); }
 .banner-track { display: flex; transition: transform .45s var(--ease); }
 .banner-slide { flex: 0 0 100%; }
@@ -349,7 +349,7 @@ img.img-loading { color: transparent; }
 .nav-skeleton .content-header .skeleton-short { width: 320px; }
 .nav-skeleton .box-header .skeleton-title { width: 35%; margin: 4px 0; }
 
-/* Billing (D25). */
+/* Billing. */
 .billing-current { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; }
 /* The box-body clearfix would be a third flex item and pull the actions off the right edge. */
 .billing-current::before, .billing-current::after { display: none; }
