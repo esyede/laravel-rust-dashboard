@@ -150,7 +150,7 @@ pub async fn describe() -> laravel::Result<Result<Value, Refusal>> {
         let key = column.to_lowercase();
         let note = if is_secret(&key) {
             " (hidden)"
-        } else if is_name(&key) || is_phone(&key) || is_ip(&key) {
+        } else if is_personal(&key) {
             " (masked)"
         } else {
             ""
@@ -366,8 +366,8 @@ impl Visitor for Rules {
             };
             if exposes_person(shown) {
                 return ControlFlow::Break(format!(
-                    "`{shown}` shows a name or phone number under another column name: alias it as one \
-                     (such as `AS name`) so it stays masked."
+                    "`{shown}` shows a name, phone number, email or IP address under another column name: \
+                     alias it as one (such as `AS name` or `AS email`) so it stays masked."
                 ));
             }
         }
@@ -444,7 +444,7 @@ fn body(set: &SetExpr) -> ControlFlow<String> {
 }
 
 /// A set operation's later branches take the first branch's column names,
-/// so a name or phone number there must land under such a name.
+/// so a name, phone number, email or IP address there must land under such a name.
 fn set_headers(set: &SetExpr) -> ControlFlow<String> {
     let mut branches = Vec::new();
     leaves(set, &mut branches);
@@ -494,7 +494,7 @@ fn header(item: &SelectItem) -> String {
     }
 }
 
-/// Whether `expr` reads a name or phone column, or such a key of a JSON column.
+/// Whether `expr` reads a name, phone, email or IP column, or such a key of a JSON column.
 fn exposes_person(expr: &Expr) -> bool {
     struct Person;
 
@@ -556,7 +556,11 @@ fn is_secret(key: &str) -> bool {
 }
 
 fn is_personal(key: &str) -> bool {
-    is_name(key) || is_phone(key)
+    is_name(key) || is_phone(key) || is_email(key) || is_ip(key)
+}
+
+fn is_email(key: &str) -> bool {
+    key == "email" || key == "recipient" || key.ends_with("_email")
 }
 
 fn is_name(key: &str) -> bool {
@@ -614,8 +618,11 @@ fn mask_text(key: &str, text: String) -> Value {
         mask_name(&text)
     } else if is_phone(key) || PHONE.is_match(text.trim()) {
         mask_phone(text.trim())
-    } else if is_ip(key) || text.trim().parse::<IpAddr>().is_ok() {
+    } else if text.trim().parse::<IpAddr>().is_ok() {
         mask_ip(text.trim())
+    } else if is_ip(key) || (is_email(key) && EMAIL.find(text.trim()).is_none_or(|m| m.as_str() != text.trim())) {
+        // An expression changed its shape: nothing here to tell apart.
+        mask_name(&text)
     } else {
         mask_free_text(&text)
     };
@@ -731,6 +738,8 @@ mod tests {
             "SELECT id FROM users WHERE id = @x",
             "SELECT upper(name) FROM users",
             "SELECT name AS who FROM users",
+            "SELECT replace(email, '@', ' ') AS x FROM users",
+            "SELECT replace(ip, '.', ' ') AS x FROM user_devices",
             "SELECT concat(name, '') AS label FROM teams",
             "WITH x AS (SELECT name AS n FROM users) SELECT n FROM x",
             "SELECT json_extract(properties, '$.customer_name') AS v FROM activity_logs",
@@ -753,6 +762,8 @@ mod tests {
         assert_eq!(mask("plan_name", json!("Pro")), json!("Pro"));
         assert_eq!(mask("ip", json!("203.0.113.7")), json!("203.0.113.x"));
         assert_eq!(mask("anything", json!("203.0.113.7")), json!("203.0.113.x"));
+        assert_eq!(mask("email", json!("taylor example")), json!("t*** e***"));
+        assert_eq!(mask("ip", json!("203 0 113 7")), json!("2*** 0*** 1*** 7***"));
         assert_eq!(mask("contact", json!("081234567890")), json!("0812******90"));
         assert_eq!(
             mask(

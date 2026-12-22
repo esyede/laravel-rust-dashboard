@@ -94,8 +94,8 @@ pub fn tools(sql: bool) -> Value {
             "Runs one read-only SELECT (CTEs, joins and aggregates allowed) and returns its rows. Secret columns \
              (token hashes, 2FA secrets, payloads, payment codes) and the sessions and cache tables cannot be \
              named; in results, secrets read [hidden] and names, email addresses, phone numbers and IP addresses \
-             are masked (plans and channels: use their code); a name or phone column must keep a name-like alias \
-             (lower(name) AS name). Only common functions; no comments or variables. \
+             are masked (plans and channels: use their code); a name, phone, email or IP column must keep such \
+             an alias (lower(name) AS name). Only common functions; no comments or variables. \
              Runs within 5 seconds.",
             json!({
                 "sql": text("The SELECT statement, written for the panel's database."),

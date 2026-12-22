@@ -580,3 +580,53 @@ async fn an_invite_loaded_before_resend_cannot_be_claimed(_app: Application) -> 
     assert_eq!(invitations::accept(&mut member, &new).await?.unwrap().id, team.id);
     Ok(())
 }
+
+#[laravel::test]
+async fn an_expired_invitation_is_removed_not_revived_as_a_duplicate(_app: Application) -> laravel::Result<()> {
+    let (team, owner) = owned_team("owner@example.com").await?;
+    let expired_for = async |email: &str| -> laravel::Result<TeamInvitation> {
+        invitations::invite(&owner, "owner", &team, email, "editor")
+            .await?
+            .expect("invite");
+        let row = TeamInvitation::first_where(TeamInvitation::email.eq(email))
+            .await?
+            .expect("row");
+        laravel::model::update!(TeamInvitation::query().filter(TeamInvitation::id.eq(row.id)) {
+            expires_at: laravel::now() - std::time::Duration::from_secs(60),
+        })
+        .await?;
+        Ok(TeamInvitation::find(row.id).await?.expect("row"))
+    };
+
+    let old = expired_for("again@example.com").await?;
+    invitations::invite(&owner, "owner", &team, "again@example.com", "editor")
+        .await?
+        .expect("second invite");
+    assert!(matches!(
+        invitations::resend("owner", &team, old.clone()).await?,
+        Err(invitations::InvitationError::Pending)
+    ));
+
+    let joined = expired_for("joined@example.com").await?;
+    let member = onboarded("joined@example.com").await?;
+    create!(TeamUser {
+        team_id: team.id,
+        user_id: member.id,
+        role: "editor"
+    })
+    .await?;
+    assert!(matches!(
+        invitations::resend("owner", &team, joined).await?,
+        Err(invitations::InvitationError::AlreadyMember)
+    ));
+
+    invitations::revoke("owner", &team, old.clone())
+        .await?
+        .expect("removed");
+    assert!(TeamInvitation::find(old.id).await?.is_none());
+    assert!(matches!(
+        invitations::revoke("owner", &team, old).await?,
+        Err(invitations::InvitationError::NotFound)
+    ));
+    Ok(())
+}

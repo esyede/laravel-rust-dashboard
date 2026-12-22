@@ -198,6 +198,15 @@ async fn maintenance_closes_the_member_app_but_not_the_panel(app: Application) -
         .with_session(json!({ "pending_2fa": format!("user:{}:{deadline}:5", member.id) }))
         .await
         .assert_status(503);
+    // Its passkey steps too: 422 or a redirect, never the maintenance page.
+    for path in ["/login/2fa/passkey/options", "/login/2fa/passkey"] {
+        let status = |kind: &str, id: u64| {
+            app.post(path)
+                .with_session(json!({ "pending_2fa": format!("{kind}:{id}:{deadline}:5") }))
+        };
+        assert_ne!(status("admin", admin.id).await.status(), 503, "{path}");
+        assert_eq!(status("user", member.id).await.status(), 503, "{path}");
+    }
     // Payment callbacks still reach the app: only the signature check answers.
     app.post("/api/webhooks/tripay").body("{}").await.assert_status(401);
     app.get("/ready").await.assert_ok();

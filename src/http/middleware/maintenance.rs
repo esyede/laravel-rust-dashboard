@@ -21,7 +21,7 @@ pub async fn maintenance_mode(request: Request, next: Next) -> laravel::Result<R
     let path = request.path();
     let exempt = matches!(path, "/up" | "/ready" | "/dev/reload")
         || EXEMPT_PREFIXES.iter().any(|prefix| path.starts_with(prefix))
-        || (path == "/login/2fa" && admin_second_factor(&request));
+        || ((path == "/login/2fa" || path.starts_with("/login/2fa/passkey")) && admin_second_factor(&request));
     if !exempt && Settings::load().await?.bool("app.maintenance") {
         laravel::abort!(503);
     }

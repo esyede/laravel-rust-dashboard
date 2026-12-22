@@ -106,8 +106,8 @@ stop after 5 seconds and return at most 500 rows.
 
 In the results, secret values read `[hidden]`. Names, email addresses, phone numbers and IP addresses
 come back masked, including inside JSON columns. Masking keys on column names, so `plans.name` is masked
-too; query `code` instead. A name or phone column may appear in the SELECT list as itself, or under
-an alias that is still a name (`lower(name) AS name`), so that it stays masked. Every query is
+too; query `code` instead. A name, phone, email or IP column may appear in the SELECT list as
+itself, or under an alias of that kind (`lower(name) AS name`), so that it stays masked. Every query is
 written to the audit log with the token that sent it.
 
 ---

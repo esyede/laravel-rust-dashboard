@@ -1,6 +1,6 @@
 use app::models::{Admin, Note, Reminder, Task, Team, TeamUser, User};
 use app::services::applications::{self, NOTES, REMINDERS, TASKS};
-use app::services::{reminders, settings, tasks, team};
+use app::services::{notes, reminders, settings, tasks, team};
 use laravel::mail::{self, Message};
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -591,5 +591,71 @@ async fn a_member_who_leaves_stops_their_own_reminders(app: Application) -> lara
         .acting_as(&editor)
         .await
         .assert_forbidden();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reminder_whose_recipients_cannot_be_read_stays_due(app: Application) -> laravel::Result<()> {
+    let (team, owner, _, _) = crew().await?;
+    switch_on(&team, &owner, REMINDERS).await?;
+    let _mail = mail::fake();
+    let at = laravel::now().checked_add(1.hour())?.timestamp();
+    let input = reminders::ReminderInput {
+        title: "Standup".into(),
+        note: None,
+        audience: "team",
+        frequency: "once",
+        timezone: "UTC".into(),
+        starts_at: at,
+    };
+    let reminder = reminders::create(&team, &owner, input).await?.expect("created");
+    app.travel(2.hours());
+
+    laravel::db::query!("ALTER TABLE team_user RENAME TO team_user_gone")
+        .statement()
+        .await?;
+    let failed = reminders::send_due().await;
+    laravel::db::query!("ALTER TABLE team_user_gone RENAME TO team_user")
+        .statement()
+        .await?;
+    assert!(failed.is_err());
+    assert!(Reminder::find(reminder.id).await?.unwrap().next_run_at.is_some());
+    assert_eq!(reminders::send_due().await?, 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_edit_of_a_deleted_row_is_not_reported_as_saved(_app: Application) -> laravel::Result<()> {
+    let (team, owner, _, _) = crew().await?;
+    let input = || tasks::TaskInput {
+        title: "Ship".into(),
+        description: None,
+        priority: "normal",
+        assignee: None,
+        due_on: None,
+    };
+    let mut task = tasks::create(&team, &owner, input()).await?.expect("task");
+    Task::query().filter(Task::id.eq(task.id)).delete().await?;
+    let edit = tasks::TaskInput {
+        title: "Ship it".into(),
+        ..input()
+    };
+    assert!(tasks::save(&team, &mut task, &owner, edit).await.is_err());
+
+    let mut note = notes::create(&team, &owner, "Plan", "x").await?.expect("note");
+    Note::query().filter(Note::id.eq(note.id)).delete().await?;
+    assert!(notes::save(&mut note, &owner, "Plan B", "y").await.is_err());
+
+    let schedule = || reminders::ReminderInput {
+        title: "Pay".into(),
+        note: None,
+        audience: "me",
+        frequency: "monthly",
+        timezone: "UTC".into(),
+        starts_at: laravel::now().timestamp(),
+    };
+    let mut reminder = reminders::create(&team, &owner, schedule()).await?.expect("reminder");
+    Reminder::query().filter(Reminder::id.eq(reminder.id)).delete().await?;
+    assert!(reminders::save(&team, &mut reminder, schedule()).await.is_err());
     Ok(())
 }

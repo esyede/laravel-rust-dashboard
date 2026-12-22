@@ -85,6 +85,19 @@ pub async fn pending_count(team: &Team) -> laravel::Result<u64> {
         .await
 }
 
+/// Whether `email` already has an invitation to the team it can still accept.
+async fn live_invitation(team: &Team, email: &str) -> laravel::Result<bool> {
+    TeamInvitation::query()
+        .filter(
+            TeamInvitation::team_id.eq(team.id)
+                & TeamInvitation::email.eq(email)
+                & TeamInvitation::accepted_at.is_null()
+                & TeamInvitation::expires_at.is_future(),
+        )
+        .exists()
+        .await
+}
+
 pub async fn find_by_token(raw: &str) -> laravel::Result<Option<TeamInvitation>> {
     TeamInvitation::first_where(TeamInvitation::token_hash.eq(hash_token(raw))).await
 }
@@ -119,16 +132,7 @@ pub async fn invite(actor: &User, actor_role: &str, team: &Team, email: &str, ro
             .lock_for_update()
             .value::<u64>("id")
             .await?;
-        let duplicate = TeamInvitation::query()
-            .filter(
-                TeamInvitation::team_id.eq(team.id)
-                    & TeamInvitation::email.eq(&email)
-                    & TeamInvitation::accepted_at.is_null()
-                    & TeamInvitation::expires_at.is_future(),
-            )
-            .exists()
-            .await?;
-        if duplicate {
+        if live_invitation(team, &email).await? {
             return Ok(Err(InvitationError::Pending));
         }
         if slots_used(team).await? >= limit {
@@ -205,8 +209,19 @@ pub async fn resend(
             Some(row) if row.token_hash != invitation.token_hash => return Ok(Ok(false)),
             Some(_) => {}
         }
-        if expired(&invitation) && slots_used(team).await? >= limit {
-            return Ok(Err(InvitationError::MemberLimit));
+        if expired(&invitation) {
+            // The address may have been invited again, or have joined, since.
+            if live_invitation(team, &invitation.email).await? {
+                return Ok(Err(InvitationError::Pending));
+            }
+            if let Some(user) = User::first_where(User::email.eq(&invitation.email)).await?
+                && team::role_in(team, user.id).await?.is_some()
+            {
+                return Ok(Err(InvitationError::AlreadyMember));
+            }
+            if slots_used(team).await? >= limit {
+                return Ok(Err(InvitationError::MemberLimit));
+            }
         }
         if !spend_daily_mail(team).await? {
             return Ok(Err(InvitationError::DailyLimit));
@@ -236,16 +251,20 @@ pub async fn revoke(actor_role: &str, team: &Team, invitation: TeamInvitation) -
     if !team::can_manage_member(actor_role, &invitation.role) {
         return Ok(Err(InvitationError::Forbidden));
     }
-    TeamInvitation::query()
+    // Expired ones too: the members page lists them with the same button.
+    let deleted = TeamInvitation::query()
         .filter(
             TeamInvitation::id.eq(invitation.id)
                 & TeamInvitation::accepted_at.is_null()
-                & TeamInvitation::token_hash.eq(&invitation.token_hash)
-                & TeamInvitation::expires_at.gt(laravel::now()),
+                & TeamInvitation::token_hash.eq(&invitation.token_hash),
         )
         .delete()
         .await?;
-    Ok(Ok(()))
+    Ok(if deleted == 0 {
+        Err(InvitationError::NotFound)
+    } else {
+        Ok(())
+    })
 }
 
 /// The invitee says no: the invitation is dropped and its seat freed.

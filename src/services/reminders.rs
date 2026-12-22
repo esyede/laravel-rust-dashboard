@@ -110,9 +110,8 @@ pub async fn save(
     if !saved {
         return Ok(Err(LimitReached(limit)));
     }
-    if let Some(fresh) = Reminder::find(id).await? {
-        *reminder = fresh;
-    }
+    // Deleted meanwhile: 404, not "saved".
+    *reminder = Reminder::find_or_fail(id).await?;
     Ok(Ok(()))
 }
 
@@ -186,6 +185,7 @@ pub async fn send_due() -> laravel::Result<u64> {
         .get()
         .await?;
     let mut sent = 0;
+    let mut failed = None;
     for reminder in due {
         let Some(occurrence) = reminder.next_run_at else {
             continue;
@@ -195,6 +195,13 @@ pub async fn send_due() -> laravel::Result<u64> {
                 tracing::error!(%error, reminder = reminder.id, "reminder schedule");
                 None
             });
+        // Read before the claim: once claimed, this occurrence is not retried.
+        let team = Team::find(reminder.team_id).await?;
+        let recipients = match &team {
+            // Switched off meanwhile: the occurrence passes unsent.
+            Some(team) if applications::is_enabled(team, REMINDERS).await? => Some(recipients(team, &reminder).await?),
+            _ => None,
+        };
         let claimed = laravel::db::table("reminders")
             .filter(col("id").eq(reminder.id) & col("next_run_at").eq(occurrence))
             .update(values! { next_run_at: next, last_sent_at: now })
@@ -202,24 +209,23 @@ pub async fn send_due() -> laravel::Result<u64> {
         if claimed == 0 {
             continue;
         }
-        let Some(team) = Team::find(reminder.team_id).await? else {
+        let Some(recipients) = recipients else {
             continue;
         };
-        // Switched off meanwhile: the occurrence passes unsent.
-        if !applications::is_enabled(&team, REMINDERS).await? {
-            continue;
-        }
-        for user_id in recipients(&team, &reminder).await? {
-            DeliverReminder {
+        for user_id in recipients {
+            let delivery = DeliverReminder {
                 reminder_id: reminder.id,
                 user_id,
+            };
+            // The others still get theirs.
+            if let Err(error) = delivery.dispatch().await {
+                tracing::error!(%error, reminder = reminder.id, user = user_id, "queue reminder");
+                failed.get_or_insert(error);
             }
-            .dispatch()
-            .await?;
         }
         sent += 1;
     }
-    Ok(sent)
+    failed.map_or(Ok(sent), Err)
 }
 
 /// Who a reminder goes to now: its author while still in the team, or

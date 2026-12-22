@@ -49,7 +49,10 @@ pub async fn save(note: &mut Note, editor: &User, title: &str, body: &str) -> la
         body: &body,
         updated_by: editor.id
     })
-    .await
+    .await?;
+    // Deleted meanwhile: 404, not "saved".
+    Note::find_or_fail(note.id).await?;
+    Ok(())
 }
 
 pub async fn pin(note: &mut Note, pinned: bool) -> laravel::Result<()> {

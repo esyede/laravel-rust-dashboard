@@ -79,6 +79,8 @@ pub async fn save(team: &Team, task: &mut Task, actor: &User, input: TaskInput) 
         due_notified_at: due_notified_at
     })
     .await?;
+    // Deleted meanwhile: 404, not "saved".
+    Task::find_or_fail(task.id).await?;
     if reassigned && let Some(assignee) = &input.assignee {
         tell_assignee(team, task, actor, assignee).await;
     }
