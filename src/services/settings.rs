@@ -119,7 +119,7 @@ pub const MAIL: &[Field] = &[
     field("mail.username", "mail", Kind::Text, ""),
     field("mail.password", "mail", Kind::Secret, ""),
     field("mail.from_address", "mail", Kind::Email, "noreply@saas.test"),
-    field("mail.from_name", "mail", Kind::Text, "Laravel Dashboard"),
+    field("mail.from_name", "mail", Kind::Text, "Laravel Rust Dashboard"),
 ];
 
 /// How many teams one member may start and join.

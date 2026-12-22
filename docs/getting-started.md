@@ -25,11 +25,11 @@ first: it only fetches the dev runner, there is no frontend build).
 In production, keep three things running, and restart the first two on
 every deploy:
 
-- the server: `./laravel-dashboard serve`
-- a queue worker: `./laravel-dashboard queue:work` (mail is queued and retried;
+- the server: `./laravel-rust-dashboard serve`
+- a queue worker: `./laravel-rust-dashboard queue:work` (mail is queued and retried;
   `QUEUE_CONNECTION=database` keeps jobs in the `jobs` table)
 - the scheduler, from cron every minute:
-  `* * * * * cd /path/to/app && ./laravel-dashboard schedule:run >> /dev/null 2>&1`
+  `* * * * * cd /path/to/app && ./laravel-rust-dashboard schedule:run >> /dev/null 2>&1`
   (news notices, billing renewals, pruning and backups)
 
 These are separate processes: the server does not start the worker or the

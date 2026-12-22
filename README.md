@@ -1,4 +1,4 @@
-<h1 align="center">Laravel Dashboard</h1>
+<h1 align="center">Laravel Rust Dashboard</h1>
 <p align="center">
   <img src="https://github.com/esyede/laravel-rust-dashboard/actions/workflows/ci.yml/badge.svg" alt="build"/>
   <img src="https://img.shields.io/github/languages/top/esyede/laravel-rust-dashboard" alt="language"/>
@@ -7,9 +7,9 @@
   <img src="https://img.shields.io/badge/PRs-welcome-brightgreen.svg" alt="pulls"/>
 </p>
 
-## What is Laravel Dashboard?
+## What is Laravel Rust Dashboard?
 
-Laravel Dashboard is a multi-tenant SaaS dashboard in Rust, built on [Laravel for Rust](https://laravel.com/rust/docs).
+Laravel Rust Dashboard is a multi-tenant SaaS dashboard in Rust, built on [Laravel for Rust](https://laravel.com/rust/docs).
 Its UI is server-rendered with MiniJinja templates on AdminLTE, made interactive with htmx and Alpine.js,
 with no JavaScript build step. Start your next SaaS with teams, billing, an admin panel and an API already in place.
 
@@ -55,11 +55,11 @@ Every topic lives in the [`docs`](./docs) folder. The framework itself is docume
 
 ## Get Involved
 
-Help shape Laravel Dashboard! Submit pull requests to the [official repository](https://github.com/esyede/laravel-rust-dashboard)
+Help shape Laravel Rust Dashboard! Submit pull requests to the [official repository](https://github.com/esyede/laravel-rust-dashboard)
 or open an [issue](https://github.com/esyede/laravel-rust-dashboard/issues) to report a bug or suggest an idea.
 
 ## License
 
-Laravel Dashboard is released under the [MIT License](LICENSE.md). This means,
+Laravel Rust Dashboard is released under the [MIT License](LICENSE.md). This means,
 you can modify, redistribute, and use it for personal or commercial purposes, as long as the original attribution is included.
 No warranties or liabilities are provided for any damages.

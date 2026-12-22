@@ -16,7 +16,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 	--mount=type=cache,target=/src/target \
 	cargo build --release --locked \
 	&& mkdir -p /out/storage/app /out/storage/logs \
-	&& cp target/release/laravel-dashboard /out/laravel-dashboard
+	&& cp target/release/laravel-rust-dashboard /out/laravel-rust-dashboard
 
 # Run: no shell or package manager, glibc, CA certificates and time zones
 # only, as an unprivileged user. storage/ (logs, local uploads and backups,
@@ -24,7 +24,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # S3 and a server database.
 FROM gcr.io/distroless/cc-debian13:nonroot
 WORKDIR /app
-COPY --from=build /out/laravel-dashboard /app/laravel-dashboard
+COPY --from=build /out/laravel-rust-dashboard /app/laravel-rust-dashboard
 COPY --from=build /src/public /app/public
 COPY --from=build /src/lang /app/lang
 COPY --from=build /src/resources/views /app/resources/views
@@ -43,4 +43,4 @@ VOLUME ["/app/storage"]
 # flight after SIGTERM: give the container longer than that to stop
 # (docker run --stop-timeout 30).
 # Probes: GET /up (alive) and /ready (take traffic).
-ENTRYPOINT ["/app/laravel-dashboard"]
+ENTRYPOINT ["/app/laravel-rust-dashboard"]

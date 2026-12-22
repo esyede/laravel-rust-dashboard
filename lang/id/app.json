@@ -1,5 +1,5 @@
 {
-  "name": "Laravel Dashboard",
+  "name": "Laravel Rust Dashboard",
   "footer": {
     "terms": "Ketentuan",
     "privacy": "Privasi"
@@ -17,7 +17,7 @@
     "maintenance_title": "Sedang dalam pemeliharaan",
     "maintenance_body": "Kami akan segera kembali. Silakan coba lagi dalam beberapa menit."
   },
-  "brand": "Laravel Dashboard",
+  "brand": "Laravel Rust Dashboard",
   "nav": {
     "dashboard": "Dasbor",
     "teams": "Tim",

@@ -105,7 +105,7 @@ keys and the SMTP password at their providers.
 | `queue:work`, `schedule:work` | the worker and the scheduler (`laravel dev` starts both) |
 
 Run them as `laravel <command>` (or `cargo run -- <command>`) in
-development, and `./laravel-dashboard <command>` in production.
+development, and `./laravel-rust-dashboard <command>` in production.
 
 ---
 

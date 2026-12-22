@@ -2703,42 +2703,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "laravel-dashboard"
-version = "0.1.0"
-dependencies = [
- "aes-gcm",
- "ammonia",
- "base64 0.23.1",
- "ciborium",
- "data-encoding",
- "dotenvy",
- "ed25519-dalek",
- "hex",
- "hickory-resolver",
- "hmac 0.12.1",
- "ipnet",
- "laravel-rust",
- "lettre",
- "mimalloc",
- "p256",
- "qrcode",
- "rand 0.8.8",
- "regex",
- "rsa",
- "serde",
- "serde_json",
- "sha1 0.10.7",
- "sha2 0.10.9",
- "sqlparser",
- "thiserror",
- "tokio",
- "tower-http 0.7.1",
- "tracing",
- "url",
- "zip",
-]
-
-[[package]]
 name = "laravel-rust"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2933,6 +2897,42 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "laravel-rust-dashboard"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm",
+ "ammonia",
+ "base64 0.23.1",
+ "ciborium",
+ "data-encoding",
+ "dotenvy",
+ "ed25519-dalek",
+ "hex",
+ "hickory-resolver",
+ "hmac 0.12.1",
+ "ipnet",
+ "laravel-rust",
+ "lettre",
+ "mimalloc",
+ "p256",
+ "qrcode",
+ "rand 0.8.8",
+ "regex",
+ "rsa",
+ "serde",
+ "serde_json",
+ "sha1 0.10.7",
+ "sha2 0.10.9",
+ "sqlparser",
+ "thiserror",
+ "tokio",
+ "tower-http 0.7.1",
+ "tracing",
+ "url",
+ "zip",
 ]
 
 [[package]]
