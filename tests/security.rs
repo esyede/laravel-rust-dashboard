@@ -209,8 +209,9 @@ async fn a_locked_locale_wins_in_mail(_app: Application) -> laravel::Result<()> 
     let mail = mail::fake();
     app::services::mail::send("account.deleted", "en", "x@example.com", &[]).await?;
     let queued = mail.queued::<Message>();
-    let indonesian = app::services::mail::render("account.deleted", "id", "Laravel", &[])?.0;
-    let english = app::services::mail::render("account.deleted", "en", "Laravel", &[])?.0;
+    let name = settings::Settings::load().await?.string("app.name");
+    let indonesian = app::services::mail::render("account.deleted", "id", &name, &[])?.0;
+    let english = app::services::mail::render("account.deleted", "en", &name, &[])?.0;
     assert_ne!(indonesian, english);
     assert_eq!(queued[0].subject(), indonesian.as_str());
     Ok(())

@@ -417,8 +417,12 @@ impl Settings {
             read_rows().await?
         } else {
             let cached = async {
-                let version = cache::get::<i64>(VERSION_KEY).await?.unwrap_or_default();
-                cache::remember(&format!("{CACHE_KEY}.{version}"), (ttl as i64).seconds(), read_rows).await
+                // The memo keeps both reads for the rest of the request or job.
+                let cache = cache::memo()?;
+                let version = cache.get::<i64>(VERSION_KEY).await?.unwrap_or_default();
+                cache
+                    .remember(&format!("{CACHE_KEY}.{version}"), (ttl as i64).seconds(), read_rows)
+                    .await
             };
             match cached.await {
                 Ok(stored) => stored,

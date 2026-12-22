@@ -78,6 +78,13 @@ pub async fn pending(team: &Team) -> laravel::Result<Vec<TeamInvitation>> {
         .await
 }
 
+pub async fn pending_count(team: &Team) -> laravel::Result<u64> {
+    TeamInvitation::query()
+        .filter(TeamInvitation::team_id.eq(team.id) & TeamInvitation::accepted_at.is_null())
+        .count()
+        .await
+}
+
 pub async fn find_by_token(raw: &str) -> laravel::Result<Option<TeamInvitation>> {
     TeamInvitation::first_where(TeamInvitation::token_hash.eq(hash_token(raw))).await
 }

@@ -85,7 +85,10 @@ async fn share_page_data(request: &Request) {
         );
     }
 
-    if let Some(user) = &user {
+    // An image shows no sidebar; its error page is the guest card.
+    if let Some(user) = &user
+        && !is_content_image(&path)
+    {
         let unread = if settings.feature("notifications") {
             unread_count(user.id).await
         } else {
@@ -265,4 +268,24 @@ async fn member_or_suspended_notice(request: &Request) -> Option<User> {
 /// `5` for `/teams/5/…`.
 fn team_in_path(path: &str) -> Option<u64> {
     path.strip_prefix("/teams/")?.split('/').next()?.parse().ok()
+}
+
+/// `/media/news/{file}` and `/banners/{banner}/image`.
+fn is_content_image(path: &str) -> bool {
+    path.starts_with(crate::services::content::NEWS_IMAGE_PATH)
+        || (path.starts_with("/banners/") && path.ends_with("/image"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_content_image;
+
+    #[test]
+    fn only_content_images_skip_the_sidebar() {
+        assert!(is_content_image("/media/news/a.png"));
+        assert!(is_content_image("/banners/5/image"));
+        assert!(!is_content_image("/news/5"));
+        assert!(!is_content_image("/teams/5/dashboard"));
+        assert!(!is_content_image("/admin/banners/5/image"));
+    }
 }

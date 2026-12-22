@@ -97,12 +97,16 @@ pub async fn team_and_role_of(user: &User) -> laravel::Result<Option<(Team, Stri
 }
 
 /// The team behind `/teams/{team}` with the member's role, or `None` for
-/// strangers (the caller answers 403).
+/// strangers (the caller answers 403). Read once per request, by the shell
+/// and the handler: after a write, ask `role_in` instead.
 pub async fn membership(user: &User, team_id: u64) -> laravel::Result<Option<(Team, String)>> {
-    let Some(team) = Team::find(team_id).await? else {
-        return Ok(None);
-    };
-    Ok(role_in(&team, user.id).await?.map(|role| (team, role)))
+    laravel::once_for((user.id, team_id), async |(user_id, team_id)| {
+        let Some(team) = Team::find(team_id).await? else {
+            return Ok(None);
+        };
+        Ok(role_in(&team, user_id).await?.map(|role| (team, role)))
+    })
+    .await
 }
 
 /// Every team the member belongs to, by name.

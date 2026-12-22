@@ -434,7 +434,7 @@ async fn admins_connect_google_drive_with_the_pasted_address(app: Application) -
         .await
         .assert_session_has("flash.success", "ui.features.gdrive_disconnected");
     assert!(
-        app::services::settings::Settings::load()
+        app.scope(app::services::settings::Settings::load)
             .await?
             .string("gdrive.refresh_token")
             .is_empty()

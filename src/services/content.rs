@@ -101,23 +101,23 @@ fn sniff_banner(data: &[u8], max_mb: i64) -> Result<&'static str, &'static str> 
     })
 }
 
-/// The slides members see, in display order.
-pub async fn active_banners() -> laravel::Result<Vec<Banner>> {
+/// The first `limit` slides members see, in display order.
+async fn active_banners(limit: u64) -> laravel::Result<Vec<Banner>> {
     Banner::query()
         .filter(Banner::is_active.eq(true))
         .order_by(Banner::sort_order)
         .order_by(Banner::id)
+        .limit(limit)
         .get()
         .await
 }
 
 /// The dashboard carousel: `banners.dashboard_count` active slides.
 pub async fn banner_slides() -> laravel::Result<Vec<serde_json::Value>> {
-    let limit = Settings::load().await?.int("banners.dashboard_count").max(0) as usize;
-    Ok(active_banners()
+    let limit = Settings::load().await?.int("banners.dashboard_count").max(0) as u64;
+    Ok(active_banners(limit)
         .await?
         .into_iter()
-        .take(limit)
         .map(|row| {
             let link = row.link_url.clone().unwrap_or_default();
             json!({

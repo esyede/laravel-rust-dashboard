@@ -96,6 +96,10 @@ More than one instance needs a shared cache and session store
 across instances. Backups, restores and archive deletions take a lock and
 never overlap.
 
+For more throughput set both to `redis` (with `REDIS_URL`): every request
+reads its session, cached settings and rate limits there instead of the
+database. Switching the session store signs everyone out once.
+
 ## Access logs and payment recovery
 
 Configure the load balancer and reverse proxy to redact token-bearing paths, including

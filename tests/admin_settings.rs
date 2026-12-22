@@ -4,6 +4,12 @@ use laravel::mail::{self, Message};
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
+/// The settings as the next request reads them: they are kept for the rest
+/// of a scope, and a test is one scope.
+async fn saved(app: &Application) -> laravel::Result<Settings> {
+    app.scope(Settings::load).await
+}
+
 async fn root() -> laravel::Result<Admin> {
     create!(Admin {
         name: "Root",
@@ -99,7 +105,7 @@ async fn each_card_saves_only_its_own_settings(app: Application) -> laravel::Res
         .form(vec![("card", "maintenance"), ("maintenance", "true")])
         .await
         .assert_redirect_to("/admin/settings");
-    let settings = Settings::load().await?;
+    let settings = saved(&app).await?;
     assert!(settings.bool("app.maintenance"));
     assert!(settings.bool("app.lock_locale"));
     assert!(settings.bool("login.check_mx"));
@@ -110,7 +116,7 @@ async fn each_card_saves_only_its_own_settings(app: Application) -> laravel::Res
         .form(form(&[("card", "login_guard"), ("settings[login__check_mx]", "")]))
         .await
         .assert_redirect_to("/admin/settings");
-    let settings = Settings::load().await?;
+    let settings = saved(&app).await?;
     assert!(!settings.bool("login.check_mx"));
     assert!(settings.bool("app.maintenance"));
     assert!(settings.bool("app.lock_locale"));
@@ -233,7 +239,7 @@ async fn the_mail_card_stores_its_secret_encrypted_and_keeps_it_when_left_empty(
         ]))
         .await
         .assert_redirect_to("/admin/settings");
-    let settings = Settings::load().await?;
+    let settings = saved(&app).await?;
     assert_eq!(settings.string("mail.host"), "smtp.acme.test");
     assert_eq!(settings.int("mail.port"), 587);
     assert_eq!(settings.string("mail.password"), "hunter22");
@@ -252,14 +258,14 @@ async fn the_mail_card_stores_its_secret_encrypted_and_keeps_it_when_left_empty(
         .form(form(&[("settings[mail__password]", "")]))
         .await
         .assert_redirect();
-    assert_eq!(Settings::load().await?.string("mail.password"), "hunter22");
+    assert_eq!(saved(&app).await?.string("mail.password"), "hunter22");
 
     app.patch("/admin/settings")
         .acting_as(&admin)
         .form(form(&[("clear[mail__password]", "1")]))
         .await
         .assert_redirect();
-    assert_eq!(Settings::load().await?.string("mail.password"), "");
+    assert_eq!(saved(&app).await?.string("mail.password"), "");
     Ok(())
 }
 

@@ -170,7 +170,7 @@ async fn the_admin_offers_and_withdraws_apps_for_every_team(app: Application) ->
         .form([("settings[limits__reminders]", "3")])
         .await
         .assert_redirect_to("/admin/applications");
-    assert_eq!(settings::Settings::load().await?.int("limits.reminders"), 3);
+    assert_eq!(app.scope(settings::Settings::load).await?.int("limits.reminders"), 3);
     app.patch("/admin/applications/nope")
         .acting_as(&admin)
         .form([("enabled", "true")])

@@ -1,4 +1,4 @@
-use app::models::{Team, User};
+use app::models::{Team, TeamUser, User};
 use app::services::team;
 use laravel::model::create;
 use laravel::testing::prelude::*;
@@ -533,5 +533,27 @@ async fn a_resubmitted_team_create_makes_one_team(_app: Application) -> laravel:
     let again = team::create_team(&mut owner, "Acme").await?.expect("same team");
 
     assert_eq!(first.id, again.id);
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_dashboard_lists_five_members_and_counts_them_all(app: Application) -> laravel::Result<()> {
+    let mut owner = onboarded("m0@example.com").await?;
+    let team = team::create_team(&mut owner, "Acme").await?.expect("team");
+    for n in 1..7 {
+        let member = onboarded(&format!("m{n}@example.com")).await?;
+        create!(TeamUser {
+            team_id: team.id,
+            user_id: member.id,
+            role: "viewer"
+        })
+        .await?;
+    }
+    app.get(format!("/teams/{}/dashboard", team.id))
+        .acting_as(&owner)
+        .await
+        .assert_see(r#"data-members="7""#)
+        .assert_see("m4@example.com")
+        .assert_dont_see("m5@example.com");
     Ok(())
 }

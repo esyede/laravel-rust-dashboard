@@ -17,7 +17,7 @@ use crate::services::team;
 use crate::support::{lang, nav, series};
 
 /// How many members the dashboard lists (Manage shows them all).
-const DASHBOARD_MEMBERS: usize = 5;
+const DASHBOARD_MEMBERS: u64 = 5;
 
 #[laravel::input]
 #[validate(authenticated)]
@@ -68,8 +68,10 @@ pub async fn dashboard(
     let memberships = TeamUser::query()
         .filter(TeamUser::team_id.eq(team.id))
         .order_by(TeamUser::id)
+        .limit(DASHBOARD_MEMBERS)
         .get()
         .await?;
+    let member_total = TeamUser::query().filter(TeamUser::team_id.eq(team.id)).count().await?;
     let users = User::find_many(memberships.iter().map(|m| m.user_id).collect::<Vec<_>>()).await?;
     let members: Vec<serde_json::Value> = memberships
         .iter()
@@ -84,7 +86,6 @@ pub async fn dashboard(
                 "is_owner": is_owner,
             }))
         })
-        .take(DASHBOARD_MEMBERS)
         .collect();
 
     let slots_used = invitations::slots_used(&team).await?;
@@ -146,7 +147,7 @@ pub async fn dashboard(
         },
     )
     .await?;
-    let pending = invitations::pending(&team).await?.len();
+    let pending = invitations::pending_count(&team).await?;
     let banners = if settings.feature("banners") {
         content::banner_slides().await?
     } else {
@@ -166,7 +167,7 @@ pub async fn dashboard(
             permissions,
             invitations_on,
             members,
-            member_total => memberships.len(),
+            member_total,
             slots_used,
             invite_limit,
             seats_left,
