@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 command -v cargo >/dev/null || { echo "cargo not found"; exit 1; }
 
 TARGET="${1:-}"
-NAME=saas-starter
+NAME=laravel-dashboard
 
 # Shown on the admin dashboard; override with VERSION=…
 VERSION="${VERSION:-$(git describe --tags --always --dirty 2>/dev/null || echo dev)}"

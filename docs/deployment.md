@@ -3,7 +3,7 @@
 ## Build a release
 
 ```bash
-./release.sh                            # dist/saas-starter-<version>.tar.gz for this machine
+./release.sh                            # dist/laravel-dashboard-<version>.tar.gz for this machine
 ./release.sh x86_64-unknown-linux-gnu   # another target (its toolchain and linker installed)
 ```
 
@@ -37,8 +37,8 @@ under the same keys first.
 On every release:
 
 ```bash
-./saas-starter migrate --force
-./saas-starter admin:create admin@example.com "Your Name"   # first deploy only
+./laravel-dashboard migrate --force
+./laravel-dashboard admin:create admin@example.com "Your Name"   # first deploy only
 ```
 
 Then restart the three processes (see [Getting Started](getting-started.md#run)):
@@ -53,11 +53,11 @@ The `Dockerfile` builds the release binary and copies it with `public/`,
 certificates and time zones; no shell) that runs as an unprivileged user.
 
 ```bash
-docker build --build-arg VERSION=$(git describe --tags --always --dirty) -t saas-starter .
-docker run --rm --env-file prod.env -v app-storage:/app/storage saas-starter migrate --force
-docker run -d --name web --env-file prod.env -v app-storage:/app/storage -p 8000:8000 --stop-timeout 30 saas-starter
-docker run -d --name worker --env-file prod.env -v app-storage:/app/storage --stop-timeout 30 saas-starter queue:work
-docker run -d --name scheduler --env-file prod.env -v app-storage:/app/storage saas-starter schedule:work
+docker build --build-arg VERSION=$(git describe --tags --always --dirty) -t laravel-dashboard .
+docker run --rm --env-file prod.env -v app-storage:/app/storage laravel-dashboard migrate --force
+docker run -d --name web --env-file prod.env -v app-storage:/app/storage -p 8000:8000 --stop-timeout 30 laravel-dashboard
+docker run -d --name worker --env-file prod.env -v app-storage:/app/storage --stop-timeout 30 laravel-dashboard queue:work
+docker run -d --name scheduler --env-file prod.env -v app-storage:/app/storage laravel-dashboard schedule:work
 ```
 
 The image is configured with environment variables only (there is no `.env`
@@ -80,7 +80,7 @@ HTTP_TRUSTED_PROXIES=10.0.0.0/8       # behind a load balancer: its addresses or
 HTTP_PROXY_HEADER=X-Forwarded-For     # and the header it names the client in
 ```
 
-Generate a key with `./saas-starter key:generate --show`. SMTP, payment
+Generate a key with `./laravel-dashboard key:generate --show`. SMTP, payment
 gateways, limits and features are set in the admin panel, not in the
 environment.
 

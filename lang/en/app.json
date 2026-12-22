@@ -1,5 +1,5 @@
 {
-  "name": "SaaS Starter",
+  "name": "Laravel Dashboard",
   "footer": {
     "terms": "Terms",
     "privacy": "Privacy"
@@ -17,7 +17,7 @@
     "maintenance_title": "Under maintenance",
     "maintenance_body": "We'll be back shortly. Please try again in a few minutes."
   },
-  "brand": "SaaS Starter",
+  "brand": "Laravel Dashboard",
   "nav": {
     "dashboard": "Dashboard",
     "teams": "Team",

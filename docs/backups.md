@@ -64,7 +64,7 @@ private.
 ## Google Drive
 
 Google requires every app that reaches Drive to have its own OAuth client,
-and its name is what Google's sign-in page shows. The starter kit ships none:
+and its name is what Google's sign-in page shows. This project ships none:
 as the developer of your app, make one once (free, about 5 minutes) with the
 app owner's Google account:
 
