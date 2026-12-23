@@ -119,8 +119,12 @@ async fn enforce_limit(user: &User, keep: u64) -> laravel::Result<()> {
         return Ok(());
     }
     let others: Vec<UserDevice> = active(user).await?.into_iter().filter(|row| row.id != keep).collect();
-    for row in others.iter().skip(limit as usize - 1) {
-        revoke(row).await?;
+    let surplus: Vec<u64> = others.iter().skip(limit as usize - 1).map(|row| row.id).collect();
+    if !surplus.is_empty() {
+        db::table("user_devices")
+            .filter(col("id").is_in(surplus))
+            .update(values! { revoked_at: laravel::now().timestamp(), revoke_token_hash: None::<String> })
+            .await?;
     }
     Ok(())
 }
@@ -217,14 +221,11 @@ pub async fn revoke_one(user: &User, id: u64) -> laravel::Result<Option<UserDevi
 
 /// Signs out every device of the member but `keep`; returns how many.
 pub async fn revoke_others(user: &User, keep: Option<u64>) -> laravel::Result<usize> {
-    let mut count = 0;
-    for row in active(user).await? {
-        if Some(row.id) != keep {
-            revoke(&row).await?;
-            count += 1;
-        }
-    }
-    Ok(count)
+    let count = db::table("user_devices")
+        .filter(col("user_id").eq(user.id) & col("revoked_at").is_null() & col("id").ne(keep.unwrap_or_default()))
+        .update(values! { revoked_at: laravel::now().timestamp(), revoke_token_hash: None::<String> })
+        .await?;
+    Ok(count as usize)
 }
 
 /// The active device behind a "this wasn't me" link.

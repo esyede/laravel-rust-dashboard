@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
+use laravel::cache;
 use laravel::db::{self, col, values};
 use laravel::model::create;
 use laravel::prelude::*;
@@ -16,10 +17,11 @@ use laravel::time::civil::DateTime;
 use regex::Regex;
 use serde_json::json;
 
+use crate::config::site::Site;
 use crate::models::{Admin, Banner, News, NewsRead, User};
-use crate::services::settings::Settings;
+use crate::services::settings::{self, Settings};
 use crate::support::images::{self, Problem};
-use crate::support::{lang, resubmit, timezones};
+use crate::support::{lang, resubmit, shared, timezones};
 
 pub const BANNER_FOLDER: &str = "banners";
 pub const NEWS_IMAGE_FOLDER: &str = "news-images";
@@ -114,6 +116,69 @@ async fn active_banners(limit: u64) -> laravel::Result<Vec<Banner>> {
 
 /// The dashboard carousel: `banners.dashboard_count` active slides.
 pub async fn banner_slides() -> laravel::Result<Vec<serde_json::Value>> {
+    Ok(dashboard_content().await?.banners)
+}
+
+/// What every member's dashboard shows alike.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct DashboardContent {
+    banners: Vec<serde_json::Value>,
+    news: Vec<serde_json::Value>,
+}
+
+/// Reads the content through the cache store. It is kept under the settings
+/// version, which every content write bumps too, for as long as the settings
+/// are, and never past the moment the next article goes live.
+#[laravel::once]
+async fn dashboard_content() -> laravel::Result<DashboardContent> {
+    let ttl = laravel::config().section::<Site>().settings_cache_ttl as i64;
+    if ttl == 0 {
+        return read_dashboard_content().await;
+    }
+    let key = match settings::version().await {
+        Ok(version) => format!("content.dashboard.{version}"),
+        Err(error) => {
+            tracing::error!(%error, "content cache unavailable; reading the tables");
+            return read_dashboard_content().await;
+        }
+    };
+    if let Ok(Some(content)) = cache::get::<DashboardContent>(&key).await {
+        return Ok(content);
+    }
+    // Kept for the request before the turn, so loading takes one turn only.
+    Settings::load().await?;
+    let _turn = shared::turn(&key).await;
+    if let Ok(Some(content)) = cache::get::<DashboardContent>(&key).await {
+        return Ok(content);
+    }
+    let content = read_dashboard_content().await?;
+    let next = News::query()
+        .filter(News::published_at.gt(now_second()))
+        .order_by(News::published_at)
+        .first()
+        .await?
+        .and_then(|row| row.published_at);
+    let ttl = next.map_or(ttl, |at| {
+        ttl.min(at.as_second() - laravel::now().timestamp().as_second())
+    });
+    if ttl > 0
+        && let Err(error) = cache::put(&key, &content, ttl.seconds()).await
+    {
+        tracing::warn!(%error, "content cache: not stored");
+    }
+    Ok(content)
+}
+
+async fn read_dashboard_content() -> laravel::Result<DashboardContent> {
+    let limit = Settings::load().await?.int("news.dashboard_count").max(1) as u64;
+    let news = published(limit, 0).await?;
+    Ok(DashboardContent {
+        banners: read_banner_slides().await?,
+        news: news.iter().map(|row| card(row, 90)).collect(),
+    })
+}
+
+async fn read_banner_slides() -> laravel::Result<Vec<serde_json::Value>> {
     let limit = Settings::load().await?.int("banners.dashboard_count").max(0) as u64;
     Ok(active_banners(limit)
         .await?
@@ -172,6 +237,7 @@ async fn store_banner(input: BannerInput) -> laravel::Result<Banner> {
     if created.is_err() {
         remove(BANNER_FOLDER, &name).await;
     }
+    settings::forget_cache().await;
     created
 }
 
@@ -201,6 +267,7 @@ pub async fn update_banner(row: &Banner, input: BannerInput) -> laravel::Result<
         .filter(col("id").eq(row.id) & col("image_file").eq(row.image_file.as_str()))
         .update(values)
         .await;
+    settings::forget_cache().await;
     match (saved, image) {
         (Ok(1), Some(_)) => remove(BANNER_FOLDER, &row.image_file).await,
         (Ok(1), None) => {}
@@ -233,6 +300,7 @@ pub async fn delete_banner(row: &Banner) -> laravel::Result<()> {
         Ok(current)
     })
     .await?;
+    settings::forget_cache().await;
     if let Some(image) = image {
         remove(BANNER_FOLDER, &image).await;
     }
@@ -327,7 +395,7 @@ fn fill(
 /// returns the article made, so members are not notified twice.
 pub async fn create_news(admin: &Admin, input: &NewsInput, zone: &str) -> laravel::Result<News> {
     let (title, body, format, published_at) = fill(input, None, zone);
-    db::transaction(async |_| {
+    let news = db::transaction(async |_| {
         db::table("admins")
             .filter(col("id").eq(admin.id))
             .lock_for_update()
@@ -351,7 +419,9 @@ pub async fn create_news(admin: &Admin, input: &NewsInput, zone: &str) -> larave
         })
         .await
     })
-    .await
+    .await?;
+    settings::forget_cache().await;
+    Ok(news)
 }
 
 pub async fn update_news(row: &News, input: &NewsInput, zone: &str) -> laravel::Result<()> {
@@ -366,6 +436,7 @@ pub async fn update_news(row: &News, input: &NewsInput, zone: &str) -> laravel::
             updated_at: laravel::now().timestamp(),
         })
         .await?;
+    settings::forget_cache().await;
     Ok(())
 }
 
@@ -375,6 +446,7 @@ pub async fn delete_news(row: &News) -> laravel::Result<()> {
         .delete()
         .await?;
     db::table("news").filter(col("id").eq(row.id)).delete().await?;
+    settings::forget_cache().await;
     Ok(())
 }
 
@@ -460,23 +532,29 @@ pub async fn neighbors(row: &News) -> laravel::Result<(Option<News>, Option<News
 /// List cards: title, excerpt (`excerpt` characters, 0 = none), date,
 /// readers and whether the member has opened it.
 pub async fn cards(user: &User, rows: &[News], excerpt: usize) -> laravel::Result<Vec<serde_json::Value>> {
-    let read = read_ids(user, &rows.iter().map(|row| row.id).collect::<Vec<_>>()).await?;
-    Ok(rows
-        .iter()
-        .map(|row| {
-            json!({
-                "id": row.id, "title": row.title,
-                "excerpt": excerpt_of(&plain_text(&row.body, &row.format), excerpt),
-                "published_at": row.published_at, "views": row.views, "read": read.contains(&row.id),
-            })
-        })
-        .collect())
+    mark_read(user, rows.iter().map(|row| card(row, excerpt)).collect()).await
+}
+
+fn card(row: &News, excerpt: usize) -> serde_json::Value {
+    json!({
+        "id": row.id, "title": row.title,
+        "excerpt": excerpt_of(&plain_text(&row.body, &row.format), excerpt),
+        "published_at": row.published_at, "views": row.views,
+    })
+}
+
+async fn mark_read(user: &User, mut cards: Vec<serde_json::Value>) -> laravel::Result<Vec<serde_json::Value>> {
+    let ids: Vec<u64> = cards.iter().filter_map(|card| card["id"].as_u64()).collect();
+    let read = read_ids(user, &ids).await?;
+    for card in &mut cards {
+        card["read"] = card["id"].as_u64().is_some_and(|id| read.contains(&id)).into();
+    }
+    Ok(cards)
 }
 
 /// The dashboard's latest news (`news.dashboard_count` articles).
 pub async fn latest_cards(user: &User) -> laravel::Result<Vec<serde_json::Value>> {
-    let limit = Settings::load().await?.int("news.dashboard_count").max(1) as u64;
-    cards(user, &published(limit, 0).await?, 90).await
+    mark_read(user, dashboard_content().await?.news).await
 }
 
 pub fn reading_minutes(text: &str) -> i64 {
@@ -785,31 +863,32 @@ async fn notify_members(row: &News, mut cursor: u64) -> laravel::Result<(u64, bo
     let mut titles: HashMap<String, String> = HashMap::new();
     let mut written = 0;
     loop {
-        let members = User::query()
-            .filter(User::id.gt(cursor) & User::suspended_at.is_null() & User::terms_accepted_at.is_not_null())
-            .order_by(User::id)
+        let members: Vec<(u64, String)> = db::table("users")
+            .select(["id", "locale"])
+            .filter(col("id").gt(cursor) & col("suspended_at").is_null() & col("terms_accepted_at").is_not_null())
+            .order_by(col("id").asc())
             .limit(NOTIFY_BATCH)
             .get()
             .await?;
         let Some(last) = members.last() else {
             return Ok((written, true));
         };
-        let next = last.id;
+        let next = last.0;
         let batch: Vec<_> = members
             .iter()
-            .map(|member| {
+            .map(|(id, locale)| {
                 let title = titles
-                    .entry(member.locale.clone())
+                    .entry(locale.clone())
                     .or_insert_with(|| {
                         lang::get_with(
-                            &member.locale,
+                            locale,
                             "notification.news.published.title",
                             &[("title", row.title.clone())],
                         )
                     })
                     .clone();
                 values! {
-                    user_id: member.id,
+                    user_id: *id,
                     "type": "news.published",
                     title: title,
                     body: &body,

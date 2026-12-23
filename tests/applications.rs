@@ -495,7 +495,8 @@ async fn reminders_go_out_on_time_and_repeat(app: Application) -> laravel::Resul
         .acting_as(&owner)
         .await;
     app.travel(1.day());
-    assert_eq!(reminders::send_due().await?, 0);
+    // A run of its own, as the scheduler's: the first ones read the switch.
+    assert_eq!(app.scope(reminders::send_due).await?, 0);
     mail.assert_queued_times::<Message>(3);
     assert!(Reminder::find(reminder.id).await?.unwrap().next_run_at > Some(next));
     Ok(())

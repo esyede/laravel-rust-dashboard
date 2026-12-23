@@ -6,9 +6,11 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Write};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::Poll;
 
 use laravel::cache;
 use laravel::prelude::*;
@@ -18,8 +20,9 @@ use rand::RngCore;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tokio::io::AsyncWriteExt;
 
-use crate::models::{Banner, KycSubmission, News};
+use crate::models::{Banner, News};
 use crate::services::backup_crypt::{self, Kind};
 use crate::services::backup_db::{self, zip_error};
 use crate::services::backup_disks::{self, BackupDisk};
@@ -144,10 +147,6 @@ async fn remove_unreferenced_uploads() -> laravel::Result<()> {
     Ok(())
 }
 
-fn sha256(data: &[u8]) -> String {
-    hex::encode(Sha256::digest(data))
-}
-
 /// A private work folder, removed when dropped.
 pub struct WorkDir(PathBuf);
 
@@ -259,7 +258,13 @@ async fn run_locked() -> laravel::Result<RunResult> {
     // Boxed here and below: the archive work is a deep future, kept off
     // the caller's stack (debug builds on MySQL overflowed it).
     let started_at = laravel::now().timestamp().as_second();
-    let result = Box::pin(run_inner()).await;
+    // A panic is recorded as a failed backup too.
+    let mut work = Box::pin(run_inner());
+    let result = std::future::poll_fn(|cx| {
+        catch_unwind(AssertUnwindSafe(|| work.as_mut().poll(cx)))
+            .unwrap_or_else(|_| Poll::Ready(Err(laravel::Error::msg("the backup panicked"))))
+    })
+    .await;
     if let Err(error) = record_health(started_at, result.as_ref().ok()).await {
         tracing::error!(%error, "backup health update failed");
         if result.is_ok() {
@@ -375,7 +380,7 @@ async fn run_inner() -> laravel::Result<RunResult> {
     disk.put(&index_key(&name), index).await?;
 
     let outcome = async {
-        let sent = Box::pin(store_blobs(&disk, &manifest.files, &mut stored)).await?;
+        let sent = Box::pin(store_blobs(&disk, &manifest.files, &mut stored, work.0.join("upload"))).await?;
         let path = work.0.join(&name);
         let (source, sealed, key) = (zip.clone(), path.clone(), backup_crypt::current_key()?);
         laravel::task::spawn_blocking(move || backup_crypt::seal(&source, &sealed, &key)).await??;
@@ -406,15 +411,19 @@ async fn run_inner() -> laravel::Result<RunResult> {
 /// The upload keys the database refers to.
 async fn upload_keys() -> laravel::Result<Vec<String>> {
     let mut keys = Vec::new();
-    for row in KycSubmission::all().await? {
-        keys.push(upload_key(KYC_FOLDER, &row.document_file));
-        keys.push(upload_key(KYC_FOLDER, &row.selfie_file));
+    let documents: Vec<(String, String)> = laravel::db::table("kyc_submissions")
+        .select(["document_file", "selfie_file"])
+        .get()
+        .await?;
+    for (document, selfie) in documents {
+        keys.push(upload_key(KYC_FOLDER, &document));
+        keys.push(upload_key(KYC_FOLDER, &selfie));
     }
-    for row in Banner::all().await? {
-        keys.push(upload_key(BANNER_FOLDER, &row.image_file));
+    for image in Banner::query().pluck(Banner::image_file).await? {
+        keys.push(upload_key(BANNER_FOLDER, &image));
     }
-    for row in News::query().filter(News::format.eq("html")).get().await? {
-        for name in news_image_names(&row.body) {
+    for body in News::query().filter(News::format.eq("html")).pluck(News::body).await? {
+        for name in news_image_names(&body) {
             keys.push(upload_key(NEWS_IMAGE_FOLDER, name));
         }
     }
@@ -432,8 +441,12 @@ async fn hash_uploads(keys: Vec<String>) -> laravel::Result<(BTreeMap<String, St
             missing.push(key);
             continue;
         }
-        let data = storage::get_with_limit(&key, u64::MAX).await?;
-        files.insert(key, sha256(&data));
+        let mut hasher = Sha256::new();
+        let mut stream = storage::read_stream(&key).await?.stream;
+        while let Some(chunk) = stream.try_next().await? {
+            hasher.update(&chunk);
+        }
+        files.insert(key, hex::encode(hasher.finalize()));
     }
     Ok((files, missing))
 }
@@ -442,6 +455,7 @@ async fn store_blobs(
     disk: &BackupDisk,
     files: &BTreeMap<String, String>,
     stored: &mut HashSet<String>,
+    copy: PathBuf,
 ) -> laravel::Result<usize> {
     let mut sent = 0;
     for (key, hash) in files {
@@ -449,13 +463,21 @@ async fn store_blobs(
             stored.insert(hash.clone());
             continue;
         }
-        let data = storage::get_with_limit(key, u64::MAX).await?;
-        if &sha256(&data) != hash {
+        // Through a file, never whole in memory.
+        let mut hasher = Sha256::new();
+        let mut file = tokio::fs::File::create(&copy).await?;
+        let mut stream = storage::read_stream(key).await?.stream;
+        while let Some(chunk) = stream.try_next().await? {
+            hasher.update(&chunk);
+            file.write_all(&chunk).await?;
+        }
+        file.flush().await?;
+        if &hex::encode(hasher.finalize()) != hash {
             return Err(laravel::Error::msg(format!(
                 "backup upload {key} changed while the backup ran"
             )));
         }
-        disk.put(&blob_key(hash), data.to_vec()).await?;
+        disk.put_file(&blob_key(hash), &copy).await?;
         stored.insert(hash.clone());
         sent += 1;
     }
@@ -489,7 +511,7 @@ pub async fn list() -> laravel::Result<Vec<Archive>> {
 
 async fn list_on(disk: &BackupDisk) -> laravel::Result<Vec<Archive>> {
     let mut archives: Vec<Archive> = disk
-        .files(FOLDER)
+        .files(FOLDER, true)
         .await?
         .into_iter()
         .filter(|(name, _)| ARCHIVE_NAME.is_match(name))
@@ -523,7 +545,7 @@ async fn prune(disk: &BackupDisk, keep: i64) -> usize {
 async fn read_indexes(disk: &BackupDisk) -> laravel::Result<(HashMap<String, Index>, HashSet<String>)> {
     let mut indexes = HashMap::new();
     let mut archives = HashSet::new();
-    for (name, _) in disk.files(FOLDER).await? {
+    for (name, _) in disk.files(FOLDER, false).await? {
         if ARCHIVE_NAME.is_match(&name) {
             archives.insert(name.clone());
         }

@@ -87,8 +87,9 @@ impl BackupDisk {
         }
     }
 
-    /// The names and sizes of the files right in `dir` (none when missing).
-    pub async fn files(&self, dir: &str) -> laravel::Result<Vec<(String, u64)>> {
+    /// The names and sizes of the files right in `dir` (none when missing);
+    /// without `sizes` a storage disk is spared a request per file.
+    pub async fn files(&self, dir: &str, sizes: bool) -> laravel::Result<Vec<(String, u64)>> {
         match self {
             BackupDisk::Storage(disk) => {
                 let paths: Vec<String> = match disk.files(dir).try_collect().await {
@@ -99,7 +100,11 @@ impl BackupDisk {
                 let mut out = Vec::new();
                 for path in paths {
                     let name = path.rsplit('/').next().unwrap_or_default().to_string();
-                    let size = disk.size(&format!("{dir}/{name}")).await.unwrap_or(0);
+                    let size = if sizes {
+                        disk.size(&format!("{dir}/{name}")).await.unwrap_or(0)
+                    } else {
+                        0
+                    };
                     out.push((name, size));
                 }
                 Ok(out)

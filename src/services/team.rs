@@ -96,28 +96,62 @@ pub async fn team_and_role_of(user: &User) -> laravel::Result<Option<(Team, Stri
     membership(user, first.team_id).await
 }
 
+struct WithRole(Team, Option<String>);
+
+impl db::FromRow for WithRole {
+    fn from_row(row: &db::Row) -> laravel::Result<Self> {
+        Ok(Self(Team::from_row(row)?, row.try_get("member_role")?))
+    }
+}
+
 /// The team behind `/teams/{team}` with the member's role, or `None` for
 /// strangers (the caller answers 403). Read once per request, by the shell
 /// and the handler: after a write, ask `role_in` instead.
 pub async fn membership(user: &User, team_id: u64) -> laravel::Result<Option<(Team, String)>> {
     laravel::once_for((user.id, team_id), async |(user_id, team_id)| {
-        let Some(team) = Team::find(team_id).await? else {
-            return Ok(None);
-        };
-        Ok(role_in(&team, user_id).await?.map(|role| (team, role)))
+        // Both in one query: every team page asks.
+        let role = db::table("team_user")
+            .select(["role"])
+            .filter(col("team_id").eq(team_id) & col("user_id").eq(user_id))
+            .limit(1);
+        let found: Option<WithRole> = db::table("teams")
+            .select(("teams.*", role.alias("member_role")))
+            .filter(col("id").eq(team_id))
+            .first()
+            .await?;
+        Ok(found.and_then(|WithRole(team, role)| {
+            let role = if team.owner_id == user_id {
+                Some(ROLE_OWNER.into())
+            } else {
+                role
+            };
+            role.map(|role| (team, role))
+        }))
     })
     .await
 }
 
 /// Every team the member belongs to, by name.
 pub async fn teams_of(user: &User) -> laravel::Result<Vec<Team>> {
-    let ids = TeamUser::query()
-        .filter(TeamUser::user_id.eq(user.id))
-        .pluck(TeamUser::team_id)
+    teams_of_id(user.id).await
+}
+
+async fn teams_of_id(user_id: u64) -> laravel::Result<Vec<Team>> {
+    let mine = db::table("team_user")
+        .select(["team_id"])
+        .filter(col("user_id").eq(user_id));
+    let mut teams = Team::query()
+        .filter(Team::id.is_in(mine))
+        .order_by(Team::id)
+        .get()
         .await?;
-    let mut teams = Team::find_many(ids).await?;
     teams.sort_by_key(|team| team.name.to_lowercase());
     Ok(teams)
+}
+
+/// `teams_of`, read once per page: the sidebar and the page share it.
+pub async fn my_teams(user: &User) -> laravel::Result<Vec<Team>> {
+    laravel::once_for(user.id, teams_of_id).await
 }
 
 /// Whether the member may join another team under
@@ -151,7 +185,12 @@ pub async fn has_team(user: &User) -> laravel::Result<bool> {
 
 /// Whether the member may start another team under `limits.teams_per_user`.
 pub async fn can_create_team(user: &User) -> laravel::Result<bool> {
-    let owned = Team::query().filter(Team::owner_id.eq(user.id)).count().await? as i64;
+    // The sidebar lists them anyway, and an owner is a member of each.
+    let owned = my_teams(user)
+        .await?
+        .iter()
+        .filter(|team| team.owner_id == user.id)
+        .count() as i64;
     Ok(owned < Settings::load().await?.int("limits.teams_per_user"))
 }
 

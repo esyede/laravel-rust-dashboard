@@ -48,7 +48,11 @@ pub async fn throttle_api(request: Request, next: Next) -> laravel::Result<Respo
         .clamp(1, u32::MAX as i64) as u32;
     // The size is part of the key, so a changed setting starts a fresh bucket.
     let key = format!("api:token:{per_minute}:{}", hash_token(&raw));
-    match rate_limit::attempt(&key, Limit::per_minute(per_minute)).await? {
+    let attempt = match rate_limit::attempt(&key, Limit::per_minute(per_minute)).await {
+        Ok(attempt) => attempt,
+        Err(error) => return Ok(limiter_down(&request, &error).await),
+    };
+    match attempt {
         Ok(quota) => {
             let mut response = next.run(request).await;
             // A team over its own rate already says so in these headers.
@@ -93,13 +97,25 @@ pub async fn authenticate_token(mut request: Request, next: Next) -> laravel::Re
         .await?
         .clamp(1, u32::MAX as i64) as u32;
     let key = format!("api:team:{per_minute}:{}", team.id);
-    if let Err(throttled) = rate_limit::attempt(&key, Limit::per_minute(per_minute)).await? {
+    let attempt = match rate_limit::attempt(&key, Limit::per_minute(per_minute)).await {
+        Ok(attempt) => attempt,
+        Err(error) => return Ok(limiter_down(&request, &error).await),
+    };
+    if let Err(throttled) = attempt {
         warn_throttled(&request, "api:team");
         return Ok(too_many_requests(&throttled));
     }
     api_tokens::touch(&token).await;
     request.extensions_mut().insert(ApiCaller { token, user, team });
     Ok(next.run(request).await)
+}
+
+/// 503: the limiter's store does not answer, so try again later.
+async fn limiter_down(request: &Request, error: &laravel::Error) -> Response {
+    tracing::error!(%error, "rate limiter unavailable");
+    let mut response = api_error(request, 503, "unavailable", None).await;
+    response.headers_mut().insert("Retry-After", 5.into());
+    response
 }
 
 /// The plain `429` with `Retry-After` and the bucket's `X-RateLimit-*` headers.

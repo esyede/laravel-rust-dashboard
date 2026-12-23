@@ -187,11 +187,19 @@ pub async fn export(user: &User) -> laravel::Result<Value> {
     }))
 }
 
+#[derive(db::FromRow)]
+struct Properties {
+    id: u64,
+    #[db(json)]
+    properties: Option<Value>,
+}
+
 /// One UPDATE per distinct result and batch of ids, not per row: most rows
 /// share their properties (none at all, typically).
 async fn anonymize_activity(user_id: u64) -> laravel::Result<()> {
-    let rows = ActivityLog::query()
-        .filter(ActivityLog::actor_type.eq("user") & ActivityLog::actor_id.eq(user_id))
+    let rows: Vec<Properties> = db::table("activity_logs")
+        .select(["id", "properties"])
+        .filter(col("actor_type").eq("user") & col("actor_id").eq(user_id))
         .get()
         .await?;
     let mut groups: BTreeMap<String, (Value, Vec<u64>)> = BTreeMap::new();

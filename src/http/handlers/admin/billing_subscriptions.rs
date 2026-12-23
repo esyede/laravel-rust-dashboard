@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use laravel::auth::Authenticated;
+use laravel::db::{self, col};
 use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -25,13 +26,11 @@ pub async fn index(
     Query(filters): Query<Filters>,
 ) -> laravel::Result<Response> {
     let q = filters.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
-    let teams = match q {
-        Some(q) => Some(Team::query().filter(Team::name.contains(q)).pluck(Team::id).await?),
-        None => None,
-    };
+    let teams = q.map(|q| db::table("teams").select(["id"]).filter(col("name").contains(q)));
     let page = Subscription::query()
         .filter(teams.map(|ids| Subscription::team_id.is_in(ids)))
         .order_by(Subscription::updated_at.desc())
+        .order_by(Subscription::id.desc())
         .paginate(paging::per_page(filters.per_page))
         .await?
         .appends(&filters);

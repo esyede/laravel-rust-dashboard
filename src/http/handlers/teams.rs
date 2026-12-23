@@ -1,10 +1,8 @@
 //! Creating a member's teams and their dashboards.
 
 use laravel::auth::Authenticated;
-use laravel::cache;
 use laravel::db::col;
 use laravel::prelude::*;
-use laravel::time::ToSpan;
 use laravel::validation::ValidRequest;
 
 use crate::models::{ActivityLog, TeamUser, User};
@@ -14,7 +12,7 @@ use crate::services::entitlements;
 use crate::services::invitations;
 use crate::services::settings::Settings;
 use crate::services::team;
-use crate::support::{lang, nav, series};
+use crate::support::{lang, nav, series, shared};
 
 /// How many members the dashboard lists (Manage shows them all).
 const DASHBOARD_MEMBERS: u64 = 5;
@@ -128,9 +126,9 @@ pub async fn dashboard(
         .await?;
     let activity = activity::feed(activity).await?;
     let zone = settings.member_zone(&user.timezone);
-    let (activity_series, member_series) = cache::remember(
+    let (activity_series, member_series) = shared::remember(
         &format!("team.series.{}.{}.{zone}", team.id, laravel::now().in_tz(&zone)?.date()),
-        60.seconds(),
+        60,
         || async {
             let by_team = || Some(col("team_id").eq(team.id));
             laravel::Result::<_>::Ok((

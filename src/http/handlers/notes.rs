@@ -236,8 +236,8 @@ pub async fn destroy(
         session.flash("flash.error", "team.forbidden");
         return Ok(crate::support::htmx::location(&request, &url(&team, Some(&note))));
     }
+    note.clone().delete().await?;
     log(&request, &user, "note.deleted", &note).await;
-    note.delete().await?;
     session.flash("flash.success", "apps.notes.deleted");
     Ok(crate::support::htmx::location(&request, &url(&team, None)))
 }

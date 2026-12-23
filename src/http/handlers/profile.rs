@@ -45,7 +45,7 @@ pub async fn edit(Authenticated(user): Authenticated<User>) -> laravel::Result<R
             app_zone,
             two_factor => user.totp_confirmed_at.is_some(),
             joined => user.created_at,
-            teams => team::teams_of(&user).await?.len(),
+            teams => team::my_teams(&user).await?.len(),
             kyc_status => kyc::latest(&user).await?.map_or_else(|| "none".to_string(), |row| row.status),
         },
     )

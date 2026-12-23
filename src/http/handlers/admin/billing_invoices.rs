@@ -2,6 +2,7 @@
 //! payment timeline.
 
 use laravel::auth::Authenticated;
+use laravel::db::{self, col};
 use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -32,7 +33,7 @@ pub async fn index(
     let q = filters.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
     let search = match q {
         Some(q) => {
-            let teams = Team::query().filter(Team::name.contains(q)).pluck(Team::id).await?;
+            let teams = db::table("teams").select(["id"]).filter(col("name").contains(q));
             Some(Invoice::number.contains(q) | Invoice::team_id.is_in(teams) | Invoice::team_name.contains(q))
         }
         None => None,

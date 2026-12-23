@@ -114,10 +114,13 @@ pub async fn is_enabled(team: &Team, key: &str) -> laravel::Result<bool> {
 
 /// The keys of the team's `team_apps` rows, whatever the admin and plan say.
 pub async fn switched_on(team: &Team) -> laravel::Result<Vec<String>> {
-    TeamApp::query()
-        .filter(TeamApp::team_id.eq(team.id))
-        .pluck(TeamApp::app)
-        .await
+    laravel::once_for(team.id, async |team_id| {
+        TeamApp::query()
+            .filter(TeamApp::team_id.eq(team_id))
+            .pluck(TeamApp::app)
+            .await
+    })
+    .await
 }
 
 /// Switches the app on for the team; false when it already was.

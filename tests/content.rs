@@ -382,3 +382,44 @@ async fn a_resubmitted_create_makes_one_article_and_one_banner(app: Application)
     assert_eq!(Banner::query().filter(Banner::title.eq("Spring")).count().await?, 1);
     Ok(())
 }
+
+#[laravel::test]
+async fn dashboard_content_is_kept_until_it_changes_or_the_next_article_goes_live(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = admin().await?;
+    let (user, _) = member().await?;
+    let shown = async || {
+        app.scope(async || Ok::<_, laravel::Error>(content::latest_cards(&user).await?.len()))
+            .await
+    };
+    let input = |title: &str| content::NewsInput {
+        title: title.into(),
+        body: "<p>1</p>".into(),
+        format: "html",
+        publish: true,
+        published_at: String::new(),
+    };
+    assert_eq!(shown().await?, 0);
+    let first = content::create_news(&admin, &input("One"), "UTC").await?;
+    assert_eq!(shown().await?, 1);
+
+    // Straight into the table: nobody asks it again until the entry ends,
+    // which is when the next article goes live.
+    create!(News {
+        title: "Two",
+        body: "2",
+        format: "html",
+        published_at: laravel::now() + 10.seconds()
+    })
+    .await?;
+    assert_eq!(shown().await?, 1);
+    settings::forget_cache().await;
+    assert_eq!(shown().await?, 1);
+    app.travel(11.seconds());
+    assert_eq!(shown().await?, 2);
+
+    content::delete_news(&first).await?;
+    assert_eq!(shown().await?, 1);
+    Ok(())
+}

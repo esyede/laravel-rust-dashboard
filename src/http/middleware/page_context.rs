@@ -1,3 +1,4 @@
+use laravel::db::{self, col};
 use laravel::http::{Next, middleware};
 use laravel::prelude::*;
 
@@ -71,7 +72,15 @@ async fn share_page_data(request: &Request) {
         laravel::view::share(
             "nav",
             if admin.is_platform_operator() {
-                nav::admin(&path, &features, crate::services::kyc::pending_count().await)
+                nav::admin(
+                    &path,
+                    &features,
+                    if settings.feature("kyc") {
+                        crate::services::kyc::pending_count().await
+                    } else {
+                        0
+                    },
+                )
             } else {
                 nav::scoped_admin(
                     &path,
@@ -89,10 +98,10 @@ async fn share_page_data(request: &Request) {
     if let Some(user) = &user
         && !is_content_image(&path)
     {
-        let unread = if settings.feature("notifications") {
-            unread_count(user.id).await
+        let (latest, unread) = if settings.feature("notifications") {
+            Box::pin(bell(user.id)).await
         } else {
-            0
+            (Vec::new(), 0)
         };
         let display_name = if user.name.is_empty() {
             user.email.clone()
@@ -107,7 +116,7 @@ async fn share_page_data(request: &Request) {
         laravel::view::share("onboarded", !crate::services::auth::needs_onboarding(user));
         laravel::view::share("tz", settings.member_zone(&user.timezone));
         if settings.feature("notifications") {
-            laravel::view::share("latest_notifications", latest_notifications(user.id).await);
+            laravel::view::share("latest_notifications", latest);
         }
         if settings.feature("kyc") {
             let status = crate::services::kyc::latest(user)
@@ -119,14 +128,14 @@ async fn share_page_data(request: &Request) {
         }
         // A team page shows its own team; elsewhere the member's current one.
         let membership = match team_in_path(&path) {
-            Some(id) => team::membership(user, id).await.ok().flatten(),
+            Some(id) => Box::pin(team::membership(user, id)).await.ok().flatten(),
             None => None,
         };
         let membership = match membership {
             Some(membership) => Some(membership),
             None => team::team_and_role_of(user).await.ok().flatten(),
         };
-        let teams = team::teams_of(user).await.unwrap_or_default();
+        let teams = Box::pin(team::my_teams(user)).await.unwrap_or_default();
         let switcher: Vec<serde_json::Value> = teams
             .iter()
             .map(|t| {
@@ -197,23 +206,33 @@ async fn team_apps(team: &crate::models::Team) -> (bool, Vec<&'static applicatio
     (!available.is_empty(), enabled)
 }
 
-async fn unread_count(user_id: u64) -> i64 {
-    Notification::query()
-        .filter(Notification::user_id.eq(user_id) & Notification::read_at.is_null())
-        .count()
-        .await
-        .map(|n| n as i64)
-        .unwrap_or(0)
+struct WithUnread(Notification, i64);
+
+impl db::FromRow for WithUnread {
+    fn from_row(row: &db::Row) -> laravel::Result<Self> {
+        Ok(Self(Notification::from_row(row)?, row.try_get("unread")?))
+    }
 }
 
-async fn latest_notifications(user_id: u64) -> Vec<Notification> {
-    Notification::query()
-        .filter(Notification::user_id.eq(user_id))
-        .order_by(Notification::id.desc())
+/// The latest notifications and how many are unread, in one query: every
+/// member page asks.
+async fn bell(user_id: u64) -> (Vec<Notification>, i64) {
+    let unread = db::table("notifications")
+        .select([col("*").count()])
+        .filter(col("user_id").eq(user_id) & col("read_at").is_null());
+    let rows: laravel::Result<Vec<WithUnread>> = db::table("notifications")
+        .select(("notifications.*", unread.alias("unread")))
+        .filter(col("user_id").eq(user_id))
+        .order_by(col("id").desc())
         .limit(5)
         .get()
-        .await
-        .unwrap_or_default()
+        .await;
+    let rows = rows.unwrap_or_else(|error| {
+        tracing::error!(%error, "notifications could not be read");
+        Vec::new()
+    });
+    let unread = rows.first().map_or(0, |row| row.1);
+    (rows.into_iter().map(|row| row.0).collect(), unread)
 }
 
 /// The locked locale, else the session's choice (set by `/locale/{locale}`

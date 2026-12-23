@@ -45,7 +45,16 @@ pub async fn authenticate_mcp(mut request: Request, next: Next) -> laravel::Resu
     }
     let per_minute = settings.int("mcp.rate_per_minute").clamp(1, u32::MAX as i64) as u32;
     let key = format!("mcp:{per_minute}:{}", token.id);
-    if let Err(throttled) = rate_limit::attempt(&key, Limit::per_minute(per_minute)).await? {
+    let attempt = match rate_limit::attempt(&key, Limit::per_minute(per_minute)).await {
+        Ok(attempt) => attempt,
+        Err(error) => {
+            tracing::error!(%error, "rate limiter unavailable");
+            let mut response = refusal(StatusCode::SERVICE_UNAVAILABLE, "try again later");
+            response.headers_mut().insert("Retry-After", 5.into());
+            return Ok(response);
+        }
+    };
+    if let Err(throttled) = attempt {
         warn_throttled(&request, "mcp");
         let mut response = refusal(StatusCode::TOO_MANY_REQUESTS, "too many requests");
         response

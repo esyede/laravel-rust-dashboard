@@ -29,6 +29,18 @@ fn database(env: &Env) -> Database {
         {
             connection.max_connections = max;
         }
+        // A process stuck inside a transaction must not hold its locks forever.
+        if is_postgres(&connection.source) {
+            connection.init_sql.push(SqlSafeStr::into_sql_str(
+                "SET idle_in_transaction_session_timeout = 60000",
+            ));
+        }
+        // Requests wait for a long write, such as a restore, instead of failing.
+        if matches!(&connection.source, Source::Url(url) if url.starts_with("sqlite")) {
+            connection
+                .init_sql
+                .push(SqlSafeStr::into_sql_str("PRAGMA busy_timeout = 60000"));
+        }
         let timeout = env.get::<u64>("DB_STATEMENT_TIMEOUT").unwrap_or(0);
         // Commands (migrations, the worker, the scheduler and the backups it
         // runs) read whole tables and must not be cut off.
@@ -82,6 +94,10 @@ fn url_from_parts(env: &Env, driver: &str) -> Option<String> {
     Some(url.into())
 }
 
+fn is_postgres(source: &Source) -> bool {
+    matches!(source, Source::Url(url) if url.starts_with("postgres"))
+}
+
 /// SQL that caps one statement at `seconds` on the connection's server:
 /// PostgreSQL every statement, MySQL only `SELECT`, MariaDB every statement.
 fn statement_timeout(source: &Source, seconds: u64) -> Option<String> {
@@ -91,8 +107,12 @@ fn statement_timeout(source: &Source, seconds: u64) -> Option<String> {
     let scheme = url.split("://").next().unwrap_or_default();
     match scheme {
         "postgres" | "postgresql" => Some(format!("SET statement_timeout = {}", seconds * 1000)),
-        "mysql" => Some(format!("SET SESSION max_execution_time = {}", seconds * 1000)),
-        "mariadb" => Some(format!("SET SESSION max_statement_time = {seconds}")),
+        // Either URL scheme may reach either server, and each refuses the
+        // other's variable: version comments pick the right one.
+        "mysql" | "mariadb" => Some(format!(
+            "SET @app = 1 /*!50708 , SESSION max_execution_time = {} */ /*M!100101 , SESSION max_statement_time = {seconds} */",
+            seconds * 1000
+        )),
         _ => None,
     }
 }

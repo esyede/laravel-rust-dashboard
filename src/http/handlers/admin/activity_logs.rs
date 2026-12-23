@@ -1,8 +1,8 @@
 //! `GET /admin/activity-logs`: the whole audit trail.
 
 use laravel::auth::Authenticated;
-use laravel::cache;
 use laravel::db::{self, Condition, col};
+use laravel::pagination::Paginator;
 use laravel::prelude::*;
 use laravel::time::Timestamp;
 use laravel::time::civil::Date;
@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 use super::users::{admin_zone, team_option};
 use crate::models::{ActivityLog, Admin, Team, User};
 use crate::services::activity::Actors;
-use crate::support::paging;
+use crate::support::{paging, shared};
 
 /// A text search without dates is bounded to this many days (it scans names
 /// and properties); the window shows in the date filter.
@@ -186,7 +186,7 @@ async fn count_facets(filters: &Filters) -> laravel::Result<Facets> {
 /// The distinct actions for the filter select. New names only come with new
 /// code, so the full scan is cached for a few minutes.
 async fn actions() -> laravel::Result<Vec<String>> {
-    cache::remember("admin.activity.actions", 5.minutes(), || async {
+    shared::remember("admin.activity.actions", 300, || async {
         db::table("activity_logs")
             .select(["action"])
             .distinct()
@@ -219,13 +219,31 @@ pub async fn index(
         filters.from = Some(today.checked_sub((SEARCH_WINDOW_DAYS - 1).days())?);
     }
 
+    let facets = match shared::remember(&filters.cache_key("facets"), 30, || count_facets(&filters)).await {
+        Ok(facets) => facets,
+        Err(_) => count_facets(&filters).await?,
+    };
+    // The facets hold the total too, so the trail is not counted once more.
+    let total: i64 = facets
+        .actors
+        .iter()
+        .filter(|(kind, _)| filters.actor_type.as_ref().is_none_or(|picked| picked == kind))
+        .map(|(_, count)| count)
+        .sum();
     let per_page = paging::per_page(filters.per_page);
-    let entries = ActivityLog::query()
-        .filter(db::all(filters.conditions(true, true).await?))
+    let page = laravel::pagination::current_page();
+    let mut query = ActivityLog::query().filter(db::all(filters.conditions(true, true).await?));
+    // A range of days walks the index on the time, not the whole trail.
+    if filters.from.is_some() || filters.to.is_some() {
+        query = query.order_by(ActivityLog::created_at.desc());
+    }
+    let entries = query
         .order_by(ActivityLog::id.desc())
-        .paginate(per_page)
-        .await?
-        .appends(&filters);
+        .limit(per_page)
+        .offset((page - 1).saturating_mul(per_page))
+        .get()
+        .await?;
+    let entries = Paginator::new(entries, total as u64, per_page, page).appends(&filters);
     let pager = paging::pager(&entries);
     let actors = Actors::of(entries.items()).await?;
     let teams = Team::find_many(entries.items().iter().filter_map(|row| row.team_id).collect::<Vec<_>>()).await?;
@@ -246,10 +264,6 @@ pub async fn index(
         })
         .collect();
 
-    let facets = match cache::remember(&filters.cache_key("facets"), 30.seconds(), || count_facets(&filters)).await {
-        Ok(facets) => facets,
-        Err(_) => count_facets(&filters).await?,
-    };
     let actor_counts: Vec<_> = ["user", "admin", "system"]
         .into_iter()
         .map(|kind| {

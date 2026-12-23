@@ -126,9 +126,14 @@ pub async fn index(
             })
         })
         .collect();
-    let open = task_service::open_count(&team).await?;
+    // Without filters the pager has counted them.
+    let open = if filters.active() {
+        task_service::open_count(&team).await?
+    } else {
+        page.total() as i64
+    };
     let limit = applications::limit(&team, applications::spec(TASKS).expect("registered")).await?;
-    let assignee_options = assignee_options(&filters, &user).await?;
+    let assignee_options = assignee_options(&filters, &team, &user).await?;
     Ok(view(
         "apps.tasks.index",
         data! {
@@ -252,8 +257,8 @@ pub async fn destroy(
         session.flash("flash.error", "team.forbidden");
         return Ok(crate::support::htmx::location(&request, &page));
     }
+    task.clone().delete().await?;
     log(&request, &user, "task.deleted", &task).await;
-    task.delete().await?;
     session.flash("flash.success", "apps.tasks.deleted");
     Ok(crate::support::htmx::location(&request, &page))
 }
@@ -329,10 +334,11 @@ async fn read(team: &Team, form: TaskForm) -> laravel::Result<TaskInput> {
 
 /// The assignee filter's options: anyone, me, unassigned, and the member
 /// picked (the rest load as the member types).
-async fn assignee_options(filters: &Filters, user: &User) -> laravel::Result<Vec<[String; 2]>> {
+async fn assignee_options(filters: &Filters, team: &Team, user: &User) -> laravel::Result<Vec<[String; 2]>> {
     let mut options = Vec::new();
     if let Some(id) = filters.assignee.as_deref().and_then(|a| a.parse::<u64>().ok())
         && id != user.id
+        && team::role_in(team, id).await?.is_some()
         && let Some(member) = User::find(id).await?
     {
         options.push(super::member_options::option(&member));

@@ -28,7 +28,15 @@ pub async fn store(
     };
     let invoice = find(&team, &invoice_key).await?;
     let code = method.method.unwrap_or_default();
-    if let Err(error) = outcome(billing::pay(&user, &team, &invoice, &code).await) {
+    // On a task of its own: a payer who leaves now must not leave an opened
+    // payment unrecorded.
+    let paid = {
+        let (user, team, invoice) = (user.clone(), team.clone(), invoice.clone());
+        laravel::task::spawn(Box::pin(
+            async move { billing::pay(&user, &team, &invoice, &code).await },
+        ))
+    };
+    if let Err(error) = outcome(paid.await?) {
         tracing::error!(invoice = %invoice.number, %error, "billing pay");
         flash_error(&request, error)?;
     }

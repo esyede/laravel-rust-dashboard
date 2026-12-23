@@ -2,7 +2,6 @@
 //! teams, recent signups and activity.
 
 use laravel::auth::Authenticated;
-use laravel::cache;
 use laravel::db::{self, col};
 use laravel::prelude::*;
 use laravel::time::{Timestamp, ToSpan};
@@ -12,7 +11,7 @@ use crate::models::{ActivityLog, Admin, Team, User};
 use crate::services::settings::Settings;
 use crate::services::{activity, admin_alerts, kyc, log_files, login_guard};
 use crate::support::series::{self, Series, Trend};
-use crate::support::timezones;
+use crate::support::{shared, timezones};
 
 const DAYS: usize = 30;
 
@@ -49,7 +48,7 @@ struct TopTeam {
 pub async fn show(Authenticated(admin): Authenticated<Admin>) -> laravel::Result<Response> {
     let settings = Settings::load().await?;
     let zone = timezones::display_zone("", &settings.string("app.display_timezone"));
-    let data = cache::remember("admin.dashboard.aggregates", 60.seconds(), || aggregates(&zone)).await?;
+    let data = shared::remember("admin.dashboard.aggregates", 60, || aggregates(&zone)).await?;
 
     let recent_signups = User::query().order_by(User::id.desc()).limit(5).get().await?;
     let recent_activity = activity::feed(

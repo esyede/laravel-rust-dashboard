@@ -6,6 +6,7 @@
     "validation_failed": "The given data was invalid.",
     "rate_limited": "Too many requests. Slow down.",
     "server_error": "Something went wrong. Please try again.",
+    "unavailable": "The service is not available right now. Please try again in a moment.",
     "not_entitled": "API access is not available for this team."
   }
 }

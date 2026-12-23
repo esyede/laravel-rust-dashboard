@@ -7,6 +7,7 @@ use std::time::Duration;
 use hmac::{Hmac, Mac};
 use laravel::cache;
 use laravel::http::client;
+use laravel::stream::TryStreamExt;
 use laravel::time::ToSpan;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -532,23 +533,28 @@ impl Tripay {
             .token(&self.api_key)
             .header("Accept", "application/json")
             .timeout(Duration::from_secs(8))
+            .stream()
             .await
         {
             Ok(response) => response,
             Err(error) => return Ok(Err(Error::Request(error.to_string()))),
         };
-        let envelope: Value = match response.json() {
-            Ok(envelope) => envelope,
-            Err(_) => {
-                return Ok(Err(Error::Request(format!(
-                    "status {}, unreadable answer",
-                    response.status()
-                ))));
+        let status = response.status();
+        let mut chunks = response.chunks();
+        let mut body = Vec::new();
+        while body.len() < MAX_ANSWER {
+            match chunks.try_next().await {
+                Ok(Some(chunk)) => body.extend_from_slice(&chunk),
+                Ok(None) => break,
+                Err(error) => return Ok(Err(Error::Request(error.to_string()))),
             }
+        }
+        let envelope: Value = match serde_json::from_slice(&body) {
+            Ok(envelope) if body.len() < MAX_ANSWER => envelope,
+            _ => return Ok(Err(Error::Request(format!("status {status}, unreadable answer")))),
         };
         if envelope["success"] != Value::Bool(true) {
-            if matches!(response.status().as_u16(), 400 | 401 | 403 | 422) && envelope["success"] == Value::Bool(false)
-            {
+            if matches!(status.as_u16(), 400 | 401 | 403 | 422) && envelope["success"] == Value::Bool(false) {
                 return Ok(Err(Error::Rejected));
             }
             return Ok(Err(Error::Request(
@@ -558,6 +564,9 @@ impl Tripay {
         Ok(Ok(envelope["data"].clone()))
     }
 }
+
+/// Far above any real answer: a longer one is dropped, not held in memory.
+const MAX_ANSWER: usize = 2 << 20;
 
 fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |diff, (x, y)| diff | (x ^ y)) == 0

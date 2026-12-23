@@ -166,7 +166,21 @@ pub async fn consume(
     }
     let signup_enabled = Settings::load().await?.bool("auth.signup_enabled");
     let locale = resolve_locale(&request).await;
-    let (mut user, is_new) = match auth::consume_magic_link(&token, signup_enabled, &locale).await? {
+    // One transaction with the first team: a failure leaves the link usable.
+    let signed_in = laravel::db::transaction(async |_| {
+        let (mut user, is_new) = match Box::pin(auth::consume_magic_link(&token, signup_enabled, &locale)).await? {
+            Ok(result) => result,
+            Err(refused) => return Ok(Err(refused)),
+        };
+        // The head user gets their team right away; invitees join by link.
+        let team = if is_new {
+            Box::pin(team::auto_create(&mut user)).await?
+        } else {
+            None
+        };
+        Ok(Ok((user, is_new, team)))
+    });
+    let (user, is_new, team) = match Box::pin(signed_in).await? {
         Ok(result) => result,
         Err(error) => {
             if matches!(error, auth::AuthError::InvalidLink) {
@@ -178,8 +192,7 @@ pub async fn consume(
     };
     if is_new {
         activity::log(&request, user.id, activity::Entry::user("user.registered", user.id)).await;
-        // The head user gets their team right away; invitees join by link.
-        if let Some(team) = team::auto_create(&mut user).await? {
+        if let Some(team) = team {
             activity::log(&request, user.id, activity::Entry::team("team.create", team.id)).await;
             session.flash("flash.success", "team.created");
         }

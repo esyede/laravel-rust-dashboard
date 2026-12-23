@@ -206,8 +206,8 @@ pub async fn destroy(
         session.flash("flash.error", "team.forbidden");
         return Ok(crate::support::htmx::location(&request, &page));
     }
+    reminder.clone().delete().await?;
     log(&request, &user, "reminder.deleted", &reminder).await;
-    reminder.delete().await?;
     session.flash("flash.success", "apps.reminders.deleted");
     Ok(crate::support::htmx::location(&request, &page))
 }

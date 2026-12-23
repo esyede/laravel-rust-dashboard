@@ -254,7 +254,7 @@ pub struct DeliverReminder {
     pub user_id: u64,
 }
 
-#[job(name = "apps.deliver_reminder")]
+#[job(name = "apps.deliver_reminder", tries = 3, backoff = [30.seconds()])]
 impl DeliverReminder {
     async fn handle(self) -> laravel::Result<()> {
         // Deleted since it was claimed: nothing to say.

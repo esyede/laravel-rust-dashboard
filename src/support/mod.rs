@@ -8,6 +8,7 @@ pub mod preflight;
 pub mod resubmit;
 pub mod series;
 pub mod setting_inputs;
+pub mod shared;
 pub mod sql;
 pub mod timezones;
 pub mod view;

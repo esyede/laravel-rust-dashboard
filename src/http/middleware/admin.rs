@@ -15,16 +15,29 @@ struct FoundAdmin(Admin);
 
 /// The signed-in, unsuspended admin of this request, if any.
 pub async fn current_admin(request: &Request) -> Option<Admin> {
+    find_admin(request).await.unwrap_or_else(|error| {
+        tracing::error!(%error, "signed-in admin could not be read");
+        None
+    })
+}
+
+/// `current_admin`, failing while the database does: a failed read is not a
+/// signed-out admin.
+async fn find_admin(request: &Request) -> laravel::Result<Option<Admin>> {
     if let Some(FoundAdmin(admin)) = request.extension::<FoundAdmin>() {
-        return Some(admin.clone());
+        return Ok(Some(admin.clone()));
     }
     // A test's `acting_as(&admin)` presets the user without a session.
     if let Ok(Some(admin)) = request.user::<Admin>().await {
-        return Some(admin);
+        return Ok(Some(admin));
     }
-    let session = request.session().ok()?;
-    let id = session.get::<u64>(SESSION_KEY)?;
-    match Admin::find(id).await.ok().flatten() {
+    let Ok(session) = request.session() else {
+        return Ok(None);
+    };
+    let Some(id) = session.get::<u64>(SESSION_KEY) else {
+        return Ok(None);
+    };
+    Ok(match Admin::find(id).await? {
         Some(admin) if admin.suspended_at.is_none() => Some(admin),
         Some(_) => {
             // Suspended since signing in: end the session and say why.
@@ -36,7 +49,7 @@ pub async fn current_admin(request: &Request) -> Option<Admin> {
             session.forget(SESSION_KEY);
             None
         }
-    }
+    })
 }
 
 /// Resolves `Authenticated<Admin>` on panel routes.
@@ -54,15 +67,15 @@ impl RequestGuard for AdminSession {
 /// Guests of the panel go to the admin login (JSON gets 401). Pair it with
 /// `Authenticate::via::<AdminSession>()` so `Authenticated<Admin>` resolves.
 #[middleware]
-pub async fn require_admin(mut request: Request, next: Next) -> Response {
-    let Some(admin) = current_admin(&request).await else {
+pub async fn require_admin(mut request: Request, next: Next) -> laravel::Result<Response> {
+    let Some(admin) = find_admin(&request).await? else {
         if request.expects_json() {
-            return laravel::abort(401).into_response();
+            laravel::abort!(401);
         }
-        return Redirect::to("/admin/login").into_response();
+        return Ok(Redirect::to("/admin/login").into_response());
     };
     request.extensions_mut().insert(FoundAdmin(admin));
-    next.run(request).await
+    Ok(next.run(request).await)
 }
 
 /// Both login pages are for guests only: a signed-in member goes to the

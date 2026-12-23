@@ -2,6 +2,7 @@
 //! only through the whitelist below.
 
 use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use laravel::cache;
 use laravel::crypt;
@@ -11,7 +12,7 @@ use laravel::prelude::*;
 
 use crate::config::site::{SettingEnv, Site};
 use crate::models::Setting;
-use crate::support::{lang, timezones};
+use crate::support::{lang, shared, timezones};
 
 /// How a whitelisted key is checked before it is stored.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -395,44 +396,73 @@ async fn read_rows() -> laravel::Result<HashMap<String, String>> {
 }
 
 /// Drops the cached rows; call it after writing the settings table
-/// outside `update`.
+/// outside `update`, and after writing banners or news (the dashboard content
+/// is kept under the same version).
 pub async fn forget_cache() {
     if let Err(error) = cache::increment_or_add(VERSION_KEY, 1, 3650.days()).await {
         tracing::warn!(%error, "settings cache: forget failed");
     }
 }
 
+/// The version the rows and the dashboard content are cached under, kept for
+/// the rest of the request or job.
+pub async fn version() -> laravel::Result<i64> {
+    Ok(cache::memo()?.get::<i64>(VERSION_KEY).await?.unwrap_or_default())
+}
+
+/// The last rows this process read.
+static LAST: Mutex<Option<Arc<HashMap<String, String>>>> = Mutex::new(None);
+
+/// `stored`, or while the database fails the `last` known rows.
+fn or_last_known(
+    stored: laravel::Result<HashMap<String, String>>,
+    last: &Mutex<Option<Arc<HashMap<String, String>>>>,
+) -> laravel::Result<Arc<HashMap<String, String>>> {
+    let mut last = last.lock().unwrap_or_else(PoisonError::into_inner);
+    match (stored, last.as_ref()) {
+        (Ok(stored), _) => Ok(last.insert(Arc::new(stored)).clone()),
+        (Err(error), Some(known)) => {
+            tracing::error!(%error, "settings could not be read; keeping the last known");
+            Ok(known.clone())
+        }
+        (Err(error), None) => Err(error),
+    }
+}
+
 /// Every stored setting, read once (per request or job).
 #[derive(Clone, Debug, Default)]
 pub struct Settings {
-    stored: HashMap<String, String>,
+    stored: Arc<HashMap<String, String>>,
 }
 
 impl Settings {
     /// Reads the rows through the cache store for `SETTINGS_CACHE_TTL`
     /// seconds; with several replicas a change reaches the others within it.
+    /// While the database fails, the last rows this process read stay in force.
     pub async fn load() -> laravel::Result<Self> {
         let ttl = laravel::config().section::<Site>().settings_cache_ttl;
         let stored = if ttl == 0 {
-            read_rows().await?
+            read_rows().await
         } else {
             let cached = async {
                 // The memo keeps both reads for the rest of the request or job.
-                let cache = cache::memo()?;
-                let version = cache.get::<i64>(VERSION_KEY).await?.unwrap_or_default();
-                cache
-                    .remember(&format!("{CACHE_KEY}.{version}"), (ttl as i64).seconds(), read_rows)
-                    .await
+                let key = format!("{CACHE_KEY}.{}", version().await?);
+                if let Some(stored) = cache::memo()?.get(&key).await? {
+                    return Ok(stored);
+                }
+                shared::remember(&key, ttl as i64, read_rows).await
             };
             match cached.await {
-                Ok(stored) => stored,
+                Ok(stored) => Ok(stored),
                 Err(error) => {
                     tracing::error!(%error, "settings cache unavailable; reading the table");
-                    read_rows().await?
+                    read_rows().await
                 }
             }
         };
-        Ok(Self { stored })
+        Ok(Self {
+            stored: or_last_known(stored, &LAST)?,
+        })
     }
 
     /// The effective value: the panel's (secrets decrypted), else the
@@ -687,13 +717,21 @@ mod tests {
     }
 
     #[test]
+    fn a_failed_read_keeps_the_last_known_rows() {
+        let last = Mutex::new(None);
+        let failed = || Err(laravel::Error::msg("down"));
+        assert!(or_last_known(failed(), &last).is_err());
+        or_last_known(Ok(HashMap::from([("app.maintenance".into(), "true".into())])), &last).unwrap();
+        assert_eq!(or_last_known(failed(), &last).unwrap()["app.maintenance"], "true");
+    }
+
+    #[test]
     fn stored_values_win_and_bad_ints_use_the_default() {
         let settings = Settings {
-            stored: [
+            stored: Arc::new(HashMap::from([
                 ("features.news".into(), "false".into()),
                 ("login.daily_cap".into(), "x".into()),
-            ]
-            .into(),
+            ])),
         };
         assert!(!settings.feature("news"));
         assert_eq!(settings.int("login.daily_cap"), 1000);

@@ -77,7 +77,12 @@ pub async fn index(
         .appends(&filters);
     let pager = paging::pager(&teams);
     let ids: Vec<u64> = teams.items().iter().map(|t| t.id).collect();
-    let memberships = TeamUser::query().filter(TeamUser::team_id.is_in(&ids)).get().await?;
+    let members: Vec<(u64, i64)> = db::table("team_user")
+        .select(("team_id", col("*").count().alias("members")))
+        .filter(col("team_id").is_in(&ids))
+        .group_by(["team_id"])
+        .get()
+        .await?;
     let owners = User::find_many(teams.items().iter().map(|t| t.owner_id).collect::<Vec<_>>()).await?;
     let pending: Vec<(u64, i64)> = db::table("team_invitations")
         .select(("team_id", col("*").count().alias("open")))
@@ -98,7 +103,10 @@ pub async fn index(
         .into_iter()
         .map(|team| Row {
             owner: owners.iter().find(|u| u.id == team.owner_id).cloned(),
-            members: memberships.iter().filter(|m| m.team_id == team.id).count(),
+            members: members
+                .iter()
+                .find(|(id, _)| *id == team.id)
+                .map_or(0, |(_, count)| *count as usize),
             pending: pending
                 .iter()
                 .find(|(id, _)| *id == team.id)

@@ -6,6 +6,7 @@
     "validation_failed": "Data yang diberikan tidak valid.",
     "rate_limited": "Terlalu banyak permintaan. Perlambat.",
     "server_error": "Terjadi kesalahan. Silakan coba lagi.",
+    "unavailable": "Layanan sedang tidak tersedia. Silakan coba lagi sebentar lagi.",
     "not_entitled": "Akses API tidak tersedia untuk tim ini."
   }
 }

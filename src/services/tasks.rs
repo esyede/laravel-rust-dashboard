@@ -2,6 +2,8 @@
 //! day. The assignee is told when a task is given to them and once it
 //! falls due (the day starting in their own timezone).
 
+use std::collections::{HashMap, HashSet};
+
 use laravel::db::{col, values};
 use laravel::model::{create, update};
 use laravel::time::civil::Date;
@@ -65,22 +67,25 @@ pub async fn create(team: &Team, actor: &User, input: TaskInput) -> laravel::Res
 pub async fn save(team: &Team, task: &mut Task, actor: &User, input: TaskInput) -> laravel::Result<()> {
     let reassigned = input.assignee.as_ref().map(|user| user.id) != task.assignee_id;
     let redated = input.due_on != task.due_on;
-    let due_notified_at = if reassigned || redated {
-        None
-    } else {
-        task.due_notified_at
-    };
-    update!(task {
+    let mut values = values! {
         title: input.title.trim(),
         description: input.description.clone(),
         priority: input.priority,
         assignee_id: input.assignee.as_ref().map(|user| user.id),
         due_on: input.due_on,
-        due_notified_at: due_notified_at
-    })
-    .await?;
+        updated_at: laravel::now().timestamp(),
+    };
+    // Not through the model: it skips a column that was empty when the task
+    // was read, and the notifier may have claimed it since.
+    if reassigned || redated {
+        values = values.set("due_notified_at", None::<Timestamp>);
+    }
+    laravel::db::table("tasks")
+        .filter(col("id").eq(task.id))
+        .update(values)
+        .await?;
     // Deleted meanwhile: 404, not "saved".
-    Task::find_or_fail(task.id).await?;
+    *task = Task::find_or_fail(task.id).await?;
     if reassigned && let Some(assignee) = &input.assignee {
         tell_assignee(team, task, actor, assignee).await;
     }
@@ -91,11 +96,13 @@ pub async fn complete(task: &mut Task, actor: &User) -> laravel::Result<()> {
     if task.completed_at.is_some() {
         return Ok(());
     }
-    update!(task {
-        completed_at: laravel::now(),
-        completed_by: actor.id
-    })
-    .await?;
+    // Of two members finishing it together the first one is kept.
+    let now = laravel::now().timestamp();
+    laravel::db::table("tasks")
+        .filter(col("id").eq(task.id) & col("completed_at").is_null())
+        .update(values! { completed_at: now, completed_by: actor.id, updated_at: now })
+        .await?;
+    *task = Task::find_or_fail(task.id).await?;
     Ok(())
 }
 
@@ -153,11 +160,22 @@ pub async fn notify_due() -> laravel::Result<u64> {
         .limit(500)
         .get()
         .await?;
+    let teams: HashMap<u64, Team> = Team::find_many(due.iter().map(|task| task.team_id).collect::<HashSet<_>>())
+        .await?
+        .into_iter()
+        .map(|team| (team.id, team))
+        .collect();
+    let assignees: HashMap<u64, User> =
+        User::find_many(due.iter().filter_map(|task| task.assignee_id).collect::<HashSet<_>>())
+            .await?
+            .into_iter()
+            .map(|user| (user.id, user))
+            .collect();
     let mut told = 0;
     for task in due {
         let (Some(team), Some(assignee)) = (
-            Team::find(task.team_id).await?,
-            User::find(task.assignee_id.unwrap_or_default()).await?,
+            teams.get(&task.team_id),
+            assignees.get(&task.assignee_id.unwrap_or_default()),
         ) else {
             continue;
         };
@@ -170,7 +188,7 @@ pub async fn notify_due() -> laravel::Result<u64> {
             .filter(col("id").eq(task.id) & col("due_notified_at").is_null())
             .update(values! { due_notified_at: laravel::now().timestamp() })
             .await?;
-        if claimed == 0 || assignee.suspended_at.is_some() || !applications::is_enabled(&team, TASKS).await? {
+        if claimed == 0 || assignee.suspended_at.is_some() || !applications::is_enabled(team, TASKS).await? {
             continue;
         }
         let kind = if task.due_on == Some(today) {
@@ -179,10 +197,10 @@ pub async fn notify_due() -> laravel::Result<u64> {
             "apps.task_overdue"
         };
         notify(
-            &assignee,
+            assignee,
             kind,
             &[("task", task.title.clone()), ("team", team.name.clone())],
-            Some(json!({ "url": tasks_url(&team) })),
+            Some(json!({ "url": tasks_url(team) })),
         )
         .await;
         told += 1;
