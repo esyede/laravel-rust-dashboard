@@ -232,17 +232,21 @@ pub async fn index(
         .sum();
     let per_page = paging::per_page(filters.per_page);
     let page = laravel::pagination::current_page();
-    let mut query = ActivityLog::query().filter(db::all(filters.conditions(true, true).await?));
     // A range of days walks the index on the time, not the whole trail.
-    if filters.from.is_some() || filters.to.is_some() {
+    let by_time = filters.from.is_some() || filters.to.is_some();
+    let mut query = ActivityLog::query().filter(db::all(filters.conditions(true, true).await?));
+    if by_time {
         query = query.order_by(ActivityLog::created_at.desc());
     }
-    let entries = query
+    // The ids alone come from the index: a deep page reads no row it skips.
+    let ids = query
         .order_by(ActivityLog::id.desc())
         .limit(per_page)
         .offset((page - 1).saturating_mul(per_page))
-        .get()
+        .pluck(ActivityLog::id)
         .await?;
+    let mut entries = ActivityLog::find_many(ids).await?;
+    entries.sort_by_key(|log| std::cmp::Reverse((by_time.then_some(log.created_at), log.id)));
     let entries = Paginator::new(entries, total as u64, per_page, page).appends(&filters);
     let pager = paging::pager(&entries);
     let actors = Actors::of(entries.items()).await?;

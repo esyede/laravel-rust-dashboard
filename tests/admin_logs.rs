@@ -364,3 +364,37 @@ async fn the_search_reads_the_properties_too(app: Application) -> laravel::Resul
         .assert_dont_see(r#"data-action="admin.log_file_deleted""#);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_deep_activity_page_keeps_the_order(app: Application) -> laravel::Result<()> {
+    let admin = root().await?;
+    // The later the entry was written, the older its time.
+    for i in 0..30 {
+        let at = format!("2026-03-01T10:{:02}:00Z", 59 - i);
+        logged("system", None, &format!("deep.n{i:02}"), None, &at).await?;
+    }
+    for (query, want) in [
+        ("", ["04", "03", "02", "01", "00"]),
+        ("&from=2026-01-01", ["25", "26", "27", "28", "29"]),
+    ] {
+        let page = app
+            .get(format!(
+                "/admin/activity-logs?actorType=system&per_page=25&page=2{query}"
+            ))
+            .acting_as(&admin)
+            .await;
+        let body = page.assert_ok().text();
+        let got: Vec<&str> = body
+            .split(r#"data-action="deep.n"#)
+            .skip(1)
+            .map(|rest| &rest[..2])
+            .collect();
+        assert_eq!(got, want, "page 2 {query}");
+    }
+    app.get("/admin/activity-logs?actorType=system&page=9")
+        .acting_as(&admin)
+        .await
+        .assert_ok()
+        .assert_dont_see(r#"data-action="deep."#);
+    Ok(())
+}
