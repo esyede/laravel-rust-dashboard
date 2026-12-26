@@ -10,16 +10,19 @@ use std::time::Duration;
 
 use laravel::mail::{Email, SentMessage, Transport, TransportOption};
 use laravel::task;
+use lettre::Message;
 use lettre::message::{Mailbox, header::ContentType};
 use lettre::transport::smtp::authentication::{Credentials, Mechanism};
-use lettre::transport::smtp::client::{Tls, TlsParameters};
-use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+use lettre::transport::smtp::client::{AsyncSmtpConnection, TlsParameters};
+use lettre::transport::smtp::commands::{Data, Mail, Rcpt};
+use lettre::transport::smtp::extension::{ClientId, Extension, MailBodyParameter, MailParameter};
+use lettre::transport::smtp::response::Severity;
 use serde::{Deserialize, Serialize};
 
 use crate::services::mail_log::{self, Outcome};
 use crate::services::mail_suppressions;
 use crate::services::settings::Settings;
-use crate::support::once::once;
+use crate::support::once::{Run, once};
 
 /// lettre's own timeout bounds only the connection; the whole exchange
 /// gets `SEND_TIMEOUT`, so a server that stalls cannot hold a worker.
@@ -34,6 +37,15 @@ pub struct ReportRejection;
 
 impl TransportOption for ReportRejection {
     const NAME: &'static str = "smtp.report_rejection";
+}
+
+/// Names a mail that may be queued more than once, by a job that ran again:
+/// one of the copies is sent.
+#[derive(Serialize, Deserialize)]
+pub struct OnceKey(pub String);
+
+impl TransportOption for OnceKey {
+    const NAME: &'static str = "smtp.once_key";
 }
 
 pub struct SmtpTransport;
@@ -55,12 +67,20 @@ enum Delivery {
 impl Transport for SmtpTransport {
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
         // The ID stays the same on every copy of a queued mail.
-        Ok(once(email.id(), || attempt(email)).await?.unwrap_or_default())
+        let key = email.option::<OnceKey>()?.map(|key| key.0);
+        let sent = once(key.as_deref().unwrap_or(email.id()), async |run| {
+            attempt(email, run).await
+        })
+        .await?;
+        if sent.is_none() {
+            mail_log::drop_copy(email).await;
+        }
+        Ok(sent.unwrap_or_default())
     }
 }
 
-async fn attempt(email: &Email) -> laravel::Result<SentMessage> {
-    match deliver(email).await {
+async fn attempt(email: &Email, run: &Run) -> laravel::Result<SentMessage> {
+    match deliver(email, run).await {
         Ok(Delivery::Sent(sent)) => {
             mail_log::record(email, Outcome::Sent).await;
             Ok(sent)
@@ -84,7 +104,7 @@ async fn attempt(email: &Email) -> laravel::Result<SentMessage> {
     }
 }
 
-async fn deliver(email: &Email) -> laravel::Result<Delivery> {
+async fn deliver(email: &Email, run: &Run) -> laravel::Result<Delivery> {
     // Checked again at delivery: an address can be suppressed after the
     // mail was queued, and a retry would only bounce again. The panel's
     // test mail (it reports rejections) goes out anyway.
@@ -108,30 +128,13 @@ async fn deliver(email: &Email) -> laravel::Result<Delivery> {
             .parse()
             .map_err(|error| laravel::Error::msg(format!("mail.from_address: {error}")))?,
     );
-    let mut transport = if port == 465 {
-        AsyncSmtpTransport::<Tokio1Executor>::relay(&host).map_err(smtp_error)?
-    } else {
-        let tls = TlsParameters::new(host.clone()).map_err(smtp_error)?;
-        let tls = if is_loopback(&host) {
-            Tls::Opportunistic(tls)
-        } else {
-            Tls::Required(tls)
-        };
-        AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&host).tls(tls)
-    }
-    .port(port)
-    .timeout(Some(CONNECT_TIMEOUT))
-    .hello_name(lettre::transport::smtp::extension::ClientId::Domain("localhost".into()));
-    let username = settings.string("mail.username");
-    if !username.is_empty() {
-        transport = transport
-            .credentials(Credentials::new(username, settings.string("mail.password")))
-            .authentication(vec![Mechanism::Plain, Mechanism::Login]);
-    }
-    let transport = transport.build();
-
     let recipients: Vec<&str> = email.to().iter().map(|to| to.email()).collect();
-    let mut message = Message::builder().from(from).subject(email.subject());
+    // The same on every try, so a mailbox can tell a repeat.
+    let id = format!("<{}@{}>", email.id(), from.email.domain());
+    let mut message = Message::builder()
+        .from(from)
+        .subject(email.subject())
+        .message_id(Some(id));
     for to in &recipients {
         message = message.to(to
             .parse()
@@ -142,13 +145,23 @@ async fn deliver(email: &Email) -> laravel::Result<Delivery> {
         .body(email.html().unwrap_or_default().to_string())
         .map_err(|error| laravel::Error::msg(format!("mail: {error}")))?;
 
-    let sent = task::timeout(SEND_TIMEOUT, transport.send(message))
-        .await
-        .map_err(|_| laravel::Error::msg(format!("smtp: no answer from {host}:{port} within 60 seconds")))?;
+    let server = Server {
+        host: &host,
+        port,
+        username: settings.string("mail.username"),
+        password: settings.string("mail.password"),
+    };
+    let sent = match task::timeout(SEND_TIMEOUT, transmit(&server, &message, email, run)).await {
+        Ok(sent) => sent?,
+        Err(_) if run.is_sealed() => return Err(unanswered("no answer in time")),
+        Err(_) => {
+            return Err(laravel::Error::msg(format!(
+                "smtp: no answer from {host}:{port} within 60 seconds"
+            )));
+        }
+    };
     match sent {
-        Ok(response) => Ok(Delivery::Sent(SentMessage::new(
-            response.message().collect::<Vec<_>>().join(" "),
-        ))),
+        Ok(answer) => Ok(Delivery::Sent(SentMessage::new(answer))),
         Err(error) => {
             let Some(reason) = rejection(&error) else {
                 return Err(smtp_error(error));
@@ -164,6 +177,122 @@ async fn deliver(email: &Email) -> laravel::Result<Delivery> {
             )))
         }
     }
+}
+
+struct Server<'a> {
+    host: &'a str,
+    port: u16,
+    username: String,
+    password: String,
+}
+
+type Smtp<T> = Result<T, lettre::transport::smtp::Error>;
+
+async fn connect(server: &Server<'_>) -> Smtp<AsyncSmtpConnection> {
+    let hello = ClientId::Domain("localhost".into());
+    let tls = TlsParameters::new(server.host.to_string())?;
+    let implicit = (server.port == 465).then(|| tls.clone());
+    let address = (server.host, server.port);
+    let mut connection =
+        AsyncSmtpConnection::connect_tokio1(address, Some(CONNECT_TIMEOUT), &hello, implicit, None).await?;
+    // Fails on a server without STARTTLS, before anything secret is sent.
+    if server.port != 465 && (connection.can_starttls() || !is_loopback(server.host)) {
+        connection.starttls(tls, &hello).await?;
+    }
+    if !server.username.is_empty() {
+        let credentials = Credentials::new(server.username.clone(), server.password.clone());
+        connection
+            .auth(&[Mechanism::Plain, Mechanism::Login], &credentials)
+            .await?;
+    }
+    Ok(connection)
+}
+
+/// Everything up to the server's go-ahead for the content: a failure here
+/// means the mail was not taken.
+async fn prepare(server: &Server<'_>, message: &Message, content: &[u8]) -> laravel::Result<Smtp<AsyncSmtpConnection>> {
+    let mut connection = match connect(server).await {
+        Ok(connection) => connection,
+        Err(error) => return Ok(Err(error)),
+    };
+    let envelope = message.envelope();
+    let mut options = Vec::new();
+    for (needed, extension, option) in [
+        (
+            !envelope
+                .from()
+                .into_iter()
+                .chain(envelope.to())
+                .all(|address| address.to_string().is_ascii()),
+            Extension::SmtpUtfEight,
+            MailParameter::SmtpUtfEight,
+        ),
+        (
+            !content.is_ascii(),
+            Extension::EightBitMime,
+            MailParameter::Body(MailBodyParameter::EightBitMime),
+        ),
+    ] {
+        if needed && !connection.server_info().supports_feature(extension) {
+            return Err(laravel::Error::msg(format!("smtp: the server lacks {extension}")));
+        }
+        if needed {
+            options.push(option);
+        }
+    }
+    let asked = async {
+        connection.command(Mail::new(envelope.from().cloned(), options)).await?;
+        for to in envelope.to() {
+            connection.command(Rcpt::new(to.clone(), Vec::new())).await?;
+        }
+        connection.command(Data).await
+    }
+    .await;
+    match asked {
+        Ok(answer) if answer.code().severity == Severity::PositiveIntermediate => Ok(Ok(connection)),
+        Ok(answer) => Err(laravel::Error::msg(format!(
+            "smtp: unexpected answer {} to DATA",
+            answer.code()
+        ))),
+        Err(error) => {
+            connection.abort().await;
+            Ok(Err(error))
+        }
+    }
+}
+
+/// Hands the mail to the server. The run is sealed right before the
+/// content goes out: from then until the server answers, nobody can tell
+/// whether it took the mail, and it is not sent again.
+async fn transmit(server: &Server<'_>, message: &Message, email: &Email, run: &Run) -> laravel::Result<Smtp<String>> {
+    let content = message.formatted();
+    let mut connection = match prepare(server, message, &content).await? {
+        Ok(connection) => connection,
+        Err(error) => return Ok(Err(error)),
+    };
+    mail_log::handing_over(email, UNANSWERED).await;
+    run.seal().await?;
+    match connection.message(&content).await {
+        Ok(answer) if answer.code().severity == Severity::PositiveCompletion => {
+            // Taken: a slow goodbye changes nothing.
+            let _ = task::timeout(Duration::from_secs(2), connection.abort()).await;
+            Ok(Ok(answer.message().collect::<Vec<_>>().join(" ")))
+        }
+        Ok(answer) => Err(unanswered(&format!("unexpected answer {}", answer.code()))),
+        // The server said no: it does not have the mail.
+        Err(error) if error.status().is_some() => {
+            run.unseal().await?;
+            Ok(Err(error))
+        }
+        Err(error) => Err(unanswered(&error.to_string())),
+    }
+}
+
+const UNANSWERED: &str = "smtp: handed to the mail server, which did not confirm it; \
+                          it may have been delivered, so it is not sent again";
+
+fn unanswered(reason: &str) -> laravel::Error {
+    laravel::Error::msg(format!("{UNANSWERED} ({reason})"))
 }
 
 fn smtp_error(error: lettre::transport::smtp::Error) -> laravel::Error {

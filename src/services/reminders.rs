@@ -13,7 +13,7 @@ use serde_json::json;
 
 use crate::models::{Reminder, Team, TeamUser, User};
 use crate::services::applications::{self, LimitReached, REMINDERS};
-use crate::services::notifications::notify;
+use crate::services::notifications::try_notify;
 use crate::services::{mail, team};
 use crate::support::once;
 use crate::support::sql::write_once;
@@ -265,12 +265,14 @@ pub struct DeliverReminder {
 #[job(name = "apps.deliver_reminder", tries = 3, backoff = [30.seconds()])]
 impl DeliverReminder {
     async fn handle(self) -> laravel::Result<()> {
-        once::once(&self.token, || self.deliver()).await.map(drop)
+        once::once(&self.token, async |run| self.deliver(run).await)
+            .await
+            .map(drop)
     }
 }
 
 impl DeliverReminder {
-    async fn deliver(&self) -> laravel::Result<()> {
+    async fn deliver(&self, run: &once::Run) -> laravel::Result<()> {
         // Deleted since it was claimed: nothing to say.
         let Some(reminder) = Reminder::find(self.reminder_id).await? else {
             return Ok(());
@@ -283,7 +285,14 @@ impl DeliverReminder {
         }
         let url = format!("/teams/{}/reminders", team.id);
         let note = reminder.note.clone().unwrap_or_default();
-        mail::send(
+        // Dying after this queues the mail again, under the same key.
+        let mail_key = if self.token.is_empty() {
+            once::token()
+        } else {
+            format!("mail:{}", self.token)
+        };
+        mail::send_once(
+            mail_key,
             "apps.reminder",
             &user.locale,
             &user.email,
@@ -295,15 +304,18 @@ impl DeliverReminder {
             ],
         )
         .await?;
-        // Last: a retry of a failed mail must not notify again.
-        notify(
-            &user,
-            "apps.reminder",
-            &[("title", reminder.title.clone()), ("team", team.name.clone())],
-            Some(json!({ "url": url })),
-        )
-        .await;
-        Ok(())
+        // Together, so a retry never notifies twice.
+        laravel::db::transaction(async |_| {
+            try_notify(
+                &user,
+                "apps.reminder",
+                &[("title", reminder.title.clone()), ("team", team.name.clone())],
+                Some(json!({ "url": url })),
+            )
+            .await?;
+            run.seal().await
+        })
+        .await
     }
 }
 

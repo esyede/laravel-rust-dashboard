@@ -75,6 +75,10 @@ pub async fn prune() -> laravel::Result<BTreeMap<&'static str, u64>> {
         result.insert("failed_jobs", deleted);
     }
 
+    // Copies of a job run close together; a week outlasts a stalled queue.
+    let old = col("claimed_at").lt(ago(7 * 86_400));
+    result.insert("once_runs", in_batches("once_runs", old).await?);
+
     // A day gives an article being written time to be saved.
     let deleted = crate::services::content::prune_news_images(std::time::Duration::from_secs(86_400)).await?;
     result.insert("news_images", deleted);

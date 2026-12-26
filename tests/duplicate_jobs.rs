@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use app::models::{MailLog, User};
 use app::services::mail_log;
 use app::services::reminders::DeliverReminder;
-use app::support::once::once;
+use app::support::once::{Run, once};
 use laravel::db;
 use laravel::mail::{self, Message};
 use laravel::model::create;
@@ -91,7 +91,7 @@ async fn a_reminder_queued_twice_is_delivered_once(app: Application) -> laravel:
 #[laravel::test]
 async fn failed_work_runs_again_and_finished_work_does_not(_app: Application) -> laravel::Result<()> {
     let runs = AtomicUsize::new(0);
-    let work = async || {
+    let work = async |_: &Run| {
         tokio::time::sleep(std::time::Duration::from_millis(20)).await;
         match runs.fetch_add(1, Ordering::SeqCst) {
             0 => Err(laravel::Error::msg("first try fails")),
@@ -102,5 +102,29 @@ async fn failed_work_runs_again_and_finished_work_does_not(_app: Application) ->
     let (first, second) = tokio::join!(once("job", work), once("job", work));
     assert_eq!([first?, second?].iter().flatten().count(), 1);
     assert_eq!(runs.load(Ordering::SeqCst), 2);
+    Ok(())
+}
+
+#[laravel::test]
+async fn work_whose_worker_died_runs_again_unless_sealed(app: Application) -> laravel::Result<()> {
+    // Dropped midway, as a killed worker leaves it.
+    let dies = async |token: &str, seal: bool| {
+        let work = once(token, async |run: &Run| {
+            if seal {
+                run.seal().await?;
+            }
+            std::future::pending::<laravel::Result<()>>().await
+        });
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_secs(2), work)
+                .await
+                .is_err()
+        );
+    };
+    dies("open", false).await;
+    dies("sealed", true).await;
+    app.travel(2.minutes());
+    assert!(once("open", async |_: &Run| Ok(())).await?.is_some());
+    assert!(once("sealed", async |_: &Run| Ok(())).await?.is_none());
     Ok(())
 }

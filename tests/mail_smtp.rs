@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use app::mail::ReportRejection;
+use app::mail::{OnceKey, ReportRejection};
 use app::models::MailLog;
 use app::services::mail_log;
 use app::services::{mail_suppressions, settings};
@@ -13,6 +13,11 @@ use tokio::net::TcpListener;
 /// A mail server answering RCPT TO with `rcpt`; it counts the mails it
 /// accepts.
 async fn server(rcpt: &'static str) -> laravel::Result<(u16, Arc<AtomicUsize>)> {
+    server_ending(rcpt, Some("250 queued as 1")).await
+}
+
+/// `server` with its answer to the content; `None` hangs up instead.
+async fn server_ending(rcpt: &'static str, end: Option<&'static str>) -> laravel::Result<(u16, Arc<AtomicUsize>)> {
     let listener = TcpListener::bind("127.0.0.1:0").await?;
     let port = listener.local_addr()?.port();
     let accepted = Arc::new(AtomicUsize::new(0));
@@ -32,7 +37,8 @@ async fn server(rcpt: &'static str) -> laravel::Result<(u16, Arc<AtomicUsize>)> 
                     }
                     in_data = false;
                     count.fetch_add(1, Ordering::SeqCst);
-                    "250 queued as 1"
+                    let Some(end) = end else { break };
+                    end
                 } else {
                     match line.get(..4).unwrap_or_default().to_ascii_uppercase().as_str() {
                         "EHLO" | "HELO" => "250 test",
@@ -172,5 +178,56 @@ async fn each_delivery_moves_the_mail_log_on(_app: Application) -> laravel::Resu
     assert!(sent.is_err());
     assert_eq!((failed.status.as_str(), failed.attempts), ("failed", 1));
     assert!(failed.error.is_some());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_mail_the_server_may_have_taken_is_not_sent_again(_app: Application) -> laravel::Result<()> {
+    let (port, taken) = server_ending("250 OK", None).await?;
+    point_mail_at(port).await?;
+    let log = mail_log::open("mail.test", "taylor@example.com", "Hello", mail_log::status::QUEUED)
+        .await
+        .expect("logged");
+    let id = log.id;
+    let key = || OnceKey("job".into());
+    let send = async |message: Message| mail::mailer("smtp").to("taylor@example.com").send(message).await;
+    let first = send(hello().with(log).with(key())).await;
+    assert!(first.unwrap_err().to_string().contains("not sent again"));
+    let row = MailLog::find(id).await?.expect("row");
+    assert_eq!((row.status.as_str(), row.attempts), ("failed", 1));
+
+    // The queue's retry, and a copy with a row of its own.
+    send(hello().with(key())).await?;
+    let copy = mail_log::open("mail.test", "taylor@example.com", "Hello", mail_log::status::QUEUED)
+        .await
+        .expect("logged");
+    let copy_id = copy.id;
+    send(hello().with(copy).with(key())).await?;
+    assert_eq!(taken.load(Ordering::SeqCst), 1);
+    assert!(MailLog::find(copy_id).await?.is_none());
+    assert!(MailLog::find(id).await?.is_some());
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_mail_the_server_turned_down_for_now_is_sent_again(_app: Application) -> laravel::Result<()> {
+    let send = async || {
+        mail::mailer("smtp")
+            .to("taylor@example.com")
+            .send(hello().with(OnceKey("job".into())))
+            .await
+    };
+    let (port, _) = server_ending("250 OK", Some("451 try later")).await?;
+    point_mail_at(port).await?;
+    assert!(send().await.is_err());
+    let (port, _) = server("451 greylisted").await?;
+    point_mail_at(port).await?;
+    assert!(send().await.is_err());
+
+    let (port, taken) = server("250 OK").await?;
+    point_mail_at(port).await?;
+    send().await?;
+    send().await?;
+    assert_eq!(taken.load(Ordering::SeqCst), 1);
     Ok(())
 }

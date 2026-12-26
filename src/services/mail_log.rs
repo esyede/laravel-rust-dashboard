@@ -126,6 +126,34 @@ pub async fn record(email: &Email, outcome: Outcome<'_>) {
     }
 }
 
+/// Written before the content goes to the mail server: what the row says if
+/// the process dies before the answer is recorded.
+pub async fn handing_over(email: &Email, note: &str) {
+    let Ok(Some(Logged { id })) = email.option::<Logged>() else {
+        return;
+    };
+    let written = update!(MailLog::query().filter(MailLog::id.eq(id)) {
+        status: status::FAILED,
+        error: clip(note, ERROR_MAX)
+    })
+    .await;
+    if let Err(error) = written {
+        tracing::error!(%error, id, "mail log");
+    }
+}
+
+/// Drops the row of a mail not sent because a copy of it was. A copy that
+/// shares its row with the one sent finds it moved on, and leaves it.
+pub async fn drop_copy(email: &Email) {
+    let Ok(Some(Logged { id })) = email.option::<Logged>() else {
+        return;
+    };
+    let copy = MailLog::query().filter(MailLog::id.eq(id) & MailLog::status.eq(status::QUEUED));
+    if let Err(error) = copy.delete().await {
+        tracing::error!(%error, id, "mail log");
+    }
+}
+
 fn clip(text: &str, max: usize) -> String {
     text.chars().take(max).collect()
 }

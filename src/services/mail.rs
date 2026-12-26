@@ -106,6 +106,28 @@ pub fn render(key: &str, locale: &str, app_name: &str, data: &[(&str, String)]) 
 
 /// Renders now (template errors fail fast) and queues the delivery.
 pub async fn send(key: &str, locale: &str, to: &str, data: &[(&str, String)]) -> laravel::Result<()> {
+    queue(key, locale, to, data, None).await
+}
+
+/// `send` for a job that may run again: of the mails queued under one
+/// `once_key`, one is delivered.
+pub async fn send_once(
+    once_key: String,
+    key: &str,
+    locale: &str,
+    to: &str,
+    data: &[(&str, String)],
+) -> laravel::Result<()> {
+    queue(key, locale, to, data, Some(once_key)).await
+}
+
+async fn queue(
+    key: &str,
+    locale: &str,
+    to: &str,
+    data: &[(&str, String)],
+    once_key: Option<String>,
+) -> laravel::Result<()> {
     // The mail server refused this address for good: sending again only
     // bounces.
     let suppressed = crate::services::mail_suppressions::suppressed(to).await?;
@@ -120,9 +142,11 @@ pub async fn send(key: &str, locale: &str, to: &str, data: &[(&str, String)]) ->
     }
     let log = mail_log::open(key, to, &subject, mail_log::status::QUEUED).await;
     let id = log.as_ref().map(|log| mail_log::Logged { id: log.id });
-    let queued = mail::to(to)
-        .queue(logged(Message::new().subject(subject).html(html), log))
-        .await;
+    let mut message = logged(Message::new().subject(subject).html(html), log);
+    if let Some(once_key) = once_key {
+        message = message.with(crate::mail::OnceKey(once_key));
+    }
+    let queued = mail::to(to).queue(message).await;
     if let Err(error) = &queued {
         mail_log::fail(id.as_ref(), &error.to_string()).await;
     }

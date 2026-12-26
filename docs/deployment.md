@@ -144,6 +144,10 @@ login requests for unknown addresses do not spend an email slot.
   abuse of the forms cannot hurt the reputation of the main domain.
 - The SMTP server must offer STARTTLS (or TLS on port 465); mail is only
   sent in the clear to a server on the same machine.
+- A mail is never sent twice. If the worker dies or the connection drops
+  after the content went to the SMTP server but before it confirmed, nobody
+  can tell whether the mail was taken: it is not sent again, and the mail
+  log shows it as failed with that reason. Send it again by hand if needed.
 - Only addresses the SMTP server refuses outright are suppressed. Bounces
   and complaints the service reports later reach the app only through that
   service's webhook: point it at a small handler that calls
