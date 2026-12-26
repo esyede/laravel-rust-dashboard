@@ -71,7 +71,7 @@ async fn throttle_mail_form(
 ) -> laravel::Result<Response> {
     let email = posted_email(&mut request).await?;
     let settings = Settings::load().await?;
-    if let Err(limited) = login_guard::throttle(form, &email, &request.ip().to_string(), &settings).await? {
+    if let Err(limited) = login_guard::throttle(form, &email, &request.ip_network(), &settings).await? {
         return Err(throttled(&request, bucket, limited));
     }
     Ok(next.run(request).await)
@@ -82,7 +82,7 @@ async fn throttle_mail_form(
 #[middleware]
 pub async fn throttle_admin_magic_link(mut request: Request, next: Next) -> laravel::Result<Response> {
     let email = posted_email(&mut request).await?;
-    if let Err(limited) = login_guard::throttle_admin(&email, &request.ip().to_string()).await? {
+    if let Err(limited) = login_guard::throttle_admin(&email, &request.ip_network()).await? {
         return Err(throttled(&request, "admin-magic-link", limited));
     }
     Ok(next.run(request).await)
@@ -92,7 +92,7 @@ pub async fn throttle_admin_magic_link(mut request: Request, next: Next) -> lara
 /// capped per IP and per session.
 #[middleware]
 pub async fn throttle_two_factor(request: Request, next: Next) -> laravel::Result<Response> {
-    let mut buckets = vec![(format!("2fa:ip:{}", request.ip()), ten_minutes(30))];
+    let mut buckets = vec![(format!("2fa:ip:{}", request.ip_network()), ten_minutes(30))];
     if let Ok(session) = request.session() {
         buckets.push((format!("2fa:session:{}", session.id()), ten_minutes(10)));
     }
@@ -104,7 +104,7 @@ pub async fn throttle_two_factor(request: Request, next: Next) -> laravel::Resul
 /// with every magic link, so guesses are also capped per account.
 #[middleware]
 pub async fn throttle_two_factor_login(request: Request, next: Next) -> laravel::Result<Response> {
-    let mut buckets = vec![(format!("2fa-login:ip:{}", request.ip()), ten_minutes(30))];
+    let mut buckets = vec![(format!("2fa-login:ip:{}", request.ip_network()), ten_minutes(30))];
     if let Some((kind, id)) = request.session().ok().and_then(two_factor_challenges::pending) {
         let settings = Settings::load().await?;
         let size = |key: &str| settings.int(key).clamp(1, u32::MAX as i64) as u32;
@@ -128,7 +128,7 @@ pub async fn throttle_device_revoke(request: Request, next: Next) -> laravel::Re
     spend(
         &request,
         &[
-            (format!("device-revoke:ip:{}", request.ip()), ten_minutes(30)),
+            (format!("device-revoke:ip:{}", request.ip_network()), ten_minutes(30)),
             (format!("device-revoke:link:{}", hash_token(token)), ten_minutes(10)),
         ],
     )
@@ -160,7 +160,7 @@ pub async fn throttle_billing(auth: Auth<User>, request: Request, next: Next) ->
 pub async fn throttle_webhooks(request: Request, next: Next) -> laravel::Result<Response> {
     spend(
         &request,
-        &[(format!("webhook:ip:{}", request.ip()), Limit::per_minute(240))],
+        &[(format!("webhook:ip:{}", request.ip_network()), Limit::per_minute(240))],
     )
     .await?;
     Ok(next.run(request).await)
@@ -171,7 +171,7 @@ pub async fn throttle_webhooks(request: Request, next: Next) -> laravel::Result<
 pub async fn throttle_mcp(request: Request, next: Next) -> laravel::Result<Response> {
     spend(
         &request,
-        &[(format!("mcp:ip:{}", request.ip()), Limit::per_minute(300))],
+        &[(format!("mcp:ip:{}", request.ip_network()), Limit::per_minute(300))],
     )
     .await?;
     Ok(next.run(request).await)

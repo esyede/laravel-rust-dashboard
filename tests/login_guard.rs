@@ -96,6 +96,27 @@ async fn an_address_is_throttled_after_five_links_in_ten_minutes(app: Applicatio
 }
 
 #[laravel::test]
+async fn an_ipv6_network_shares_one_rate_limit(app: Application) {
+    app::services::settings::update(&[("login.limit_ip_10m".into(), "1".into())])
+        .await
+        .unwrap()
+        .ok();
+    let _mail = mail::fake();
+    for (email, ip, limited) in [
+        ("a@example.com", "2001:db8:0:1::1", false),
+        ("b@example.com", "2001:db8:0:1:ffff::2", true),
+        ("c@example.com", "2001:db8:0:2::1", false),
+    ] {
+        let response = app
+            .post("/login/magic-link")
+            .with_ip(ip.parse::<std::net::IpAddr>().unwrap())
+            .form([("email", email)])
+            .await;
+        assert_eq!(response.status().as_u16() == 429, limited, "{ip}");
+    }
+}
+
+#[laravel::test]
 async fn suppressed_addresses_get_no_mail(app: Application) -> laravel::Result<()> {
     create!(MailSuppression {
         email: "bounced@example.com",
