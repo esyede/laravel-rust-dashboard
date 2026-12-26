@@ -21,6 +21,7 @@ use crate::config::site::Site;
 use crate::models::{Admin, Banner, News, NewsRead, User};
 use crate::services::settings::{self, Settings};
 use crate::support::images::{self, Problem};
+use crate::support::sql::write_once;
 use crate::support::{lang, resubmit, shared, timezones};
 
 pub const BANNER_FOLDER: &str = "banners";
@@ -225,14 +226,14 @@ async fn store_banner(input: BannerInput) -> laravel::Result<Banner> {
     let mime = sniff_banner(&data, image_max_mb("banners").await?).map_err(laravel::Error::msg)?;
     let name = store(BANNER_FOLDER, &images::random_name("img"), data).await?;
     let link = Some(input.link_url.trim().to_string()).filter(|link| !link.is_empty());
-    let created = create!(Banner {
+    let created = write_once(create!(Banner {
         title: input.title.trim(),
         link_url: link,
         image_file: &name,
         image_mime: mime,
         sort_order: input.sort_order as i32,
         is_active: input.active
-    })
+    }))
     .await;
     if created.is_err() {
         remove(BANNER_FOLDER, &name).await;
@@ -263,10 +264,12 @@ pub async fn update_banner(row: &Banner, input: BannerInput) -> laravel::Result<
     if let Some((name, mime)) = &image {
         values = values.set("image_file", name.as_str()).set("image_mime", *mime);
     }
-    let saved = db::table("banners")
-        .filter(col("id").eq(row.id) & col("image_file").eq(row.image_file.as_str()))
-        .update(values)
-        .await;
+    let saved = write_once(
+        db::table("banners")
+            .filter(col("id").eq(row.id) & col("image_file").eq(row.image_file.as_str()))
+            .update(values),
+    )
+    .await;
     settings::forget_cache().await;
     match (saved, image) {
         (Ok(1), Some(_)) => remove(BANNER_FOLDER, &row.image_file).await,
@@ -486,10 +489,7 @@ pub async fn record_read(row: &mut News, user: &User) -> laravel::Result<bool> {
     {
         return Ok(false);
     }
-    db::table("news")
-        .filter(col("id").eq(row.id))
-        .increment("views", 1)
-        .await?;
+    write_once(db::table("news").filter(col("id").eq(row.id)).increment("views", 1)).await?;
     row.views += 1;
     Ok(true)
 }

@@ -18,6 +18,7 @@ use sha2::{Digest, Sha256};
 use crate::models::Passkey;
 use crate::services::settings::Settings;
 use crate::services::two_factor::{self, Account};
+use crate::support::sql::write_once;
 
 /// Passkeys of one account at most.
 pub const LIMIT: usize = 10;
@@ -386,10 +387,12 @@ pub async fn finish_login(
     // Only over the record the answer was checked against: of two sign-ins
     // with one answer (a replay) or one count (a clone), one passes, and a
     // passkey deleted meanwhile signs no one in.
-    let updated = db::table("passkeys")
-        .filter(col("id").eq(passkey.id) & col("credential").eq(passkey.credential.as_str()))
-        .update(values! { credential: stored, last_used_at: laravel::now().timestamp() })
-        .await?;
+    let updated = write_once(
+        db::table("passkeys")
+            .filter(col("id").eq(passkey.id) & col("credential").eq(passkey.credential.as_str()))
+            .update(values! { credential: stored, last_used_at: laravel::now().timestamp() }),
+    )
+    .await?;
     if updated == 0 {
         return Ok(Err(Error::Failed));
     }

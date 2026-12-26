@@ -1,7 +1,5 @@
 //! The audit trail: who did what, from where.
 
-use std::future::IntoFuture;
-
 use laravel::db;
 use laravel::http::Request;
 use laravel::model::create;
@@ -14,6 +12,7 @@ use serde::Serialize;
 
 use crate::models::{ActivityLog, Admin, User};
 use crate::services::admin_auth;
+use crate::support::sql::write_once;
 
 /// One audit row by the signed-in member `actor_id`. Failures are logged,
 /// never surfaced: the action itself already happened. Money actions use
@@ -145,22 +144,19 @@ async fn record(request: &Request, actor_type: &str, actor_id: Option<u64>, entr
 async fn insert(request: &Request, actor_type: &str, actor_id: Option<u64>, entry: &Entry<'_>) -> laravel::Result<u64> {
     let user_agent = request.header("user-agent").unwrap_or_default();
     let category = entry.action.split('.').next().unwrap_or_default();
-    let row = Box::pin(
-        create!(ActivityLog {
-            actor_type: actor_type,
-            actor_id: actor_id,
-            team_id: entry.team_id,
-            action: entry.action,
-            category: category,
-            subject_type: (!entry.subject_type.is_empty()).then_some(entry.subject_type),
-            subject_id: (!entry.subject_type.is_empty()).then_some(entry.subject_id),
-            properties: entry.properties.clone(),
-            ip: truncate(&request.ip().to_string(), 45),
-            user_agent: truncate(user_agent, 255),
-            created_at: laravel::now(),
-        })
-        .into_future(),
-    )
+    let row = Box::pin(write_once(create!(ActivityLog {
+        actor_type: actor_type,
+        actor_id: actor_id,
+        team_id: entry.team_id,
+        action: entry.action,
+        category: category,
+        subject_type: (!entry.subject_type.is_empty()).then_some(entry.subject_type),
+        subject_id: (!entry.subject_type.is_empty()).then_some(entry.subject_id),
+        properties: entry.properties.clone(),
+        ip: truncate(&request.ip().to_string(), 45),
+        user_agent: truncate(user_agent, 255),
+        created_at: laravel::now(),
+    })))
     .await?;
     Ok(row.id)
 }

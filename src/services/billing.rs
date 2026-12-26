@@ -14,6 +14,7 @@ use crate::services::notifications::{notify, try_notify};
 use crate::services::payment_gateways::{self, Gateway, PaymentRequest, PaymentUpdate};
 use crate::services::plans::{self, MONTHLY, TRIAL, YEARLY};
 use crate::services::settings::Settings;
+use crate::support::sql::write_once;
 
 pub const FREE: &str = "free";
 pub const TRIALING: &str = "trialing";
@@ -141,7 +142,7 @@ impl Record {
     }
 
     async fn persist(&self) -> laravel::Result<()> {
-        create!(PaymentEvent {
+        write_once(create!(PaymentEvent {
             gateway: clip(&self.gateway, 30),
             source: self.source,
             invoice_id: self.invoice_id,
@@ -153,7 +154,7 @@ impl Record {
             message: self.message.as_ref().map(|text| clip(text, 255)),
             ip: self.ip.as_ref().map(|text| clip(text, 45)),
             created_at: now()
-        })
+        }))
         .await?;
         Ok(())
     }
@@ -545,10 +546,12 @@ pub async fn cancel_invoice(actor: &User, team: &Team, invoice: &Invoice) -> lar
     if let Err(error) = owner(actor, team) {
         return Ok(Err(error));
     }
-    let canceled = db::table("invoices")
-        .filter(col("id").eq(invoice.id) & col("team_id").eq(team.id) & col("status").eq(UNPAID))
-        .update(values! { status: CANCELED, updated_at: now() })
-        .await?;
+    let canceled = write_once(
+        db::table("invoices")
+            .filter(col("id").eq(invoice.id) & col("team_id").eq(team.id) & col("status").eq(UNPAID))
+            .update(values! { status: CANCELED, updated_at: now() }),
+    )
+    .await?;
     Ok(if canceled == 0 { Err(Error::Invoice) } else { Ok(()) })
 }
 
@@ -1121,10 +1124,12 @@ pub async fn mark_paid_by_hand(invoice: &Invoice, reason: &str) -> laravel::Resu
 /// An admin cancels an unpaid invoice. A payment it opened stays open at the
 /// gateway; paying it still settles the invoice.
 pub async fn void_invoice(invoice: &Invoice) -> laravel::Result<Result<(), Error>> {
-    let canceled = db::table("invoices")
-        .filter(col("id").eq(invoice.id) & col("status").eq(UNPAID))
-        .update(values! { status: CANCELED, updated_at: now() })
-        .await?;
+    let canceled = write_once(
+        db::table("invoices")
+            .filter(col("id").eq(invoice.id) & col("status").eq(UNPAID))
+            .update(values! { status: CANCELED, updated_at: now() }),
+    )
+    .await?;
     Ok(if canceled == 0 { Err(Error::Invoice) } else { Ok(()) })
 }
 
@@ -1481,11 +1486,13 @@ pub async fn run() -> laravel::Result<RunResult> {
             } else {
                 grace
             };
-            let claimed = db::table("subscriptions")
-                .filter(col("id").eq(sub.id) & col("canceled_at").is_null() & col("ended_notified_at").is_null())
-                .filter(col("ends_at").le(now - days(wait)))
-                .update(values! { ended_notified_at: now })
-                .await;
+            let claimed = write_once(
+                db::table("subscriptions")
+                    .filter(col("id").eq(sub.id) & col("canceled_at").is_null() & col("ended_notified_at").is_null())
+                    .filter(col("ends_at").le(now - days(wait)))
+                    .update(values! { ended_notified_at: now }),
+            )
+            .await;
             if !matches!(claimed, Ok(1..)) {
                 continue;
             }

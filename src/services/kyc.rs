@@ -15,6 +15,7 @@ use crate::models::{Admin, KycSubmission, User};
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
 use crate::support::images::{self, Problem};
+use crate::support::sql::write_once;
 
 pub const PENDING: &str = "pending";
 pub const APPROVED: &str = "approved";
@@ -158,16 +159,18 @@ async fn review(
     if row.status != PENDING {
         return Ok(Err(Error::NotPending));
     }
-    let claimed = db::table("kyc_submissions")
-        .filter(col("id").eq(row.id) & col("status").eq(PENDING))
-        .update(values! {
-            status: status,
-            reviewed_by: admin.id,
-            reviewed_at: laravel::now().timestamp(),
-            rejection_reason: reason.map(str::to_string),
-            updated_at: laravel::now().timestamp(),
-        })
-        .await?;
+    let claimed = write_once(
+        db::table("kyc_submissions")
+            .filter(col("id").eq(row.id) & col("status").eq(PENDING))
+            .update(values! {
+                status: status,
+                reviewed_by: admin.id,
+                reviewed_at: laravel::now().timestamp(),
+                rejection_reason: reason.map(str::to_string),
+                updated_at: laravel::now().timestamp(),
+            }),
+    )
+    .await?;
     if claimed == 0 {
         return Ok(Err(Error::NotPending));
     }

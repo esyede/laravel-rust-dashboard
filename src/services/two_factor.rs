@@ -14,6 +14,7 @@ use crate::models::{Admin, Passkey, User};
 use crate::services::auth::hash_token;
 use crate::services::notifications;
 use crate::services::settings::Settings;
+use crate::support::sql::write_once;
 
 /// Why a two-factor step failed; each is a lang key.
 #[derive(Debug, PartialEq, thiserror::Error)]
@@ -304,10 +305,12 @@ async fn accept_code(account: &Account, secret: &str, code: &str) -> laravel::Re
     let Some(step) = step else {
         return Ok(Err(Error::InvalidCode));
     };
-    let burnt = db::table(account.table())
-        .filter(col("id").eq(account.id()) & col("totp_last_step").lt(step))
-        .update(values! { totp_last_step: step })
-        .await?;
+    let burnt = write_once(
+        db::table(account.table())
+            .filter(col("id").eq(account.id()) & col("totp_last_step").lt(step))
+            .update(values! { totp_last_step: step }),
+    )
+    .await?;
     Ok(if burnt == 0 { Err(Error::InvalidCode) } else { Ok(()) })
 }
 

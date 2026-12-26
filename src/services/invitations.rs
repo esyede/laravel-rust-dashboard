@@ -10,6 +10,7 @@ use crate::services::entitlements;
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
 use crate::services::team::{self, Permissions, ROLE_EDITOR};
+use crate::support::sql::write_once;
 
 /// Refusals; the message is the lang key shown to the member.
 #[derive(Debug, thiserror::Error)]
@@ -252,14 +253,16 @@ pub async fn revoke(actor_role: &str, team: &Team, invitation: TeamInvitation) -
         return Ok(Err(InvitationError::Forbidden));
     }
     // Expired ones too: the members page lists them with the same button.
-    let deleted = TeamInvitation::query()
-        .filter(
-            TeamInvitation::id.eq(invitation.id)
-                & TeamInvitation::accepted_at.is_null()
-                & TeamInvitation::token_hash.eq(&invitation.token_hash),
-        )
-        .delete()
-        .await?;
+    let deleted = write_once(
+        TeamInvitation::query()
+            .filter(
+                TeamInvitation::id.eq(invitation.id)
+                    & TeamInvitation::accepted_at.is_null()
+                    & TeamInvitation::token_hash.eq(&invitation.token_hash),
+            )
+            .delete(),
+    )
+    .await?;
     Ok(if deleted == 0 {
         Err(InvitationError::NotFound)
     } else {
@@ -300,15 +303,17 @@ pub async fn decline_invitation(invitation: TeamInvitation) -> Outcome<TeamInvit
 /// concurrent accept claimed it first (the inviter must not hear
 /// "declined").
 async fn drop(invitation: &TeamInvitation) -> laravel::Result<bool> {
-    let deleted = TeamInvitation::query()
-        .filter(
-            TeamInvitation::id.eq(invitation.id)
-                & TeamInvitation::accepted_at.is_null()
-                & TeamInvitation::token_hash.eq(&invitation.token_hash)
-                & TeamInvitation::expires_at.gt(laravel::now()),
-        )
-        .delete()
-        .await?;
+    let deleted = write_once(
+        TeamInvitation::query()
+            .filter(
+                TeamInvitation::id.eq(invitation.id)
+                    & TeamInvitation::accepted_at.is_null()
+                    & TeamInvitation::token_hash.eq(&invitation.token_hash)
+                    & TeamInvitation::expires_at.gt(laravel::now()),
+            )
+            .delete(),
+    )
+    .await?;
     if deleted == 0 {
         return Ok(false);
     }

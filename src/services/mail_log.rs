@@ -7,6 +7,7 @@ use laravel::model::{create, update};
 use serde::{Deserialize, Serialize};
 
 use crate::models::MailLog;
+use crate::support::sql::write_once;
 
 pub mod status {
     /// Waiting for the queue worker.
@@ -45,12 +46,12 @@ pub enum Outcome<'a> {
 
 /// Starts a mail's row; `None` when it could not be written.
 pub async fn open(template: &str, recipient: &str, subject: &str, status: &str) -> Option<Logged> {
-    let row = create!(MailLog {
+    let row = write_once(create!(MailLog {
         template: template,
         recipient: recipient.to_lowercase(),
         subject: clip(subject, 255),
         status: status
-    })
+    }))
     .await;
     match row {
         Ok(row) => Some(Logged { id: row.id }),
@@ -114,10 +115,12 @@ pub async fn record(email: &Email, outcome: Outcome<'_>) {
             .await
         }
     };
-    let counted = MailLog::query()
-        .filter(MailLog::id.eq(id))
-        .increment(MailLog::attempts, 1)
-        .await;
+    let counted = write_once(
+        MailLog::query()
+            .filter(MailLog::id.eq(id))
+            .increment(MailLog::attempts, 1),
+    )
+    .await;
     if let Err(error) = written.and(counted.map(|_| 0)) {
         tracing::error!(%error, id, "mail log");
     }

@@ -10,6 +10,7 @@ use laravel::time::{SignedDuration, Timestamp};
 use crate::models::{Admin, AdminAlert, FailedJob, PaymentEvent, QueueHeartbeat};
 use crate::services::settings::Settings;
 use crate::services::{billing, failed_jobs, mail, mail_suppressions};
+use crate::support::sql::write_once;
 
 pub mod kind {
     pub const FAILED_JOBS: &str = "failed_jobs";
@@ -182,11 +183,11 @@ async fn raise(kind: &str, count: u64, now: Timestamp) {
             tracing::error!(%error, kind, "admin alert mail");
         }
     }
-    let recorded = create!(AdminAlert {
+    let recorded = write_once(create!(AdminAlert {
         kind: kind,
         count: count,
         created_at: now
-    })
+    }))
     .await;
     if let Err(error) = recorded {
         tracing::error!(%error, kind, "admin alert record");

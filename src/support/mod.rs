@@ -3,6 +3,7 @@ pub mod images;
 pub mod lang;
 pub mod links;
 pub mod nav;
+pub mod once;
 pub mod paging;
 pub mod preflight;
 pub mod resubmit;

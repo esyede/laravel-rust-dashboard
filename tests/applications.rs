@@ -619,6 +619,13 @@ async fn a_reminder_whose_recipients_cannot_be_read_stays_due(app: Application) 
     laravel::db::query!("ALTER TABLE team_user_gone RENAME TO team_user")
         .statement()
         .await?;
+    // There an ALTER commits the test's transaction, which claims nest in.
+    if matches!(
+        laravel::db::default_connection()?.driver(),
+        laravel::db::Driver::MySql | laravel::db::Driver::MariaDb
+    ) {
+        laravel::db::query!("SET autocommit = 0").statement().await?;
+    }
     assert!(failed.is_err());
     assert!(Reminder::find(reminder.id).await?.unwrap().next_run_at.is_some());
     assert_eq!(reminders::send_due().await?, 1);

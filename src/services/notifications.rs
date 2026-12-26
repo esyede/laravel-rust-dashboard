@@ -6,6 +6,7 @@ use laravel::model::create;
 use crate::models::{Notification, User};
 use crate::services::settings::Settings;
 use crate::support::lang;
+use crate::support::sql::write_once;
 
 /// Stores `notification.{kind}.title|body`; failures are logged, never raised.
 pub async fn notify(user: &User, kind: &str, replace: &[(&str, String)], data: Option<serde_json::Value>) {
@@ -25,13 +26,13 @@ pub(super) async fn try_notify(
     }
     let title = lang::get_with(&user.locale, &format!("notification.{kind}.title"), replace);
     let body = lang::get_with(&user.locale, &format!("notification.{kind}.body"), replace);
-    create!(Notification {
+    write_once(create!(Notification {
         user_id: user.id,
         kind: kind,
         title: title,
         body: body,
         data: data
-    })
+    }))
     .await?;
     Ok(())
 }

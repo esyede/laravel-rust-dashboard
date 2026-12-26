@@ -9,6 +9,7 @@ use crate::models::{Team, TeamApp, User};
 use crate::services::entitlements;
 use crate::services::settings::{Field, Settings, int};
 use crate::services::team;
+use crate::support::sql::write_once;
 
 /// One application in the registry.
 #[derive(Debug)]
@@ -139,10 +140,12 @@ pub async fn enable(team: &Team, user: &User, app: &App) -> laravel::Result<bool
 
 /// Switches the app off for the team; false when it already was.
 pub async fn disable(team: &Team, app: &App) -> laravel::Result<bool> {
-    let removed = TeamApp::query()
-        .filter(TeamApp::team_id.eq(team.id) & TeamApp::app.eq(app.key))
-        .delete()
-        .await?;
+    let removed = write_once(
+        TeamApp::query()
+            .filter(TeamApp::team_id.eq(team.id) & TeamApp::app.eq(app.key))
+            .delete(),
+    )
+    .await?;
     Ok(removed > 0)
 }
 

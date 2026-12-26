@@ -15,6 +15,8 @@ use crate::models::{Reminder, Team, TeamUser, User};
 use crate::services::applications::{self, LimitReached, REMINDERS};
 use crate::services::notifications::notify;
 use crate::services::{mail, team};
+use crate::support::once;
+use crate::support::sql::write_once;
 
 pub const ONCE: &str = "once";
 pub const FREQUENCIES: [&str; 4] = [ONCE, "daily", "weekly", "monthly"];
@@ -202,10 +204,12 @@ pub async fn send_due() -> laravel::Result<u64> {
             Some(team) if applications::is_enabled(team, REMINDERS).await? => Some(recipients(team, &reminder).await?),
             _ => None,
         };
-        let claimed = laravel::db::table("reminders")
-            .filter(col("id").eq(reminder.id) & col("next_run_at").eq(occurrence))
-            .update(values! { next_run_at: next, last_sent_at: now })
-            .await?;
+        let claimed = write_once(
+            laravel::db::table("reminders")
+                .filter(col("id").eq(reminder.id) & col("next_run_at").eq(occurrence))
+                .update(values! { next_run_at: next, last_sent_at: now }),
+        )
+        .await?;
         if claimed == 0 {
             continue;
         }
@@ -216,6 +220,7 @@ pub async fn send_due() -> laravel::Result<u64> {
             let delivery = DeliverReminder {
                 reminder_id: reminder.id,
                 user_id,
+                token: once::token(),
             };
             // The others still get theirs.
             if let Err(error) = delivery.dispatch().await {
@@ -252,11 +257,20 @@ async fn recipients(team: &Team, reminder: &Reminder) -> laravel::Result<Vec<u64
 pub struct DeliverReminder {
     pub reminder_id: u64,
     pub user_id: u64,
+    /// Keeps a delivery queued twice from being made twice.
+    #[serde(default)]
+    pub token: String,
 }
 
 #[job(name = "apps.deliver_reminder", tries = 3, backoff = [30.seconds()])]
 impl DeliverReminder {
     async fn handle(self) -> laravel::Result<()> {
+        once::once(&self.token, || self.deliver()).await.map(drop)
+    }
+}
+
+impl DeliverReminder {
+    async fn deliver(&self) -> laravel::Result<()> {
         // Deleted since it was claimed: nothing to say.
         let Some(reminder) = Reminder::find(self.reminder_id).await? else {
             return Ok(());
@@ -269,13 +283,6 @@ impl DeliverReminder {
         }
         let url = format!("/teams/{}/reminders", team.id);
         let note = reminder.note.clone().unwrap_or_default();
-        notify(
-            &user,
-            "apps.reminder",
-            &[("title", reminder.title.clone()), ("team", team.name.clone())],
-            Some(json!({ "url": url })),
-        )
-        .await;
         mail::send(
             "apps.reminder",
             &user.locale,
@@ -287,7 +294,16 @@ impl DeliverReminder {
                 ("link", crate::support::links::mailed(&url)),
             ],
         )
-        .await
+        .await?;
+        // Last: a retry of a failed mail must not notify again.
+        notify(
+            &user,
+            "apps.reminder",
+            &[("title", reminder.title.clone()), ("team", team.name.clone())],
+            Some(json!({ "url": url })),
+        )
+        .await;
+        Ok(())
     }
 }
 

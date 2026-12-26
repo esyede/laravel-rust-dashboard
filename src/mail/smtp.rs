@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use crate::services::mail_log::{self, Outcome};
 use crate::services::mail_suppressions;
 use crate::services::settings::Settings;
+use crate::support::once::once;
 
 /// lettre's own timeout bounds only the connection; the whole exchange
 /// gets `SEND_TIMEOUT`, so a server that stalls cannot hold a worker.
@@ -53,27 +54,32 @@ enum Delivery {
 
 impl Transport for SmtpTransport {
     async fn send(&self, email: &Email) -> laravel::Result<SentMessage> {
-        match deliver(email).await {
-            Ok(Delivery::Sent(sent)) => {
-                mail_log::record(email, Outcome::Sent).await;
-                Ok(sent)
+        // The ID stays the same on every copy of a queued mail.
+        Ok(once(email.id(), || attempt(email)).await?.unwrap_or_default())
+    }
+}
+
+async fn attempt(email: &Email) -> laravel::Result<SentMessage> {
+    match deliver(email).await {
+        Ok(Delivery::Sent(sent)) => {
+            mail_log::record(email, Outcome::Sent).await;
+            Ok(sent)
+        }
+        Ok(Delivery::Suppressed) => {
+            mail_log::record(email, Outcome::Suppressed).await;
+            Ok(SentMessage::default())
+        }
+        Ok(Delivery::Refused(refused)) => {
+            mail_log::record(email, Outcome::Refused(&refused)).await;
+            if email.option::<ReportRejection>()?.is_some() {
+                return Err(laravel::Error::msg(refused));
             }
-            Ok(Delivery::Suppressed) => {
-                mail_log::record(email, Outcome::Suppressed).await;
-                Ok(SentMessage::default())
-            }
-            Ok(Delivery::Refused(refused)) => {
-                mail_log::record(email, Outcome::Refused(&refused)).await;
-                if email.option::<ReportRejection>()?.is_some() {
-                    return Err(laravel::Error::msg(refused));
-                }
-                tracing::warn!("{refused}; the address is suppressed");
-                Ok(SentMessage::default())
-            }
-            Err(error) => {
-                mail_log::record(email, Outcome::Failed(&error.to_string())).await;
-                Err(error)
-            }
+            tracing::warn!("{refused}; the address is suppressed");
+            Ok(SentMessage::default())
+        }
+        Err(error) => {
+            mail_log::record(email, Outcome::Failed(&error.to_string())).await;
+            Err(error)
         }
     }
 }

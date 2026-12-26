@@ -15,6 +15,7 @@ use crate::services::applications::{self, LimitReached, TASKS};
 use crate::services::notifications::notify;
 use crate::services::settings::Settings;
 use crate::services::team;
+use crate::support::sql::write_once;
 
 pub const PRIORITIES: [&str; 3] = ["low", "normal", "high"];
 
@@ -184,10 +185,12 @@ pub async fn notify_due() -> laravel::Result<u64> {
         if task.due_on.is_none_or(|day| day > today) {
             continue;
         }
-        let claimed = laravel::db::table("tasks")
-            .filter(col("id").eq(task.id) & col("due_notified_at").is_null())
-            .update(values! { due_notified_at: laravel::now().timestamp() })
-            .await?;
+        let claimed = write_once(
+            laravel::db::table("tasks")
+                .filter(col("id").eq(task.id) & col("due_notified_at").is_null())
+                .update(values! { due_notified_at: laravel::now().timestamp() }),
+        )
+        .await?;
         if claimed == 0 || assignee.suspended_at.is_some() || !applications::is_enabled(team, TASKS).await? {
             continue;
         }
