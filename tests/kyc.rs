@@ -142,6 +142,7 @@ async fn an_admin_reviews_a_submission(app: Application) -> laravel::Result<()> 
 
 #[laravel::test]
 async fn the_reject_dialog_lists_the_reasons_set_by_admins(app: Application) -> laravel::Result<()> {
+    storage::fake("local")?;
     let user = member().await?;
     let admin = admin().await?;
     app.post("/settings/kyc")

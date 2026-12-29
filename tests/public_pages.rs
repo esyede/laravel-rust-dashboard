@@ -118,3 +118,12 @@ async fn platform_admin_can_edit_faq_and_terms_and_hide_faq(app: Application) ->
     app.get("/faq").await.assert_ok().assert_see("Updated answer.");
     Ok(())
 }
+
+/// No route runs for a wrong method, so nothing the pages share is set.
+#[laravel::test]
+async fn a_wrong_method_gets_the_error_page(app: Application) {
+    app.post("/login")
+        .await
+        .assert_status(405)
+        .assert_see_html(r#"data-error="405""#);
+}

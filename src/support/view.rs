@@ -28,6 +28,11 @@ fn replacements(kwargs: &Kwargs) -> Result<Vec<(String, String)>, Error> {
 }
 
 pub fn register(env: &mut Environment<'static>) {
+    // For an error page outside the `web` group (a 405), where `share_page`
+    // has not run; what it shares wins over these.
+    env.add_global("locale", lang::FALLBACK);
+    env.add_global("app_name", laravel::config().app.name.clone());
+    env.add_global("csrf", "");
     env.add_function(
         "t",
         |state: &State, key: &str, kwargs: Kwargs| -> Result<String, Error> {
